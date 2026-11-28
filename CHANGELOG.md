@@ -1,6 +1,6 @@
 # Historial de versiones
 
-## 4.3.0-e (sin publicar)
+## 4.3.0-e (2026-11-29)
 
 - **FreeLLMAPI integrado** ([tashfeenahmed/freellmapi](https://github.com/tashfeenahmed/freellmapi),
   MIT): los paquetes de Windows, Linux x64/ARM64 y Android traen FreeLLMAPI con su Node.js, y Herrero
