@@ -1,5 +1,15 @@
 # Historial de versiones
 
+## 4.3.0-f (2026-11-29)
+
+- **FreeLLMAPI en todos los pasos de la IA** (corrección): el endpoint de Ajustes (integrado o
+  externo) ya no sirve solo para la ficha. También hace la **comprensión** de la petición
+  (embeddings), la **foto realista** (generación de imagen), la **lectura de planos** escaneados y
+  fotos (textos y cotas), los **croquis** y las **facturas y tarifas** (modelos con visión). Se puede
+  usar sin ningún modelo local descargado.
+- **Ajustes → Pasos que usan el endpoint**: una casilla por paso (de serie, todos). Si el endpoint
+  falla en un paso, sigue su modelo local si está instalado. **Probar conexión** dice si hay embeddings.
+
 ## 4.3.0-e (2026-11-29)
 
 - **FreeLLMAPI integrado** ([tashfeenahmed/freellmapi](https://github.com/tashfeenahmed/freellmapi),

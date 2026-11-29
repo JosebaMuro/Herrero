@@ -1,5 +1,6 @@
-// LLM por un endpoint compatible con OpenAI (FreeLLMAPI u otro): alternativa
-// opcional al Qwen3 local para rellenar la ficha. Dart puro (app y TUI).
+// IA por un endpoint compatible con OpenAI (FreeLLMAPI u otro): alternativa
+// opcional a los modelos locales en cada paso (comprensión, ficha, foto,
+// planos, croquis y facturas). Dart puro (app y TUI).
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -19,6 +20,30 @@ const freeLlmApiRepo = 'https://github.com/tashfeenahmed/freellmapi';
 const freeLlmApiDocker = 'http://localhost:3001/v1';
 const freeLlmApiDesktop = 'http://127.0.0.1:31415/v1';
 
+/// Pasos de la IA que pueden ir por el endpoint.
+enum AiStep { understand, reason, photo, plans, sketch, invoices }
+
+extension AiStepLabel on AiStep {
+  String get label => switch (this) {
+        AiStep.understand => 'Comprensión de la petición',
+        AiStep.reason => 'Razonar la ficha',
+        AiStep.photo => 'Foto realista',
+        AiStep.plans => 'Leer planos (texto y cotas)',
+        AiStep.sketch => 'Interpretar croquis (visión)',
+        AiStep.invoices => 'Leer facturas y tarifas',
+      };
+
+  /// Qué hace el endpoint en este paso.
+  String get how => switch (this) {
+        AiStep.understand => 'Embeddings (/v1/embeddings) para reconocer la tipología.',
+        AiStep.reason => 'Chat (/v1/chat/completions) que rellena la ficha.',
+        AiStep.photo => 'Imagen (/v1/images/generations) a partir de la descripción: no copia el render exacto.',
+        AiStep.plans => 'Modelo con visión que transcribe textos y cotas del plano.',
+        AiStep.sketch => 'Modelo con visión que describe el croquis.',
+        AiStep.invoices => 'Modelo con visión que transcribe las líneas de la factura.',
+      };
+}
+
 /// Ajustes del endpoint remoto (se guardan en `ai.remote.*`).
 class RemoteLlmSettings {
   const RemoteLlmSettings({
@@ -29,12 +54,19 @@ class RemoteLlmSettings {
     this.fallbackLocal = true,
     this.timeoutS = 90,
     this.embedded = true,
+    this.off = const {},
   });
+
+  /// Pasos que NO usan el endpoint (por defecto, todos lo usan).
+  final Set<AiStep> off;
+
+  /// El endpoint se usa en [step].
+  bool usableFor(AiStep step) => usable && !off.contains(step);
 
   /// Usar el FreeLLMAPI que trae Herrero (lo arranca él, URL y clave solas).
   final bool embedded;
 
-  /// Usar el endpoint para el razonamiento de la ficha.
+  /// Usar el endpoint (en los pasos que no estén en [off]).
   final bool enabled;
 
   /// URL base hasta `/v1` (se admite sin `/v1` y con barra final).
@@ -59,7 +91,8 @@ class RemoteLlmSettings {
           String? model,
           bool? fallbackLocal,
           int? timeoutS,
-          bool? embedded}) =>
+          bool? embedded,
+          Set<AiStep>? off}) =>
       RemoteLlmSettings(
         enabled: enabled ?? this.enabled,
         baseUrl: baseUrl ?? this.baseUrl,
@@ -68,7 +101,12 @@ class RemoteLlmSettings {
         fallbackLocal: fallbackLocal ?? this.fallbackLocal,
         timeoutS: timeoutS ?? this.timeoutS,
         embedded: embedded ?? this.embedded,
+        off: off ?? this.off,
       );
+
+  /// Activa o quita el endpoint en un paso.
+  RemoteLlmSettings withStep(AiStep step, bool on) =>
+      copyWith(off: on ? ({...off}..remove(step)) : {...off, step});
 
   Map<String, Object> toJson() => {
         'enabled': enabled,
@@ -78,6 +116,7 @@ class RemoteLlmSettings {
         'fallbackLocal': fallbackLocal,
         'timeoutS': timeoutS,
         'embedded': embedded,
+        'off': [for (final s in off) s.name],
       };
 
   factory RemoteLlmSettings.fromJson(Map<String, dynamic> j) => RemoteLlmSettings(
@@ -88,6 +127,11 @@ class RemoteLlmSettings {
         fallbackLocal: j['fallbackLocal'] != false,
         timeoutS: (j['timeoutS'] as num?)?.toInt() ?? 90,
         embedded: j['embedded'] != false,
+        off: {
+          for (final n in (j['off'] as List? ?? const []))
+            for (final s in AiStep.values)
+              if (s.name == n) s
+        },
       );
 }
 
@@ -106,7 +150,7 @@ String normalizeBaseUrl(String url) {
   return u;
 }
 
-Map<String, String> _headers(RemoteLlmSettings s) => {
+Map<String, String> remoteHeaders(RemoteLlmSettings s) => {
       'Content-Type': 'application/json',
       'Accept': 'text/event-stream, application/json',
       if (s.apiKey.trim().isNotEmpty) 'Authorization': 'Bearer ${s.apiKey.trim()}',
@@ -156,7 +200,7 @@ String remoteError(Object e, RemoteLlmSettings s) {
   return '$e'.replaceFirst('Exception: ', '');
 }
 
-String _httpError(int code, String body) {
+String remoteHttpError(int code, String body) {
   var msg = body.trim();
   try {
     final j = jsonDecode(body);
@@ -179,9 +223,9 @@ Future<List<String>> listRemoteModels(RemoteLlmSettings s, {http.Client? client}
   final c = client ?? http.Client();
   try {
     final r = await c
-        .get(Uri.parse('${normalizeBaseUrl(s.baseUrl)}/models'), headers: _headers(s))
+        .get(Uri.parse('${normalizeBaseUrl(s.baseUrl)}/models'), headers: remoteHeaders(s))
         .timeout(const Duration(seconds: 15));
-    if (r.statusCode != 200) throw Exception(_httpError(r.statusCode, r.body));
+    if (r.statusCode != 200) throw Exception(remoteHttpError(r.statusCode, r.body));
     final j = jsonDecode(utf8.decode(r.bodyBytes));
     final data = j is Map ? j['data'] : j;
     final ids = <String>[
@@ -209,7 +253,7 @@ LlmJob startRemoteLlm(RemoteLlmSettings s, String prompt, StructureType type, vo
 
   Future<void> run() async {
     final req = http.Request('POST', Uri.parse('${normalizeBaseUrl(s.baseUrl)}/chat/completions'))
-      ..headers.addAll(_headers(s))
+      ..headers.addAll(remoteHeaders(s))
       ..body = jsonEncode({
         'model': s.model.trim().isEmpty ? 'auto' : s.model.trim(),
         'messages': remoteMessages(prompt, type, examples),
@@ -219,7 +263,7 @@ LlmJob startRemoteLlm(RemoteLlmSettings s, String prompt, StructureType type, vo
       });
     final resp = await c.send(req).timeout(Duration(seconds: s.timeoutS));
     if (resp.statusCode != 200) {
-      throw Exception(_httpError(resp.statusCode, await resp.stream.bytesToString()));
+      throw Exception(remoteHttpError(resp.statusCode, await resp.stream.bytesToString()));
     }
     final via = resp.headers['x-routed-via'];
     final label = via == null || via.isEmpty ? 'Endpoint' : 'Endpoint · $via';

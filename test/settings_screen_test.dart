@@ -31,7 +31,7 @@ void main() {
     expect(find.text('Endpoint de IA (FreeLLMAPI)'), findsOneWidget);
     await tester.tap(find.text('FreeLLMAPI escritorio (:31415)'));
     await settle(tester);
-    await tester.tap(find.text('Usar el endpoint para el razonamiento'));
+    await tester.tap(find.text('Usar el endpoint de IA'));
     await settle(tester);
     final p = await SharedPreferences.getInstance();
     final s = RemoteLlmSettings.fromJson(jsonDecode(p.getString('ai.remote')!) as Map<String, dynamic>);
@@ -40,17 +40,29 @@ void main() {
     expect(s.model, 'auto');
   });
 
-  testWidgets('la ficha usa el endpoint aunque no haya modelos locales', (tester) async {
+  testWidgets('la comprensión y la ficha usan el endpoint aunque no haya modelos locales', (tester) async {
     await big(tester);
     late HttpServer srv;
-    var calls = 0;
+    var calls = 0, embeds = 0;
     HttpOverrides.global = null; // la prueba de widgets falsea HttpClient (400)
     await tester.runAsync(() async {
       srv = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       srv.listen((req) async {
-        await utf8.decodeStream(req);
-        calls++;
+        final body = jsonDecode(await utf8.decodeStream(req)) as Map<String, dynamic>;
         req.response.headers.contentType = ContentType.json;
+        if (req.uri.path.endsWith('/embeddings')) {
+          embeds++;
+          final input = (body['input'] as List).cast<String>();
+          req.response.write(jsonEncode({
+            'data': [
+              for (var i = 0; i < input.length; i++)
+                {'index': i, 'embedding': [input[i].contains('coche') ? 1.0 : 0.1, input[i].length % 7 / 7.0, 0.2]}
+            ]
+          }));
+          await req.response.close();
+          return;
+        }
+        calls++;
         req.response.write(
           jsonEncode({
             'choices': [
@@ -79,7 +91,9 @@ void main() {
     await settle(tester, 40);
     expect(find.text('Comprensión con IA no instalada'), findsNothing);
     expect(find.textContaining('Razonamiento:'), findsNothing);
+    expect(find.textContaining('Comprensión:'), findsNothing);
     expect(calls, 1);
+    expect(embeds, greaterThanOrEqualTo(1));
     await RemoteLlmStore.instance.save(const RemoteLlmSettings());
   });
 }

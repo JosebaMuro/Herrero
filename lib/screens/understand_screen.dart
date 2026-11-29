@@ -64,16 +64,18 @@ class _UnderstandScreenState extends State<UnderstandScreen> {
       await mgr.load();
     } catch (_) {
       // sin catálogo local aún puede razonar el endpoint de Ajustes
-      if (!(await RemoteLlmStore.instance.load()).usable) {
+      final r = await RemoteLlmStore.instance.load();
+      if (!r.usableFor(AiStep.reason) && !r.usableFor(AiStep.understand)) {
         if (mounted) setState(() => _noModels = true);
         return;
       }
     }
     if (!mounted) return;
     final canReason = await Comprehension.instance.canReason();
+    final canRank = await Comprehension.instance.canRank();
     if (!mounted) return;
-    setState(() => _noModels = !mgr.embedReady && !canReason);
-    if (mgr.embedReady) {
+    setState(() => _noModels = !canRank && !canReason);
+    if (canRank) {
       setState(() => _embedBusy = true);
       try {
         _ranking = await Comprehension.instance.rank(widget.prompt);
