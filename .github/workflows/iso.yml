@@ -18,6 +18,10 @@ on:
         description: "Publicar en la release iso-ubuntu-mate (si no, solo se construye)"
         type: boolean
         default: true
+      nota:
+        description: "Corrección: qué cambia respecto a la ISO anterior (vacío = publicación normal)"
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -36,6 +40,14 @@ jobs:
           df -h /
       - name: Herramientas
         run: sudo apt-get update -qq && sudo apt-get install -y -qq xorriso squashfs-tools
+      - name: Versiones que entran en la ISO
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/JosebaMuro/Herrero/releases/latest -q .tag_name > herrero-version.txt
+          gh api repos/JosebaMuro/Rol-master/releases/tags/linux-latest \
+            -q '.assets[] | select(.name == "DirectorDeRol-linux-x64.tar.gz") | .updated_at[0:10]' > director-fecha.txt
+          echo "Herrero $(cat herrero-version.txt) · Director de rol linux-latest del $(cat director-fecha.txt)"
       - name: Construir la ISO
         run: |
           opts=(--version "${{ inputs.version }}" --trabajo "$RUNNER_TEMP/trabajo-iso"
@@ -57,13 +69,23 @@ jobs:
         if: inputs.publicar
         env:
           GH_TOKEN: ${{ github.token }}
+          NOTA: ${{ inputs.nota }}
         run: |
           iso=ubuntu-mate-${{ inputs.version }}-suite-amd64.iso
-          notes="Ubuntu MATE ${{ inputs.version }} con Herrero y Director de rol ya instalados (también en la sesión live).
+          partes=$(ls dist/"$iso".parte* | xargs -n1 basename | paste -sd+)
+          notes=""
+          if [[ -n "$NOTA" ]]; then
+            notes="**Corrección del $(date -u +%Y-%m-%d):** $NOTA
+
+          "
+          fi
+          notes+="Ubuntu MATE ${{ inputs.version }} con Herrero y Director de rol ya instalados (también en la sesión live).
+
+          Incluye Herrero $(cat herrero-version.txt) y Director de rol (compilación linux-latest del $(cat director-fecha.txt)).
 
           Descarga todas las partes y únelas:
           - Linux/macOS: \`cat $iso.parte* > $iso\`
-          - Windows (cmd): \`copy /b $iso.parte0+$iso.parte1+$iso.parte2 $iso\` (todas las partes, en orden)
+          - Windows (cmd): \`copy /b $partes $iso\`
 
           Comprueba la ISO con \`sha256sum -c $iso.sha256\` y grábala en un USB (balenaEtcher, Ventoy o dd).
           Más detalles en iso/LEEME.md."
