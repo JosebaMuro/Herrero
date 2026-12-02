@@ -10,6 +10,7 @@ import 'remote_llm.dart';
 
 export 'freellmapi_local.dart';
 export 'remote_llm.dart';
+export 'remote_media.dart';
 
 /// Ajustes listos para llamar: con el FreeLLMAPI integrado, lo arranca y pone
 /// su URL y su clave.

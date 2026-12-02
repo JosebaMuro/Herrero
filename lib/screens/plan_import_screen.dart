@@ -11,6 +11,7 @@ import 'package:printing/printing.dart';
 
 import '../ai/model_gate.dart';
 import '../ai/model_manager.dart';
+import '../ai/remote_steps.dart';
 import '../ai/vlm.dart';
 import '../plans/ocr_engine.dart';
 import '../plans/pdf_text.dart';
@@ -41,6 +42,7 @@ class _PlanImportScreenState extends State<PlanImportScreen> {
   String? _vision; // descripción del VLM (inglés)
   String _seeing = ''; // texto parcial mientras genera
   VlmJob? _job;
+  bool _remoteRead = false; // los textos los ha leído el endpoint
 
   @override
   void initState() {
@@ -56,10 +58,42 @@ class _PlanImportScreenState extends State<PlanImportScreen> {
     super.dispose();
   }
 
-  /// Mira el dibujo con el VLM local y completa la descripción.
+  /// Mira el dibujo con el modelo con visión del endpoint (Ajustes).
+  Future<bool> _seeRemote((Uint8List, int, int) r) async {
+    if (!await remoteOn(AiStep.sketch)) return false;
+    setState(() => _seeing = 'Mirando el dibujo (endpoint de IA)…');
+    final sw = Stopwatch()..start();
+    try {
+      final s = await remoteFor(AiStep.sketch);
+      final png = await visionPng(r.$1, r.$2, r.$3, maxSide: 1280);
+      final text = await remoteVision(s!, png, '$sketchQuestion Answer in English, in at most 80 words.', maxTokens: 300);
+      if (!mounted) return true;
+      final reading = _reading ?? PlanReading(const [], 'imagen-ocr');
+      final a = analyzePlan(reading, vision: text);
+      setState(() {
+        _vision = text;
+        _a = a;
+        _prompt.text = a.prompt;
+        _source = '$_source + visión IA del endpoint (${(sw.elapsedMilliseconds / 1000).toStringAsFixed(0)} s)';
+      });
+      return true;
+    } catch (e) {
+      await mgr.load();
+      if (await remoteFallsBack() && mgr.vlmReady) return false;
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('La visión IA no pudo leer el dibujo: $e')));
+      }
+      return true;
+    } finally {
+      if (mounted) setState(() => _seeing = '');
+    }
+  }
+
+  /// Mira el dibujo con el endpoint o el VLM local y completa la descripción.
   Future<void> _see() async {
     final r = _raster;
-    if (r == null || _job != null) return;
+    if (r == null || _job != null || _seeing.isNotEmpty) return;
+    if (await _seeRemote(r)) return;
     await mgr.load();
     if (!mgr.vlmReady) {
       if (!mounted) return;
@@ -68,7 +102,8 @@ class _PlanImportScreenState extends State<PlanImportScreen> {
         builder: (c) => AlertDialog(
           title: const Text('Falta el modelo de visión'),
           content: const Text('Para interpretar croquis a mano hace falta descargar una vez el modelo de visión local '
-              '(260 MB el ligero, 515 MB el de calidad). Funciona sin conexión y la imagen no sale del dispositivo.'),
+              '(260 MB el ligero, 515 MB el de calidad), o activar el endpoint de IA en Ajustes. El local funciona '
+              'sin conexión y la imagen no sale del dispositivo.'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
             FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Ir a Modelos')),
@@ -140,7 +175,8 @@ class _PlanImportScreenState extends State<PlanImportScreen> {
       builder: (c) => AlertDialog(
         title: const Text('Falta el lector de texto (OCR)'),
         content: const Text('Para leer planos escaneados o fotos hace falta descargar una vez el modelo OCR local '
-            '(unos 16 MB). Funciona sin conexión y la imagen no sale del dispositivo.'),
+            '(unos 16 MB), o activar el endpoint de IA en Ajustes. El OCR funciona sin conexión y la imagen '
+            'no sale del dispositivo.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
           FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Ir a Modelos')),
@@ -153,9 +189,30 @@ class _PlanImportScreenState extends State<PlanImportScreen> {
   }
 
   Future<PlanReading?> _ocr(Uint8List rgba, int w, int h, String source) async {
+    if (await remoteOn(AiStep.plans)) {
+      try {
+        final s = await remoteFor(AiStep.plans);
+        _say('Leyendo textos y cotas (endpoint de IA)…');
+        final text = await remoteVision(s!, await visionPng(rgba, w, h, maxSide: 2000), planTranscribe, maxTokens: 2000);
+        _remoteRead = true;
+        return PlanReading(linesToTokens(text), source);
+      } catch (e) {
+        await mgr.load();
+        if (!await remoteFallsBack() || !mgr.ocrReady) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('El endpoint no pudo leer el plano: $e')));
+          }
+          return mgr.vlmReady || await remoteOn(AiStep.sketch)
+              ? PlanReading(const [], source, pageWidth: w.toDouble(), pageHeight: h.toDouble())
+              : null;
+        }
+      }
+    }
     if (!await _ensureOcr()) {
       // sin OCR pero con visión IA: se sigue solo con el dibujo
-      return mgr.vlmReady ? PlanReading(const [], source, pageWidth: w.toDouble(), pageHeight: h.toDouble()) : null;
+      return mgr.vlmReady || await remoteOn(AiStep.sketch)
+          ? PlanReading(const [], source, pageWidth: w.toDouble(), pageHeight: h.toDouble())
+          : null;
     }
     _say('Leyendo textos y cotas (OCR local)…');
     final dir = (await mgr.dir(mgr.ocr.subdir)).path;
@@ -173,6 +230,7 @@ class _PlanImportScreenState extends State<PlanImportScreen> {
       _reading = null;
       _raster = null;
       _vision = null;
+      _remoteRead = false;
       _status = 'Abriendo el plano…';
     });
     try {
@@ -229,14 +287,16 @@ class _PlanImportScreenState extends State<PlanImportScreen> {
         _a = a;
         _source = switch (reading!.source) {
           'pdf-texto' => 'PDF de CAD (texto leído directamente)',
-          'pdf-ocr' => 'PDF escaneado (OCR local)',
-          _ => 'Imagen (OCR local)',
+          'pdf-ocr' => _remoteRead ? 'PDF escaneado (endpoint de IA)' : 'PDF escaneado (OCR local)',
+          _ => _remoteRead ? 'Imagen (endpoint de IA)' : 'Imagen (OCR local)',
         };
         _prompt.text = a.prompt;
         _status = '';
       });
       // Croquis con poco texto: si el modelo de visión ya está, se usa solo.
-      if (_raster != null && reading.tokens.length < 12 && mgr.vlmReady) unawaited(_see());
+      if (_raster != null && reading.tokens.length < 12 && (mgr.vlmReady || await remoteOn(AiStep.sketch))) {
+        unawaited(_see());
+      }
     } catch (e) {
       _say('');
       if (mounted) {
@@ -275,7 +335,7 @@ class _PlanImportScreenState extends State<PlanImportScreen> {
               const SizedBox(height: 4),
               Text(
                 'Los PDF de CAD se leen directamente. Los PDF escaneados y las fotos se leen con OCR local, '
-                'sin conexión. Revisa el texto propuesto antes de calcular.',
+                'sin conexión, o con el endpoint de IA si está activado en Ajustes. Revisa el texto propuesto antes de calcular.',
                 style: TextStyle(color: cs.onSurfaceVariant),
               ),
               const SizedBox(height: 12),

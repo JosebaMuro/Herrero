@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../ai/model_gate.dart';
 import '../ai/model_manager.dart';
 import '../ai/photo_prompt.dart';
+import '../ai/remote_steps.dart';
 import '../ai/sd_pipeline.dart';
 import '../engine/model.dart';
 import '../services/export.dart';
@@ -24,7 +25,9 @@ Future<Uint8List?> openAiPhoto(BuildContext context,
   final mgr = ModelManager.instance;
   await mgr.load();
   if (!context.mounted) return null;
-  if (!mgr.ready) {
+  final remote = await remoteOn(AiStep.photo);
+  if (!context.mounted) return null;
+  if (!mgr.ready && !remote) {
     final rec = mgr.device?.recommended(ModelTask.photo);
     final go = await showDialog<bool>(
       context: context,
@@ -71,6 +74,7 @@ class _AiPhotoScreenState extends State<AiPhotoScreen> {
   String? _error;
   String? _info;
   int _seed = 0;
+  bool _remote = false; // la foto la genera el endpoint de Ajustes
   double _split = 0.5;
   final _clock = Stopwatch();
   Timer? _tick;
@@ -81,6 +85,9 @@ class _AiPhotoScreenState extends State<AiPhotoScreen> {
     ModelGate.instance.enter(WorkflowStep.foto);
     _seed = DateTime.now().millisecondsSinceEpoch & 0x7fffffff;
     _prepare();
+    remoteOn(AiStep.photo).then((v) {
+      if (mounted) setState(() => _remote = v);
+    });
   }
 
   @override
@@ -120,6 +127,37 @@ class _AiPhotoScreenState extends State<AiPhotoScreen> {
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
+    var remoteNote = '';
+    if (await remoteOn(AiStep.photo)) {
+      try {
+        final s = await remoteFor(AiStep.photo);
+        if (mounted) setState(() => _progress = const SdProgress(0.1, 'Generando en el endpoint de IA…'));
+        final png = await remoteImage(s!, photoPrompt(widget.d, widget.finish, scene, roof: widget.roof));
+        if (!mounted) return;
+        setState(() {
+          _photoPng = png;
+          _info = 'Endpoint de IA · ${(_clock.elapsedMilliseconds / 1000).toStringAsFixed(0)} s · '
+              'de texto a imagen: no copia el render exacto';
+        });
+        _tick?.cancel();
+        _clock.stop();
+        setState(() => _progress = null);
+        return;
+      } catch (e) {
+        if (!await remoteFallsBack() || !mgr.ready) {
+          _tick?.cancel();
+          _clock.stop();
+          if (mounted) {
+            setState(() {
+              _error = '$e'.replaceFirst('Exception: ', '');
+              _progress = null;
+            });
+          }
+          return;
+        }
+        remoteNote = 'El endpoint no ha podido (${'$e'.replaceFirst('Exception: ', '')}): con el modelo local.\n';
+      }
+    }
     try {
       final req = await mgr.buildRequest(
         prompt: photoPrompt(widget.d, widget.finish, scene, roof: widget.roof),
@@ -137,7 +175,7 @@ class _AiPhotoScreenState extends State<AiPhotoScreen> {
       if (!mounted) return;
       setState(() {
         _photoPng = png;
-        _info = '${res.size} px · ${(res.elapsed.inMilliseconds / 1000).toStringAsFixed(0)} s · ${res.engineUsed}'
+        _info = '$remoteNote${res.size} px · ${(res.elapsed.inMilliseconds / 1000).toStringAsFixed(0)} s · ${res.engineUsed}'
             ' · ${mgr.active?.name ?? ''}'
             '${res.breakdown.isEmpty ? '' : '\n${res.breakdown}'}';
       });
@@ -366,6 +404,13 @@ class _AiPhotoScreenState extends State<AiPhotoScreen> {
       ],
       const SizedBox(height: 12),
       if (_info != null) Text(_info!, style: t.bodySmall),
+      if (_remote)
+        Text(
+          'Endpoint de IA activado para la foto (Ajustes): la imagen se genera fuera del dispositivo a partir '
+          'de la descripción de la estructura, sin copiar el render exacto.'
+          '${mgr.ready ? ' Si falla, se usa el modelo local.' : ''}',
+          style: t.bodySmall,
+        ),
       Text(
         'Modelo: ${m?.name ?? '—'} · ${mgr.size} px · ${mgr.decision(ModelTask.photo).runsOn}. '
         'La imagen se genera en este dispositivo a partir del render 3D; es ilustrativa y puede '

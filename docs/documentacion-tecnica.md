@@ -182,9 +182,23 @@ no tener varios documentos en memoria. `buildPdf` (proyecto completo) usa todos 
   invertida (altura exterior, vuelo y cara interior anclada al peto), listones horizontales y, si se
   piden tiestos, vuelo intermedio con dos redondos. Variante `sobre peto` (· tiestos).
 
-### Endpoint de IA remoto (`ai/remote_llm.dart`, `ai/remote_settings.dart`)
+### Endpoint de IA remoto (`ai/remote_llm.dart`, `ai/remote_media.dart`, `ai/remote_settings.dart`, `ai/remote_steps.dart`)
 
-- Alternativa opcional al LLM local para rellenar la ficha: cliente OpenAI (`POST {base}/chat/completions`
+- Alternativa opcional a los modelos locales **en todos los pasos** (`AiStep`): comprensión,
+  ficha, foto, planos, croquis y facturas. `RemoteLlmSettings.off` guarda los pasos que no lo usan
+  (vacío = todos; los ajustes de 4.3.0-e sin la lista quedan con todos) y `usableFor(step)` decide.
+  Cada paso prueba el endpoint primero y, si falla y `fallbackLocal`, sigue con su modelo local:
+  - Comprensión: `POST {base}/embeddings` (`remoteEmbed`, vectores normalizados). `RemoteRanker`
+    calcula una vez por endpoint el índice de `intentPassages('')` y ordena con el mismo `rankTypes`;
+    sin embeddings locales también elige los ejemplos de la ficha.
+  - Foto: `POST {base}/images/generations` (`remoteImage`, `b64_json` o `url`) con `photoPrompt`.
+    Es de texto a imagen: no sigue la geometría del render como el img2img local.
+  - Planos y facturas: chat con visión (`remoteVision`, imagen como data URL PNG de lado ≤ 2000 px,
+    `visionPng`) con `planTranscribe` / `invoiceTranscribe`. El plano transcrito pasa a `PlanToken`
+    por renglones (`linesToTokens`) y entra en el mismo `analyzePlan`; la factura, en `parseInvoiceText`.
+  - Croquis: `remoteVision` con `sketchQuestion` (respuesta en inglés, como el VLM local) ->
+    `analyzePlan(vision: …)`.
+- Ficha: cliente OpenAI (`POST {base}/chat/completions`
   con `stream: true`, SSE y, si el servidor no hace streaming, JSON normal; `GET {base}/models`).
   Probado con la forma de FreeLLMAPI (`model: auto`, cabecera `X-Routed-Via`, `reasoning_content`).
 - `remoteMessages` usa el mismo `llmSystem`/`llmUser`/ejemplos que el local, pero como chat no admite
@@ -215,7 +229,8 @@ no tener varios documentos en memoria. `buildPdf` (proyecto completo) usa todos 
   `android-freellmapi` lo arranca en un emulador x86_64 (`scripts/android_freellmapi_test.sh`).
 - iOS no puede lanzar procesos: solo endpoint externo.
 - Android lleva `usesCleartextTraffic` e iOS `NSAllowsLocalNetworking` para llegar a `http://` en la red local.
-- Pruebas: `test/remote_llm_test.dart` (servidor falso: SSE, JSON, razonamiento, 401, sin servidor,
+- Pruebas: `test/remote_media_test.dart` (ajustes por paso, embeddings, ranking, imagen en base64 y
+  por URL, visión, planos y facturas transcritos, errores), `test/remote_llm_test.dart` (servidor falso: SSE, JSON, razonamiento, 401, sin servidor,
   cancelación, modelos, config de Infinito), `test/settings_screen_test.dart` y
   `test/freellmapi_embedded_test.dart` (con `HERRERO_FREELLMAPI=<bundle>`: arranque real, clave, /v1, reutilización y parada; lo pasa el CI en Windows y Linux).
 

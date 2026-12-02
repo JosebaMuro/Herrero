@@ -100,11 +100,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
       // prueba real: una ficha corta
       final job = startRemoteLlm(s.copyWith(timeoutS: 45), 'Marquesina de 5 x 3 m', StructureType.marquesina, (_) {});
       final r = await job.future;
+      // embeddings (comprensión): se informa, pero no es imprescindible
+      var emb = '';
+      if (s.usableFor(AiStep.understand)) {
+        try {
+          final v = await remoteEmbed(s.copyWith(timeoutS: 30), ['marquesina de 5 x 3 m']);
+          emb = ' Embeddings: sí (${v.first.length} dim).';
+        } catch (e) {
+          emb = ' Embeddings: no (${'$e'.replaceFirst('Exception: ', '')}).';
+        }
+      }
       _models = models;
       _testOk = true;
       _test =
           'Conectado (${r.engineLabel}, ${(r.time.inMilliseconds / 1000).toStringAsFixed(1).replaceAll('.', ',')} s). '
-          '${models.length - 1} modelos disponibles.';
+          '${models.length - 1} modelos disponibles.$emb';
     } catch (e) {
       _testOk = false;
       _test = '$e'.replaceFirst('Exception: ', '');
@@ -251,16 +261,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         Text('Endpoint de IA (FreeLLMAPI)', style: t.titleMedium),
                         const SizedBox(height: 4),
                         Text(
-                          'Usa un LLM por internet para leer la petición y rellenar la ficha, en lugar del modelo de '
-                          '«Razonamiento» local. Vale FreeLLMAPI, la pasarela de Infinito (9000 tokens) o cualquier '
-                          'servidor compatible con OpenAI (/v1/chat/completions). La IA local sigue igual para todo lo demás, '
-                          'y la tipología y las medidas las siguen decidiendo las reglas: del LLM solo se aceptan datos que '
-                          'aparecen en tu texto.',
+                          'Usa la IA por internet en los pasos que elijas (comprensión, ficha, foto, planos, croquis y '
+                          'facturas) en lugar de los modelos locales. Vale FreeLLMAPI, la pasarela de Infinito (9000 tokens) '
+                          'o cualquier servidor compatible con OpenAI (/v1). La tipología y las medidas las siguen decidiendo '
+                          'las reglas: de la IA solo se aceptan datos que aparecen en tu texto.',
                           style: t.bodySmall,
                         ),
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
-                          title: const Text('Usar el endpoint para el razonamiento'),
+                          title: const Text('Usar el endpoint de IA'),
                           subtitle: Text(
                             !_s.enabled
                                 ? 'Desactivado: todo en local'
@@ -311,10 +320,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           onSubmitted: (_) => _save(),
                           onTapOutside: (_) => _save(),
                         ),
+                        const SizedBox(height: 8),
+                        Text('Pasos que usan el endpoint', style: t.titleSmall),
+                        for (final step in AiStep.values)
+                          CheckboxListTile(
+                            key: ValueKey('step-${step.name}'),
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                            controlAffinity: ListTileControlAffinity.leading,
+                            title: Text(step.label),
+                            subtitle: Text(step.how),
+                            value: !_s.off.contains(step),
+                            onChanged: !_s.enabled ? null : (v) => _save(_current.withStep(step, v == true)),
+                          ),
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
                           title: const Text('Si falla, usar el modelo local'),
-                          subtitle: const Text('Sin conexión o sin cuota, razona el Qwen3 instalado (si lo hay)'),
+                          subtitle: const Text('Sin conexión o sin cuota, cada paso sigue con su modelo local (si está instalado)'),
                           value: _s.fallbackLocal,
                           onChanged: (v) => _save(_current.copyWith(fallbackLocal: v)),
                         ),

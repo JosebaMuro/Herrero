@@ -10,6 +10,7 @@ import 'package:printing/printing.dart';
 
 import '../ai/model_gate.dart';
 import '../ai/model_manager.dart';
+import '../ai/remote_steps.dart';
 import '../engine/invoice_parser.dart';
 import '../engine/pricing.dart';
 import '../plans/ocr_engine.dart';
@@ -31,8 +32,44 @@ Future<String?> readDocumentText(BuildContext context, Uint8List bytes, void Fun
       if (r.tokens.length >= 8) return tokensToText(r.tokens);
     } catch (_) {}
   }
-  // escaneado o foto: OCR local
+  // escaneado o foto: el modelo con visión del endpoint (Ajustes) o el OCR local
+  Future<(Uint8List, int, int)> raster() async {
+    if (isPdf) {
+      say('Pasando la página a imagen…');
+      PdfRaster? page;
+      await for (final p in Printing.raster(bytes, pages: const [0], dpi: 220)) {
+        page = p;
+        break;
+      }
+      if (page == null) throw 'No se pudo abrir el PDF.';
+      return (page.pixels, page.width, page.height);
+    }
+    final codec = await ui.instantiateImageCodec(bytes);
+    final img = (await codec.getNextFrame()).image;
+    final data = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
+    final size = (img.width, img.height);
+    img.dispose();
+    codec.dispose();
+    if (data == null) throw 'No se pudo leer la imagen.';
+    return (data.buffer.asUint8List(), size.$1, size.$2);
+  }
+
   final mgr = ModelManager.instance;
+  (Uint8List, int, int)? px;
+  if (await remoteOn(AiStep.invoices)) {
+    try {
+      final s = await remoteFor(AiStep.invoices);
+      px = await raster();
+      say('Leyendo la factura (endpoint de IA)…');
+      final png = await visionPng(px.$1, px.$2, px.$3, maxSide: 2000);
+      final text = await remoteVision(s!, png, invoiceTranscribe, maxTokens: 3000);
+      if (text.trim().split('\n').length >= 2) return text;
+    } catch (e) {
+      await mgr.load();
+      if (!await remoteFallsBack() || !mgr.ocrReady) rethrow;
+      say('El endpoint no ha podido: OCR local…');
+    }
+  }
   await mgr.load();
   if (!mgr.ocrReady) {
     if (!context.mounted) return null;
@@ -41,7 +78,8 @@ Future<String?> readDocumentText(BuildContext context, Uint8List bytes, void Fun
       builder: (c) => AlertDialog(
         title: const Text('Falta el lector de texto (OCR)'),
         content: const Text('Para leer facturas escaneadas o fotos hace falta descargar una vez el modelo OCR local '
-            '(unos 16 MB). Funciona sin conexión y la factura no sale del dispositivo.'),
+            '(unos 16 MB), o activar el endpoint de IA en Ajustes. El OCR funciona sin conexión y la factura '
+            'no sale del dispositivo.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
           FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Ir a Modelos')),
@@ -52,27 +90,7 @@ Future<String?> readDocumentText(BuildContext context, Uint8List bytes, void Fun
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ModelsScreen()));
     if (!mgr.ocrReady) return null;
   }
-  Uint8List rgba;
-  int w, h;
-  if (isPdf) {
-    say('Pasando la página a imagen…');
-    PdfRaster? page;
-    await for (final p in Printing.raster(bytes, pages: const [0], dpi: 220)) {
-      page = p;
-      break;
-    }
-    if (page == null) throw 'No se pudo abrir el PDF.';
-    (rgba, w, h) = (page.pixels, page.width, page.height);
-  } else {
-    final codec = await ui.instantiateImageCodec(bytes);
-    final img = (await codec.getNextFrame()).image;
-    final data = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
-    (w, h) = (img.width, img.height);
-    img.dispose();
-    codec.dispose();
-    if (data == null) throw 'No se pudo leer la imagen.';
-    rgba = data.buffer.asUint8List();
-  }
+  final (rgba, w, h) = px ?? await raster();
   say('Leyendo la factura (OCR local)…');
   final dir = (await mgr.dir(mgr.ocr.subdir)).path;
   final threads = (Platform.numberOfProcessors - 1).clamp(1, 6);

@@ -33,9 +33,22 @@ class Comprehension {
     return _engine!;
   }
 
-  /// Tipologías ordenadas por parecido de significado (vacío si no hay modelo).
+  /// Hay con qué comparar significados: el endpoint de Ajustes o el modelo local.
+  Future<bool> canRank() async =>
+      (await RemoteLlmStore.instance.load()).usableFor(AiStep.understand) || ModelManager.instance.embedReady;
+
+  /// Tipologías ordenadas por parecido de significado (vacío si no hay modelo):
+  /// con los embeddings del endpoint si está activado y, si falla, los locales.
   Future<List<(StructureType, double)>> rank(String prompt) async {
     final mgr = ModelManager.instance;
+    final remote = await RemoteLlmStore.instance.load();
+    if (remote.usableFor(AiStep.understand)) {
+      try {
+        return await RemoteRanker.instance.rank(await resolveRemote(remote), prompt);
+      } catch (e) {
+        if (!remote.fallbackLocal || !mgr.embedReady) rethrow;
+      }
+    }
     if (!mgr.embedReady) return const [];
     final threads = (mgr.device?.recommendedThreads ?? 4).clamp(1, 4);
     final engine = await _get();
@@ -45,13 +58,13 @@ class Comprehension {
 
   /// Hay con qué razonar la ficha: el endpoint de Ajustes o el LLM local.
   Future<bool> canReason() async =>
-      (await RemoteLlmStore.instance.load()).usable || ModelManager.instance.reasonReady;
+      (await RemoteLlmStore.instance.load()).usableFor(AiStep.reason) || ModelManager.instance.reasonReady;
 
   /// Lanza el LLM para leer la petición con la tipología ya decidida: el
   /// endpoint (FreeLLMAPI…) si está activado en Ajustes y, si falla, el local.
   Future<LlmJob?> read(String prompt, StructureType type, void Function(String) onPartial) async {
     final remote = await RemoteLlmStore.instance.load();
-    if (remote.usable) {
+    if (remote.usableFor(AiStep.reason)) {
       try {
         return await _readRemote(await resolveRemote(remote), prompt, type, onPartial);
       } catch (e) {
@@ -65,9 +78,15 @@ class Comprehension {
   Future<LlmJob> _readRemote(
       RemoteLlmSettings s, String prompt, StructureType type, void Function(String) onPartial) async {
     final pickEngine = ModelManager.instance.embedReady ? await _get() : null;
-    final examples = pickEngine == null
-        ? pickExamples(prompt, type, pool: [...llmExamplePool, ...await LearnedExamples.instance.load()])
-        : await _examples(pickEngine, prompt, type);
+    final pool = [...llmExamplePool, ...await LearnedExamples.instance.load()];
+    List<(String, String)>? examples;
+    if (pickEngine == null && (await RemoteLlmStore.instance.load()).usableFor(AiStep.understand)) {
+      // sin embeddings locales: los del endpoint eligen los ejemplos
+      try {
+        examples = await RemoteRanker.instance.examples(s, prompt, type, pool);
+      } catch (_) {}
+    }
+    examples ??= pickEngine == null ? pickExamples(prompt, type, pool: pool) : await _examples(pickEngine, prompt, type);
     final completer = Completer<LlmResult>();
     var cancelled = false;
     LlmJob? current = startRemoteLlm(s, prompt, type, onPartial, examples: examples);

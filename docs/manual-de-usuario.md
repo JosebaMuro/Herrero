@@ -146,8 +146,8 @@ se genera un archivo para cada uno, listo para enviar solo su parte a cada perso
 - **FreeLLMAPI integrado** (opcional): Herrero trae dentro
   [FreeLLMAPI](https://github.com/tashfeenahmed/freellmapi), que junta los planes gratis de muchos
   proveedores de IA tras un único endpoint, con su propio Node.js (Windows, Linux x64/ARM64 y
-  Android). En **Ajustes** (rueda dentada de la pantalla principal) activa **Usar el endpoint para
-  el razonamiento** con **Integrado**: Herrero lo arranca en este equipo (solo escucha en
+  Android). En **Ajustes** (rueda dentada de la pantalla principal) activa **Usar el endpoint de IA**
+  con **Integrado**: Herrero lo arranca en este equipo (solo escucha en
   `127.0.0.1`), saca la clave sola y lo para al cerrar. Sin claves ya usa los proveedores gratis que
   no las piden; para más modelos, pulsa **Abrir panel** y añade tus claves en *Keys* (el panel se
   abre sin contraseña desde el propio equipo). Las claves se guardan cifradas en la carpeta de datos
@@ -157,9 +157,15 @@ se genera un archivo para cada uno, listo para enviar solo su parte a cada perso
   servidor compatible con OpenAI: URL base, clave y modelo (`auto`). En PC, si Infinito está
   instalado, sus direcciones y claves salen ya como botones. Desde el móvil usa la IP del PC (en
   Docker, arráncalo con `HOST_BIND=0.0.0.0`).
-- En los dos casos **Probar conexión** hace una ficha de prueba y carga la lista de modelos; si el
-  endpoint falla y tienes el modelo local, razona el local. La tipología y las medidas las siguen
-  decidiendo las reglas: del LLM solo se aceptan los datos que aparecen en tu texto.
+- **En todos los pasos**: con el endpoint activado, en *Pasos que usan el endpoint* marca dónde se usa
+  (de serie, en todos): comprensión de la petición (embeddings), razonar la ficha, foto realista,
+  leer planos (textos y cotas), interpretar croquis y leer facturas y tarifas (modelos con visión).
+  Así no hace falta descargar ningún modelo local. La foto por el endpoint se hace a partir de la
+  descripción de la estructura: queda bonita pero no copia el render exacto como la foto local.
+- En los dos casos **Probar conexión** hace una ficha de prueba, mira si hay embeddings y carga la
+  lista de modelos; si el endpoint falla en un paso y tienes su modelo local, sigue el local. La
+  tipología y las medidas las siguen decidiendo las reglas: de la IA solo se aceptan los datos que
+  aparecen en tu texto.
 
 ## 7. Dónde se guardan los datos
 
@@ -198,5 +204,6 @@ usa GeoClue y la elección de archivos, zenity o kdialog. Ver `LEEME.txt` dentro
 
 Las facturas, planos y fotos se leen en tu equipo. Solo salen a internet: la posición o el nombre
 de la población para el mapa (OpenStreetMap / Nominatim), la búsqueda de distribuidores (Overpass)
-y la página de tarifas que pidas leer. Si activas el **endpoint de IA** en Ajustes, el texto de la
-petición se envía a ese endpoint (y de ahí a los proveedores que tenga configurados).
+y la página de tarifas que pidas leer. Si activas el **endpoint de IA** en Ajustes, lo que usen los pasos marcados (el texto de la
+petición y, en planos, croquis y facturas, la imagen) se envía a ese endpoint (y de ahí a los
+proveedores que tenga configurados). Desmarca los pasos que quieras mantener en el equipo.
