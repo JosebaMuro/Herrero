@@ -58,7 +58,7 @@ const List<(String, String)> _prefixRules = [
 const List<(String, String)> _termRules = [
   // --- Medidas -------------------------------------------------------------
   ('luz libre|vano libre|claro libre|luz entre apoyos|luz entre pilares', 'luz'),
-  ('altura a salvar|desnivel|altura de planta|de suelo a suelo|altura entre plantas|altura entre forjados', 'altura'),
+  ('altura a salvar|(?:salvar|salve|salva|salvando) (?:un |el )?desnivel|desnivel entre plantas|altura de planta|de suelo a suelo|altura entre plantas|altura entre forjados', 'altura'),
   ('ancho de paso|ancho util|anchura util|anchura libre|ancho libre', 'ancho'),
   ('longitud total|largo total|desarrollo total', 'longitud'),
   ('hueco de paso|paso libre|luz de paso|vano de (?:la )?puerta|ancho de (?:la )?puerta|apertura libre', 'hueco'),
@@ -628,6 +628,60 @@ const List<TradeTerm> glossary = [
   TradeTerm('Mortero de nivelación', 'Cimentación y anclajes', 'Mortero sin retracción bajo la placa de anclaje.', [
     'grout',
   ]),
+  TradeTerm('Anclaje químico con tamiz', 'Cimentación y anclajes',
+      'Varilla con resina dentro de una camisa de malla: para ladrillo hueco y bloque, donde la resina se perdería.', [
+    'tamiz',
+  ]),
+  TradeTerm('Placa lateral', 'Cimentación y anclajes',
+      'Placa vertical que fija el montante o pilar a la cara de un muro, del peto o al canto del forjado.', [
+    'anclaje lateral',
+    'anclaje a canto',
+  ]),
+  TradeTerm('Canto de forjado', 'Cimentación y anclajes',
+      'Frente del forjado (zuncho de borde). Admite anclajes laterales si es macizo y tiene ≥ 20 cm.', [
+    'frente de forjado',
+    'zuncho de borde',
+  ]),
+  TradeTerm('Tornillo de cimentación', 'Cimentación y anclajes',
+      'Pilote helicoidal de acero que se enrosca en el terreno y lleva placa para atornillar el pilar o poste.', [
+    'tornillo helicoidal',
+    'pilote helicoidal',
+  ]),
+  TradeTerm('Poste hincado', 'Cimentación y anclajes', 'Poste clavado a máquina en el terreno, sin hormigón (vallas).', [
+    'hinca',
+  ]),
+  TradeTerm('Pie regulable', 'Cimentación y anclajes',
+      'Apoyo con husillo roscado para nivelar sobre suelos irregulares (± 40 mm habituales).', [
+    'husillo nivelador',
+    'pie nivelable',
+  ]),
+  TradeTerm('Pendiente del terreno', 'Cimentación y anclajes',
+      'Inclinación del suelo donde se monta: en % (cm por metro) o en grados. La estructura se mantiene a nivel y '
+          'los apoyos del lado bajo crecen; vallas y barandillas la siguen inclinadas o en paños escalonados.', [
+    'desnivel',
+    'ladera',
+    'cuesta',
+    'rasante',
+  ]),
+  TradeTerm('Bancal', 'Cimentación y anclajes',
+      'Terreno escalonado en terrazas horizontales separadas por muretes o taludes.', [
+    'terreno escalonado',
+    'aterrazado',
+  ]),
+  TradeTerm('Zapata escalonada', 'Cimentación y anclajes',
+      'Cimentación en terreno inclinado con la base de cada zapata horizontal y a distinta cota.'),
+  TradeTerm('Murete', 'Cimentación y anclajes',
+      'Muro bajo sobre el que se ancla una valla o reja por su coronación (albardilla).', [
+    'zócalo de obra',
+  ]),
+  TradeTerm('Bajante', 'Cimentación y anclajes',
+      'Tubo vertical de pluviales: un pilar o placa no puede taparla; separar ≥ 10 cm o desviarla.'),
+  TradeTerm('Arqueta', 'Cimentación y anclajes',
+      'Registro enterrado de saneamiento o instalaciones: no se apoya una zapata encima.', [
+    'registro',
+  ]),
+  TradeTerm('Junta de dilatación', 'Cimentación y anclajes',
+      'Corte del edificio que se mueve: no se une rígidamente una pieza a los dos lados.'),
 
   // Acabados y protección
   TradeTerm(

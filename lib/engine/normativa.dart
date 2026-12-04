@@ -54,6 +54,25 @@ const normLibrary = <Norm>[
         'Los cordones discontinuos no se usan en ambientes corrosivos (se oxida el hueco entre tramos).',
         'Uniones rígidas, semirrígidas y articuladas según su rigidez al giro.',
       ]),
+  Norm('CTE DB-SE-C', 'Cálculo y reglamentación', 'Seguridad estructural: cimientos',
+      'Cimentaciones, muros de contención y taludes. En terreno inclinado, la base de cada zapata ha de quedar '
+          'horizontal y en terreno firme; con desniveles importantes, zapatas escalonadas, muro de contención o '
+          'talud estable y estudio geotécnico.',
+      points: [
+        'Zapatas apoyadas por debajo de la tierra vegetal y del relleno, a profundidad libre de heladas.',
+        'Escalonar zapatas contiguas a distinta cota respetando la línea de 30° (terreno) o 45° (roca).',
+        'Muros de contención con drenaje en el trasdós.',
+      ],
+      when: r'pendiente del terreno|desnivel|ladera|talud|bancal|escalonad|terreno inclinad|zapata|muro de contencion|cuesta'),
+  Norm('EAD 330499 / EAD 330232 (ETA)', 'Cálculo y reglamentación', 'Anclajes químicos y mecánicos en hormigón',
+      'Los anclajes posinstalados deben tener Evaluación Técnica Europea (ETA) para el soporte real (hormigón '
+          'fisurado o no, fábrica maciza o hueca) y respetar las distancias al borde y entre anclajes de su ficha.',
+      points: [
+        'Distancia al borde habitual ≥ 100 mm (o 1,5·hef); entre anclajes ≥ 2,5·d o lo que diga la ETA.',
+        'En ladrillo hueco y bloque, anclaje químico con tamiz (EAD 330076).',
+        'Limpieza del taladro (soplado y cepillado) y tiempo de curado de la resina antes de cargar.',
+      ],
+      when: r'anclaje|anclad|canto del forjado|solera|forjado|pared|muro|peto|murete|tamiz|quimico'),
   Norm('UNE-EN 1993-1-1 / 1-4 / 1-6', 'Cálculo y reglamentación', 'Eurocódigo 3: reglas generales, inoxidable y láminas',
       'Comprobación de barras de acero (1-1), adaptación a aceros inoxidables (1-4) y resistencia de láminas y '
           'virolas cilíndricas o cónicas (1-6), base de silos y depósitos.',

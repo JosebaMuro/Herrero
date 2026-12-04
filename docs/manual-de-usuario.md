@@ -32,6 +32,28 @@ Ejemplo: *«Barandilla de balcón de 5 listones de 20x50 mm horizontales, llanta
 extremos y centro, 170 mm de llanta hacia el interior, altura exterior de 390 mm e interior de
 685 mm, con soporte para tiestos»*. Si no das la longitud se suponen 3 m: corrígela en la ficha.
 
+**Terreno y superficie de instalación (v4.3.0-i).** Di cómo es el sitio y la app lo lleva a la
+geometría, al despiece, a la cimentación y a los planos:
+
+- *Terreno no llano*: «en terreno con pendiente del 8 %» (o en grados), «con un desnivel de 1,2 m»,
+  «un escalón de 40 cm en el suelo», «en bancales, 3 niveles con 40 cm de desnivel cada uno»,
+  «en ladera», «el terreno baja hacia el fondo» (a lo ancho; por defecto, a lo largo). Las
+  estructuras con cubierta o suelo se mantienen a nivel: la altura pedida es la del punto más alto
+  y los pilares del lado bajo crecen (se comprueba su pandeo con la longitud real). Vallas y
+  barandillas siguen el terreno con paños inclinados o, si escribes «valla escalonada» o la pendiente
+  es fuerte, en paños escalonados. A la cancela se le avisa del roce de la hoja.
+- *Sobre qué va y cómo se ancla*: «sobre solera», «en la azotea» o «sobre forjado», «anclada al canto
+  del forjado de 25 cm», «adosada a la pared de ladrillo hueco», «sobre murete de 50 cm», «al peto»,
+  «en terreno natural con postes hincados», «tornillos de cimentación», «sobre roca», «en un patio
+  de adoquín», «sobre una tarima de madera», «sobre la cubierta de la nave». Cambian las zapatas
+  (desaparecen sobre solera o forjado), los anclajes del despiece (químico, con tamiz en fábrica
+  hueca, lateral con placa PL…) y los avisos de distancias al borde.
+- *Detalles puntuales*: «hay una bajante a 3 m», «una arqueta», «un árbol», «junta de dilatación»,
+  «suelo irregular con pies regulables»… Si un pilar cae a menos de 30 cm del obstáculo, se avisa.
+
+En la ficha aparece la fila **Terreno y apoyo** (se puede corregir) y en los alzados se dibuja el
+perfil del terreno con sus cotas; en la planta de cimentación, la cota de cada zapata.
+
 ## 2. Guardar y gestionar proyectos
 
 - En el proyecto, pulsa el **disquete** (arriba). Escribe nombre, cliente, obra, estado y notas.

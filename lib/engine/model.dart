@@ -3,8 +3,10 @@ import 'dart:math' as math;
 import 'cutting.dart';
 import 'normativa.dart';
 import 'profiles.dart';
+import 'site.dart';
 
 export 'normativa.dart' show Fabrication, Norm;
+export 'site.dart' show SiteConditions, SiteObstacle, Terrain;
 
 class Vec3 {
   final double x, y, z;
@@ -137,7 +139,7 @@ extension StructureTypeName on StructureType {
 }
 
 /// Tipo de superficie (para render e isométrica).
-enum SurfaceKind { roof, floor, grating, panel, mesh, glass, wall, wood }
+enum SurfaceKind { roof, floor, grating, panel, mesh, glass, wall, wood, ground }
 
 /// Superficie plana de cuatro vértices (suelos, peldaños, chapas, cartel…).
 class Surface {
@@ -417,6 +419,9 @@ class StructureSpec {
   /// Requisitos de soldadura, calidad, ensayos y ambiente leídos de la petición.
   Fabrication fab;
 
+  /// Terreno y superficie de instalación (pendiente, desnivel, soporte, obstáculos).
+  SiteConditions site;
+
   StructureSpec({
     required this.type,
     required this.length,
@@ -439,6 +444,7 @@ class StructureSpec {
     this.cladding = '',
     List<String>? notes,
     this.fab = const Fabrication(),
+    this.site = SiteConditions.flat,
   })  : parts = parts ?? {},
         notes = notes ?? [];
 }
@@ -458,7 +464,7 @@ class Design {
 
   /// Coordenadas de las zapatas (para el plano y render).
   final List<Vec3> footings;
-  final double footingSize; // m
+  double footingSize; // m (0 = sin zapatas)
 
   /// Cotas principales de la geometría
   final List<double> frameX; // posiciones de pórticos/líneas de pilares
@@ -466,7 +472,10 @@ class Design {
   final double ridgeHeight;
 
   /// Superficies (suelos, peldaños, cartel, chapas de cerramiento…).
-  final List<Surface> surfaces;
+  List<Surface> surfaces;
+
+  /// Perfil del terreno cuando no es llano (null si lo es).
+  Terrain? terrain;
 
   late final List<Piece> pieces;
   /// Pedido de barras y plan de corte (se recalcula al cambiar los ajustes).
