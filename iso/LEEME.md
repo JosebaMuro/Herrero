@@ -1,26 +1,40 @@
-# ISO de Ubuntu MATE con Herrero y Director de rol
+# ISO de Ubuntu MATE con la suite
 
 `construir-iso.sh` parte de la ISO oficial de **Ubuntu MATE 24.04.5 LTS** y genera otra igual
-pero con **Herrero** y **Director de rol** (Rol-master) ya instalados:
+pero con estos proyectos ya instalados, en su última versión publicada:
 
-- **En la sesión live** («Probar Ubuntu MATE») las dos aplicaciones ya están en el menú
-  (*Oficina* y *Juegos*) y funcionan sin instalar nada. Los modelos de IA de Herrero se pueden
-  descargar desde la propia app (se pierden al apagar, como todo en live).
+| Proyecto | En el menú | Órdenes |
+| --- | --- | --- |
+| **Herrero** | Oficina → Herrero, Herrero (terminal) | `herrero`, `herrero-tui` |
+| **Director de rol** (Rol-master) | Juegos → Director de rol | `director-de-rol` |
+| **9000 tokens** (Infinito) | Internet → 9000 tokens, 9000 tokens (terminal) | `infinito gui`, `infinito tui` |
+| **FreeLLMAPI** (lo trae Infinito) | Internet → FreeLLMAPI (abre su panel) | `freellmapi` (API en `http://localhost:3001/v1`) |
+| **Juegos Reunidos** | Juegos → Juegos Reunidos, Juegos Reunidos (terminal) | `juegos`, `juegos-x11`, `juegos-tui` |
+| **Oficina** (Agente IA / Nexus-Office) | Oficina → Oficina (Agente IA) | `oficina` (`http://127.0.0.1:8775`) |
+
+- **En la sesión live** («Probar Ubuntu MATE») ya están en el menú y funcionan sin instalar
+  nada. Los modelos de IA se pueden descargar desde cada app (se pierden al apagar, como todo en
+  live). 9000 tokens se descomprime solo, sin internet, la primera vez que se abre (en
+  `~/.infinito`), y Oficina guarda sus datos y modelos en `~/.local/share/nexus-office`.
 - **Al instalar** Ubuntu MATE desde esa ISO se copian al disco tal cual. En el primer arranque
   del sistema instalado, el servicio `suite-primer-arranque` termina la configuración para el
   usuario que se creó al instalar:
   - lo añade a los grupos `video` y `render`;
   - si hay gráfica NVIDIA y aún no tiene controlador, instala el recomendado
     (`ubuntu-drivers install`, el de escritorio) y, tras reiniciar, el paquete CUDA de Herrero;
-  - descarga los modelos de IA de Herrero.
+  - descarga los modelos de IA de Herrero;
+  - instala DOSBox y zenity, para los juegos de DOS y el diálogo de archivos de Juegos;
+  - deja `/opt/suite/oficina` a nombre del usuario, para que Oficina pueda añadir los extras de
+    su equipo (voz, NPU…) desde su pantalla *Sistema*.
 
   Va en segundo plano (no retrasa el escritorio) y necesita internet; lo que no pueda hacer se
   reintenta en el siguiente arranque. Registro: `/var/log/suite-primer-arranque.log`.
 
-Dónde queda todo: `/opt/suite/herrero` (con `herrero` y `herrero-tui` en `/usr/local/bin`),
-`/opt/suite/director` (`director-de-rol`) y el instalador completo de la suite en
-`/opt/suite/instalar-ubuntu.sh`, por si luego se quiere el modo terminal sin escritorio o el
-resto de proyectos (`sudo /opt/suite/instalar-ubuntu.sh`).
+Dónde queda todo: cada proyecto en `/opt/suite/<proyecto>` (`herrero`, `director`, `infinito`,
+`juegos`, con su venv de Python, y `oficina`, con su propio Python y los motores de IA para
+cualquier gráfica), las órdenes en `/usr/local/bin` y el instalador completo de la suite en
+`/opt/suite/instalar-ubuntu.sh`, por si luego se quiere el modo terminal sin escritorio
+(`sudo /opt/suite/instalar-ubuntu.sh`).
 
 ## Descargar la ISO ya hecha
 
@@ -39,23 +53,25 @@ partes, en orden). Después se graba en un USB con balenaEtcher, Ventoy o `dd`.
 
 ## Construirla en tu equipo
 
-En Ubuntu o Debian x86-64, con ≈25 GB libres y conexión:
+En Ubuntu o Debian x86-64, con ≈40 GB libres y conexión:
 
 ```bash
-sudo apt install xorriso squashfs-tools curl
+sudo apt install xorriso squashfs-tools curl python3-pip
 sudo ./iso/construir-iso.sh
 ```
 
-Descarga la ISO oficial (comprueba su SHA256), la última versión de Herrero para Linux y la de
-Director de rol, y deja `ubuntu-mate-24.04.5-suite-amd64.iso` en la carpeta actual. Tarda
-entre 20 y 40 minutos, casi todo en comprimir el sistema live.
+Descarga la ISO oficial (comprueba su SHA256) y la última versión publicada de cada proyecto
+para Linux (Herrero, Director de rol, `infinito-linux-x64` de 9000 tokens, `juegos-linux.tar.gz`
+y el `.run` de Oficina), y deja `ubuntu-mate-24.04.5-suite-amd64.iso` en la carpeta actual.
+Tarda entre 30 y 60 minutos, casi todo en comprimir el sistema live. La ISO ocupa ≈9 GB: hace
+falta un USB de 16 GB.
 
 | Opción | Qué hace |
 | --- | --- |
 | `--iso FICHERO` | usar una ISO de Ubuntu MATE ya descargada |
 | `--version V` | otra versión de Ubuntu MATE (con `casper/minimal.squashfs` o `filesystem.squashfs`) |
-| `--herrero TAR`, `--director TAR` | usar paquetes ya descargados o compilados por ti |
-| `--sin-director` | sin Director de rol (≈1 GB menos) |
+| `--herrero TAR`, `--director TAR`, `--infinito BIN`, `--juegos TAR`, `--oficina RUN` | usar paquetes ya descargados o compilados por ti |
+| `--sin-director`, `--sin-infinito`, `--sin-juegos`, `--sin-oficina` | sin ese proyecto (Director ≈1 GB menos, Oficina ≈1,8 GB menos) |
 | `--sin-nvidia`, `--sin-modelos` | que el primer arranque no instale el controlador NVIDIA/CUDA o no descargue modelos |
 | `--rapido` | comprime con zstd: construye bastante antes, la ISO ocupa algo más |
 | `--salida`, `--trabajo` | dónde dejar la ISO y la carpeta de trabajo |
@@ -68,4 +84,6 @@ la vuelve a comprimir, actualiza tamaños (`install-sources.yaml`, `*.size`) y s
 `md5sum.txt`) y rehace la ISO con `xorriso` reutilizando el arranque original (BIOS, UEFI y
 Secure Boot). Al ir en la capa base, las aplicaciones están en la sesión live y en las dos
 opciones del instalador (completa y mínima). No se instala nada con apt: todo lo que necesitan
-los bundles de Flutter (GTK 3, GStreamer, libsecret) ya viene en Ubuntu MATE.
+los bundles de Flutter (GTK 3, GStreamer, libsecret) ya viene en Ubuntu MATE, Infinito es un
+binario estático, Oficina trae su propio Python y Juegos usa el Python de la ISO con sus
+dependencias (pygame, numpy, pillow) bajadas antes como wheels e instaladas sin red.
