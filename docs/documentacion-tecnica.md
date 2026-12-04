@@ -228,6 +228,14 @@ no tener varios documentos en memoria. `buildPdf` (proyecto completo) usa todos 
     por renglones (`linesToTokens`) y entra en el mismo `analyzePlan`; la factura, en `parseInvoiceText`.
   - Croquis: `remoteVision` con `sketchQuestion` (respuesta en inglés, como el VLM local) ->
     `analyzePlan(vision: …)`.
+- **Render base de la foto IA** (`aiBackdrop` en `lib/ai/photo_prompt.dart`, `ZBackdrop` en
+  `lib/views/zbuffer.dart`): con `ZView.backdrop` el rasterizador pinta cielo, terreno y losa con los
+  colores del ambiente, sin niebla, juntas ni viñeteado, y devuelve en el alfa la máscara de la
+  estructura (cobertura por píxel, contando vidrio y mallas). `photoSetting` pone en el prompt el
+  mismo fondo. `SdRequest.initMask` + `keep` (0,6): tras cada paso UNet menos el último, la
+  estructura (máscara a 1/8, máximo por celda para no perder barrotes) se mezcla con el render
+  codificado más el mismo ruido al nivel siguiente (blended latent diffusion). Con un solo paso no
+  actúa. SD-Turbo no usa guía libre (CFG), así que un prompt negativo no tendría efecto.
 - Ficha: cliente OpenAI (`POST {base}/chat/completions`
   con `stream: true`, SSE y, si el servidor no hace streaming, JSON normal; `GET {base}/models`).
   Probado con la forma de FreeLLMAPI (`model: auto`, cabecera `X-Routed-Via`, `reasoning_content`).

@@ -72,8 +72,54 @@ String _roof(String roofing) {
 /// Descripción en inglés de la tipología (el codificador CLIP entiende mejor el inglés).
 String structureEnglish(StructureSpec s) => s.type.english;
 
-/// Prompt en inglés para la foto IA a partir del diseño.
-String photoPrompt(Design d, Finish f, PhotoScene scene, {bool roof = true}) {
+/// El acabado es muy claro (blanco, aluminio, inox): la losa del render para la IA
+/// se oscurece para que el acero no se funda con el suelo. El galvanizado no entra:
+/// con sus caras en sombra sale en el render más oscuro que una losa clara.
+bool lightFinish(Finish f) {
+  final a = f.albedo;
+  return 0.2126 * a.x + 0.7152 * a.y + 0.0722 * a.z > 0.72;
+}
+
+/// Fondo del render que sirve de base a la foto IA. Cielo, terreno y losa tienen
+/// colores que el generador reconoce sin dudar y que coinciden con lo que dice el
+/// prompt ([photoSetting]), y la losa contrasta con el acabado del acero.
+ZBackdrop aiBackdrop(PhotoScene scene, Finish f) {
+  final slab = lightFinish(f) ? const [0.20, 0.19, 0.17] : const [0.68, 0.65, 0.60];
+  const lawn = [0.12, 0.26, 0.06];
+  switch (scene) {
+    case PhotoScene.sunny:
+      return ZBackdrop(
+          skyTop: const [0.22, 0.45, 0.80], skyHorizon: const [0.66, 0.80, 0.95], ground: lawn, slab: slab);
+    case PhotoScene.sunset:
+      return ZBackdrop(
+          skyTop: const [0.30, 0.34, 0.60], skyHorizon: const [0.98, 0.68, 0.40], ground: lawn, slab: slab);
+    case PhotoScene.overcast:
+      return ZBackdrop(
+          skyTop: const [0.80, 0.82, 0.86],
+          skyHorizon: const [0.93, 0.94, 0.95],
+          ground: lawn,
+          slab: slab,
+          shadow: 0.12);
+    case PhotoScene.construction:
+      return ZBackdrop(
+          skyTop: const [0.28, 0.50, 0.82],
+          skyHorizon: const [0.72, 0.83, 0.94],
+          ground: const [0.36, 0.29, 0.20],
+          slab: slab);
+  }
+}
+
+/// Lo que se ve alrededor de la estructura en el render para la IA, dicho en el
+/// prompt para que el generador no tenga que adivinarlo (si no, convierte el suelo
+/// liso en un muro, el cielo en mar o la losa en otra barandilla).
+String photoSetting(PhotoScene scene, Finish f) {
+  final slab = lightFinish(f) ? 'dark grey concrete slab' : 'light concrete slab';
+  return scene == PhotoScene.construction ? 'standing on a $slab, gravel ground' : 'standing on a $slab, green lawn behind';
+}
+
+/// Prompt en inglés para la foto IA a partir del diseño. [textOnly]: el generador
+/// no recibe el render (endpoint de texto a imagen) y hay que contarle el encuadre.
+String photoPrompt(Design d, Finish f, PhotoScene scene, {bool roof = true, bool textOnly = false}) {
   final s = d.spec;
   final rail = s.type == StructureType.barandilla;
   // CLIP solo lee 77 tokens: primero lo que define la forma (tipología, detalles
@@ -87,8 +133,10 @@ String photoPrompt(Design d, Finish f, PhotoScene scene, {bool roof = true}) {
     ...materialDetails(s, roof: roof),
     ...siteDetails(s),
     if (s.railing && !rail) 'steel safety railing',
+    if (textOnly) 'three-quarter view from slightly above, whole structure in frame',
+    photoSetting(scene, f),
     scene.english,
-    'photorealistic, sharp focus, high detail, 35mm lens',
+    'photorealistic, sharp focus, 35mm lens',
   ];
   return parts.join(', ');
 }

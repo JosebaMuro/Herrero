@@ -27,6 +27,14 @@ class SdRequest {
   /// Pasos de difusión explícitos (img2img): si se dan, sustituyen a steps/strength.
   final List<int>? timesteps;
   final Uint8List? initRgba; // size x size RGBA
+
+  /// Máscara de la estructura (size x size, 0..255), del alfa del render para la IA.
+  /// Entre pasos de difusión la estructura se devuelve hacia el render en la
+  /// proporción [keep]: el fondo se genera libre y la estructura no se deforma ni
+  /// aparecen piezas que no existen (otra barandilla, una puerta…). Con un solo
+  /// paso no actúa.
+  final Uint8List? initMask;
+  final double keep;
   final int seed;
   final int threads;
   final AiEngine engine;
@@ -44,6 +52,8 @@ class SdRequest {
     this.strength = 0.5,
     this.timesteps,
     this.initRgba,
+    this.initMask,
+    this.keep = 0.6,
     this.seed = 0,
     this.threads = 4,
     this.engine = AiEngine.auto,
@@ -146,6 +156,22 @@ String _friendly(Object e) {
     return 'Faltan ficheros del modelo. Vuelve a descargarlo desde el gestor de modelos.';
   }
   return s;
+}
+
+/// Máscara de la estructura a la resolución latente (1/8): cada celda toma el máximo
+/// de sus 8 x 8 píxeles, para que los barrotes de 1–2 píxeles no se pierdan.
+Float32List latentMask(Uint8List mask, int size) {
+  final s = size ~/ 8;
+  final out = Float32List(s * s);
+  for (var y = 0; y < size; y++) {
+    final row = (y ~/ 8) * s;
+    for (var x = 0; x < size; x++) {
+      final v = mask[y * size + x] / 255;
+      final k = row + x ~/ 8;
+      if (v > out[k]) out[k] = v;
+    }
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -284,6 +310,7 @@ Future<SdResult> _run(SdRequest req, void Function(double, String) progress) asy
   var ts = timestepsFor(req.steps);
   final g = _Gauss(req.seed);
   var lat = Float32List(n);
+  Float32List? init, noise, lmask;
 
   // 2) Latentes iniciales
   if (req.initRgba != null) {
@@ -309,6 +336,16 @@ Future<SdResult> _run(SdRequest req, void Function(double, String) progress) asy
     final s0 = sig[ts.first];
     for (var i = 0; i < n; i++) {
       lat[i] = e[i] * req.vaeScale + g.next() * s0;
+    }
+    if (req.initMask != null && req.keep > 0 && ts.length > 1) {
+      // se guardan el render codificado y el ruido para devolver la estructura a su sitio
+      init = Float32List(n);
+      noise = Float32List(n);
+      for (var i = 0; i < n; i++) {
+        init[i] = e[i] * req.vaeScale;
+        noise[i] = (lat[i] - init[i]) / s0;
+      }
+      lmask = latentMask(req.initMask!, size);
     }
   } else {
     final s0 = math.sqrt(sig[ts.first] * sig[ts.first] + 1);
@@ -342,6 +379,14 @@ Future<SdResult> _run(SdRequest req, void Function(double, String) progress) asy
     final nl = Float32List(n);
     for (var j = 0; j < n; j++) {
       nl[j] = lat[j] + eps[j] * dt;
+    }
+    if (lmask != null && i + 1 < ts.length) {
+      // blended latent diffusion: estructura = render codificado + el mismo ruido al nivel siguiente
+      final plane = h * w;
+      for (var j = 0; j < n; j++) {
+        final m = lmask[j % plane] * req.keep;
+        if (m > 0) nl[j] = nl[j] * (1 - m) + (init![j] + noise![j] * nx) * m;
+      }
     }
     lat = nl;
   }

@@ -68,6 +68,8 @@ class _AiPhotoScreenState extends State<AiPhotoScreen> {
   PhotoScene scene = PhotoScene.sunny;
   Uint8List? _renderPng;
   Uint8List? _renderRgba;
+  Uint8List? _renderMask;
+  PhotoScene? _renderScene; // ambiente con el que se pintó el fondo del render
   Uint8List? _photoPng;
   SdJob? _job;
   SdProgress? _progress;
@@ -103,19 +105,37 @@ class _AiPhotoScreenState extends State<AiPhotoScreen> {
     // mejor conserva la IA los perfiles finos (a 384 px cada barrote son 1–2 píxeles).
     final c = widget.cam;
     final cam = OrbitCamera(yaw: c.yaw, pitch: c.pitch, distance: math.min(c.distance, 2.0));
+    // Fondo pensado para la IA (cielo, césped o grava, losa en contraste con el
+    // acabado) y no el del visor: el gris con niebla se confundía con el acero.
+    final sc = scene;
     final (rgba, img) = await renderHq(widget.d, widget.finish, cam,
-        width: size, height: size, ss: 2, sun: widget.sun, roof: widget.roof);
+        width: size,
+        height: size,
+        ss: 2,
+        sun: widget.sun,
+        roof: widget.roof,
+        backdrop: aiBackdrop(sc, widget.finish));
     final bd = await img.toByteData(format: ui.ImageByteFormat.png);
     img.dispose();
+    // el alfa es la máscara de la estructura; el generador recibe el RGB opaco
+    final mask = Uint8List(size * size);
+    for (var i = 0; i < mask.length; i++) {
+      mask[i] = rgba[i * 4 + 3];
+      rgba[i * 4 + 3] = 255;
+    }
     if (!mounted) return;
     setState(() {
       _renderRgba = rgba;
+      _renderMask = mask;
+      _renderScene = sc;
       _renderPng = bd!.buffer.asUint8List();
     });
   }
 
   Future<void> _generate() async {
     if (_renderRgba == null) return;
+    if (_renderScene != scene) await _prepare();
+    if (!mounted || _renderRgba == null) return;
     setState(() {
       _error = null;
       _photoPng = null;
@@ -132,7 +152,8 @@ class _AiPhotoScreenState extends State<AiPhotoScreen> {
       try {
         final s = await remoteFor(AiStep.photo);
         if (mounted) setState(() => _progress = const SdProgress(0.1, 'Generando en el endpoint de IA…'));
-        final png = await remoteImage(s!, photoPrompt(widget.d, widget.finish, scene, roof: widget.roof));
+        final png =
+            await remoteImage(s!, photoPrompt(widget.d, widget.finish, scene, roof: widget.roof, textOnly: true));
         if (!mounted) return;
         setState(() {
           _photoPng = png;
@@ -162,6 +183,7 @@ class _AiPhotoScreenState extends State<AiPhotoScreen> {
       final req = await mgr.buildRequest(
         prompt: photoPrompt(widget.d, widget.finish, scene, roof: widget.roof),
         initRgba: _renderRgba!,
+        initMask: _renderMask,
         seed: _seed,
       );
       final job = startGeneration(req, (p) {
@@ -335,7 +357,12 @@ class _AiPhotoScreenState extends State<AiPhotoScreen> {
           ChoiceChip(
             label: Text(s.label),
             selected: scene == s,
-            onSelected: busy ? null : (_) => setState(() => scene = s),
+            onSelected: busy
+                ? null
+                : (_) {
+                    setState(() => scene = s);
+                    _prepare(); // el fondo del render cambia con el ambiente
+                  },
           ),
       ]),
       const SizedBox(height: 12),
