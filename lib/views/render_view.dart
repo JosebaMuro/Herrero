@@ -10,7 +10,7 @@ import '../engine/profiles.dart';
 import '../cad/dxf.dart' show MeshGroup;
 import 'zbuffer.dart';
 
-export 'zbuffer.dart' show ZScene, ZView, renderZ;
+export 'zbuffer.dart' show ZBackdrop, ZScene, ZView, renderZ;
 
 /// Acabado del acero en el render.
 enum Finish { galvanizado, pintadoGris, pintadoRojo, corten, negro, blanco, inox, aluminio }
@@ -539,7 +539,9 @@ Future<Uint8List?> imageRgba(ui.Image img) async {
 }
 
 /// Parámetros de vista del rasterizador a partir de la cámara orbital.
-ZView zViewFor(OrbitCamera cam, int w, int h, {double sun = 0.9, int ss = 1, bool fast = false}) => ZView(
+ZView zViewFor(OrbitCamera cam, int w, int h,
+        {double sun = 0.9, int ss = 1, bool fast = false, ZBackdrop? backdrop}) =>
+    ZView(
       width: w,
       height: h,
       ss: ss,
@@ -549,6 +551,7 @@ ZView zViewFor(OrbitCamera cam, int w, int h, {double sun = 0.9, int ss = 1, boo
       sunAzimuth: sun,
       shadowRes: fast ? 768 : 1536,
       softShadows: !fast,
+      backdrop: backdrop,
     );
 
 /// Convierte píxeles RGBA en una imagen.
@@ -562,9 +565,21 @@ Future<ui.Image> rgbaToImage(Uint8List px, int w, int h) {
 Future<Uint8List> renderRgba(ZScene scene, ZView view) => Isolate.run(() => renderZ(scene, view));
 
 /// Render de alta calidad listo para PDF o IA: devuelve (RGBA, imagen).
+/// Con [backdrop] (base de la foto IA) el alfa del RGBA es la máscara de la
+/// estructura; la imagen devuelta es opaca.
 Future<(Uint8List, ui.Image)> renderHq(Design d, Finish finish, OrbitCamera cam,
-    {int width = 1200, int height = 800, int ss = 2, double sun = 0.9, bool roof = true}) async {
+    {int width = 1200,
+    int height = 800,
+    int ss = 2,
+    double sun = 0.9,
+    bool roof = true,
+    ZBackdrop? backdrop}) async {
   final scene = SceneMesh.build(d, finish, roof: roof).pack();
-  final px = await renderRgba(scene, zViewFor(cam, width, height, sun: sun, ss: ss));
-  return (px, await rgbaToImage(px, width, height));
+  final px = await renderRgba(scene, zViewFor(cam, width, height, sun: sun, ss: ss, backdrop: backdrop));
+  if (backdrop == null) return (px, await rgbaToImage(px, width, height));
+  final opaque = Uint8List.fromList(px);
+  for (var i = 3; i < opaque.length; i += 4) {
+    opaque[i] = 255;
+  }
+  return (px, await rgbaToImage(opaque, width, height));
 }

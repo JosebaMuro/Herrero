@@ -35,6 +35,39 @@ class ZScene {
   const ZScene(this.data, this.count, this.cx, this.cy, this.cz, this.radius, this.tall);
 }
 
+/// Fondo pensado para servir de base a la foto IA (img2img). El fondo del visor
+/// (suelo gris con juntas, niebla gris hacia el horizonte, cielo pálido) tiene casi
+/// el mismo color que el acero galvanizado: el generador lo confundía con muros o con
+/// otra barandilla. Este fondo se pinta con colores que el modelo reconoce sin dudar
+/// (cielo azul, césped, grava…), sin niebla ni juntas, con la losa en contraste con
+/// el acabado y sombras más suaves (la sombra de los barrotes parecía más barrotes).
+class ZBackdrop {
+  /// Cielo en sRGB 0..1: cenit y horizonte.
+  final List<double> skyTop, skyHorizon;
+
+  /// Terreno lejano y losa bajo la estructura, en color lineal (como los albedos).
+  final List<double> ground, slab;
+
+  /// Variación del terreno lejano (0 = liso; hierba o grava ≈ 0.3).
+  final double groundNoise;
+
+  /// Oscurecimiento máximo de la sombra en el suelo (el visor usa 0.38).
+  final double shadow;
+
+  /// Bruma muy leve hacia el horizonte (múltiplo del radio; 0 = sin bruma).
+  final double haze;
+
+  const ZBackdrop({
+    required this.skyTop,
+    required this.skyHorizon,
+    required this.ground,
+    required this.slab,
+    this.groundNoise = 0.3,
+    this.shadow = 0.3,
+    this.haze = 60,
+  });
+}
+
 class ZView {
   final int width, height;
   final int ss; // supermuestreo (1 = sin antialias, 2 = 4 muestras/píxel)
@@ -42,6 +75,10 @@ class ZView {
   final int shadowRes;
   final bool softShadows;
   final bool vignette;
+
+  /// Fondo para la IA. Si se da, no hay viñeteado ni niebla gris y el canal alfa de la
+  /// imagen devuelta es la máscara de la estructura (255 = estructura, 0 = fondo).
+  final ZBackdrop? backdrop;
   const ZView({
     required this.width,
     required this.height,
@@ -53,6 +90,7 @@ class ZView {
     this.shadowRes = 1536,
     this.softShadows = true,
     this.vignette = true,
+    this.backdrop,
   });
 }
 
@@ -278,6 +316,7 @@ Uint8List renderZ(ZScene s, ZView v) {
     }
   }
 
+  final hitT = Uint8List(v.backdrop != null ? npx : 0); // vidrio o malla delante del fondo
   final transparent = <int>[];
   for (var t = 0; t < n; t++) {
     if (d[t * zStride + 16] < 0.99) {
@@ -415,10 +454,53 @@ Uint8List renderZ(ZScene s, ZView v) {
     var cr = ar * (sunR * dl + amr * 0.55 * ao) + spec + fres * skyR + env * (skyR * hr + gndR * (1 - hr) * 1.4);
     var cg = ag * (sunG * dl + amg * 0.55 * ao) + spec + fres * skyG + env * (skyG * hr + gndG * (1 - hr) * 1.4);
     var cb = ab * (sunB * dl + amb * 0.55 * ao) + spec + fres * skyB + env * (skyB * hr + gndB * (1 - hr) * 1.4);
-    final fog = (1 - math.exp(-zc / (r * 9))).clamp(0.0, 0.5);
+    final fog = v.backdrop != null ? 0.0 : (1 - math.exp(-zc / (r * 9))).clamp(0.0, 0.5);
     out[0] = cr * (1 - fog) + fogR * fog;
     out[1] = cg * (1 - fog) + fogG * fog;
     out[2] = cb * (1 - fog) + fogB * fog;
+  }
+
+  final bd = v.backdrop;
+
+  /// Fondo para la IA en el píxel k (cielo del ambiente, terreno y losa en contraste).
+  void aiBackground(ZBackdrop b, int k, double el, double dx, double dy, double dz) {
+    if (dz < 0 && ez > 0) {
+      final tg = -ez / dz;
+      final gx = ex + dx * tg, gy = ey + dy * tg;
+      final inSlab = (gx - s.cx).abs() <= slab && (gy - s.cy).abs() <= slab;
+      double cr, cg, cb;
+      if (inSlab) {
+        final nse = 0.97 + 0.05 * _vnoise(gx * 1.3, gy * 1.3);
+        cr = b.slab[0] * nse;
+        cg = b.slab[1] * nse;
+        cb = b.slab[2] * nse;
+      } else {
+        // manchas grandes y grano fino: se lee como hierba o grava, no como un plano liso
+        final q = b.groundNoise;
+        final nse = 1 -
+            q * 0.7 +
+            q *
+                (0.6 * _vnoise(gx * 0.4, gy * 0.4) +
+                    0.4 * _vnoise(gx * 2.5, gy * 2.5) +
+                    0.4 * _hash((gx * 40).floor(), (gy * 40).floor()));
+        cr = b.ground[0] * nse;
+        cg = b.ground[1] * nse;
+        cb = b.ground[2] * nse;
+      }
+      final vis = (gx - s.cx).abs() < ext * 1.2 && (gy - s.cy).abs() < ext * 1.2 ? sunVis(gx, gy, 0.001, soft) : 1.0;
+      final sh = 1 - b.shadow * (1 - vis);
+      // bruma leve hacia el color del horizonte (no gris: el horizonte sigue nítido)
+      final hz = b.haze <= 0 ? 0.0 : (1 - math.exp(-tg / (r * b.haze))).clamp(0.0, 0.45);
+      final hr = _untone(b.skyHorizon[0]), hg = _untone(b.skyHorizon[1]), hb = _untone(b.skyHorizon[2]);
+      col[k * 3] = cr * sh * (1 - hz) + hr * hz;
+      col[k * 3 + 1] = cg * sh * (1 - hz) + hg * hz;
+      col[k * 3 + 2] = cb * sh * (1 - hz) + hb * hz;
+      return;
+    }
+    final q = math.min(1.0, el.clamp(0.0, 1.0) / 0.5);
+    col[k * 3] = -(b.skyHorizon[0] + (b.skyTop[0] - b.skyHorizon[0]) * q);
+    col[k * 3 + 1] = b.skyHorizon[1] + (b.skyTop[1] - b.skyHorizon[1]) * q;
+    col[k * 3 + 2] = b.skyHorizon[2] + (b.skyTop[2] - b.skyHorizon[2]) * q;
   }
 
   for (var y = 0; y < H; y++) {
@@ -440,6 +522,10 @@ Uint8List renderZ(ZScene s, ZView v) {
       // fondo: suelo o cielo
       final dl = math.sqrt(dx * dx + dy * dy + dz * dz);
       final el = dz / dl;
+      if (bd != null) {
+        aiBackground(bd, k, el, dx, dy, dz);
+        continue;
+      }
       if (dz < 0 && ez > 0) {
         final tg = -ez / dz;
         final gx = ex + dx * tg, gy = ey + dy * tg;
@@ -536,6 +622,7 @@ Uint8List renderZ(ZScene s, ZView v) {
             final iz = b0 * w0 + b1 * w1 + b2 * w2;
             final k = y * W + x;
             if (iz <= depth[k]) continue; // detrás de algo opaco
+            if (bd != null) hitT[k] = 1;
             final zc = 1 / iz;
             final a = (px - cxs) / focal, b = (cys - py) / focal;
             final dx = fx + rx * a + ux * b, dy = fy + ry * a + uy * b, dz = fz + rz * a + uz * b;
@@ -593,7 +680,16 @@ Uint8List renderZ(ZScene s, ZView v) {
         }
       }
       var f = inv;
-      if (v.vignette) {
+      var cover = 0; // submuestras de estructura (máscara para la IA)
+      if (bd != null) {
+        for (var j = 0; j < ss; j++) {
+          for (var i = 0; i < ss; i++) {
+            final k = (y * ss + j) * W + (x * ss + i);
+            if (ids[k] >= 0 || hitT[k] != 0) cover++;
+          }
+        }
+      }
+      if (v.vignette && bd == null) {
         final dd = math.sqrt((x - vcx) * (x - vcx) + (y - vcy) * (y - vcy)) / vr;
         if (dd > 0.6) f *= 1 - 0.25 * math.min(1.0, (dd - 0.6) / 0.4);
       }
@@ -601,7 +697,7 @@ Uint8List renderZ(ZScene s, ZView v) {
       res[o] = (r8 * f).round().clamp(0, 255);
       res[o + 1] = (g8 * f).round().clamp(0, 255);
       res[o + 2] = (b8 * f).round().clamp(0, 255);
-      res[o + 3] = 255;
+      res[o + 3] = bd == null ? 255 : (cover * 255 * inv).round();
     }
   }
   return res;

@@ -1,5 +1,20 @@
 # Historial de versiones
 
+## 4.3.0-h (2026-12-04)
+
+- **Foto IA: fondo que no engaña al generador** (corrección). El render que sirve de base a la foto
+  ya no lleva el fondo del visor (suelo gris con juntas, niebla gris hacia el horizonte), que tenía el
+  mismo color que el acero: SD-Turbo convertía el suelo en un muro, el cielo en mar o las juntas en
+  otra barandilla. Ahora se pinta un fondo pensado para la IA: cielo del ambiente elegido (azul,
+  atardecer, nublado), césped o grava en obra, losa sin juntas en contraste con el acabado (oscura si
+  es blanco, aluminio o inox; clara en el resto), sin niebla ni viñeteado y con sombras más suaves.
+  El prompt describe ese mismo fondo («standing on a light concrete slab, green lawn behind»).
+- **Máscara de la estructura en «Más realista»**: entre los dos pasos de difusión la estructura se
+  devuelve hacia el render (60 %) y el fondo se genera libre: ya no aparecen puertas, segundas
+  barandillas ni celosías que no existen. «Fiel» y «Equilibrada» (un solo paso) no cambian de tiempo.
+- Al cambiar de ambiente se repinta el render base. El endpoint de texto a imagen recibe además el
+  encuadre (vista de tres cuartos, estructura entera).
+
 ## 4.3.0-f (2026-11-29)
 
 - **FreeLLMAPI en todos los pasos de la IA** (corrección): el endpoint de Ajustes (integrado o

@@ -1001,7 +1001,8 @@ class ModelManager extends ChangeNotifier {
       : (manifest?['vae_scaling_factor'] as num?)?.toDouble() ?? 0.18215;
 
   /// Prepara la petición de generación con la configuración actual.
-  Future<SdRequest> buildRequest({required String prompt, required Uint8List initRgba, int seed = 0}) async {
+  Future<SdRequest> buildRequest(
+      {required String prompt, required Uint8List initRgba, Uint8List? initMask, int seed = 0}) async {
     final m = active!;
     final d = await dir();
     return SdRequest(
@@ -1017,6 +1018,7 @@ class ModelManager extends ChangeNotifier {
       strength: fidelitySteps[fidelity].$2,
       timesteps: fidelityTimesteps[fidelity],
       initRgba: initRgba,
+      initMask: initMask,
       seed: seed,
       threads: device?.recommendedThreads ?? 4,
       engine: engineFor(ModelTask.photo),
