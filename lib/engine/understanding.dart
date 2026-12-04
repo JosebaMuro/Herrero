@@ -46,7 +46,9 @@ String llmSystem() => 'Eres el asistente de una oficina técnica de estructuras 
     'cliente y completa la ficha JSON con lo que diga el texto. Omite lo que no diga.\n'
     'Campos: largo_m, ancho_m, alto_m (metros); cubierta (panel sándwich, chapa grecada, chapa ondulada, policarbonato, '
     'teja, vidrio, tramex, chapa lagrimada o sin cubierta); acero (S235JR, S275JR, S355JR, corten, inoxidable o aluminio); acabado '
-    '(galvanizado, pintado o lacado); ubicacion (ciudad o provincia); uso (para qué es); carga_kg_m2; niveles.';
+    '(galvanizado, pintado o lacado); ubicacion (ciudad o provincia); uso (para qué es); carga_kg_m2; niveles; '
+    'terreno (solo si el texto habla del sitio: pendiente o desnivel del terreno, bancales, sobre qué apoya o a qué se '
+    'ancla y obstáculos; p. ej. "terreno con pendiente del 8 %", "anclada al canto del forjado", "sobre murete de 50 cm").';
 
 /// Ejemplos (petición, ficha) de serie que se dan al LLM antes de la petición
 /// real cuando no se eligen por parecido.
@@ -212,6 +214,7 @@ String fieldPhrase(String field, Object value) {
     'liveLoad' => 'sobrecarga ${m(value)} kg/m2',
     'levels' => '${m(value)} niveles',
     'variant' => 'variante $value',
+    'site' => '$value',
     _ => '$value',
   };
 }
@@ -280,9 +283,11 @@ Understanding understand(String prompt,
         'liveLoad' => orig.liveLoad != base.liveLoad,
         'levels' => orig.levels != base.levels && RegExp(r'\d+\s*(niveles|alturas|baldas|estantes|pisos|plantas|tramos)').hasMatch(text),
         'variant' => orig.variant != base.variant,
+        'site' => !orig.site.isEmpty,
         _ => false,
       };
-  const fields = ['length', 'width', 'height', 'roofing', 'cladding', 'grade', 'finish', 'city', 'use', 'liveLoad', 'levels', 'variant'];
+  const fields = ['length', 'width', 'height', 'roofing', 'cladding', 'grade', 'finish', 'city', 'use', 'liveLoad', 'levels', 'variant',
+    'site'];
   for (final f in fields) {
     if (fromText(f)) src[f] = DataSource.text;
   }
@@ -332,6 +337,7 @@ Understanding understand(String prompt,
       'use': str('uso'),
       'liveLoad': n('carga_kg_m2'),
       'levels': n('niveles'),
+      'site': str('terreno'),
     };
     final ignored = <String>[];
     cand.forEach((f, v) {
@@ -374,4 +380,5 @@ const _fieldName = {
   'liveLoad': 'sobrecarga',
   'levels': 'niveles',
   'variant': 'forma',
+  'site': 'terreno y apoyo',
 };

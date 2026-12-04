@@ -183,6 +183,35 @@ no tener varios documentos en memoria. `buildPdf` (proyecto completo) usa todos 
   invertida (altura exterior, vuelo y cara interior anclada al peto), listones horizontales y, si se
   piden tiestos, vuelo intermedio con dos redondos. Variante `sobre peto` (· tiestos).
 
+### 9.3 Emplazamiento: terreno y superficie (`engine/site.dart`, v4.3.0-h)
+
+- `readSite(t, type:)` lee de la petición (normalizada y canonicalizada) un `SiteConditions`:
+  pendiente (% o grados), desnivel, escalón o bancales (`profile`: pendiente / escalon /
+  escalonado, `steps`, `axis` x|y, `rising`), soporte (`base`: solera, forjado, muro, peto,
+  terreno, roca, pavimento, madera, cubierta), fijación (`mount`: lateral / coronacion), medidas del
+  soporte (alto y espesor de muro, espesor de forjado, distancia al borde), fijación de postes
+  (hincado, tornillo, dado, zapata), paños de valla (inclinada / escalonada), terreno irregular y
+  obstáculos con posición (`SiteObstacle`). Va en `StructureSpec.site`; `designFromSpec` lo relee
+  del texto si llega vacío.
+- `maskSite` tapa con «#» solo la cifra del sitio que lee cada patrón («desnivel de 1 m», «murete
+  de 50 cm», «bajante a 3 m»…) antes de leer medidas y la pendiente de cubierta; en escaleras el
+  desnivel es la altura y no se tapa. En vallas, barandillas y cancelas «pendiente del N %» es la
+  del terreno. `vocabulary` ya no reescribe «desnivel» a «altura» salvo en «salvar un desnivel».
+- `applySite(d)` (antes de `_applyMaterial`): `Terrain` da la cota z(x, y) (0 en el punto más alto,
+  medido entre apoyos extremos `frameX`/`gridY`). Tipologías a nivel (nave, marquesina, altillo,
+  pasarela, torre, estantería, pórtico, poste): los extremos a z = 0 bajan al terreno, las zapatas
+  toman su cota y se añade la comprobación «Pilar más largo por el desnivel» (χ curva b). Vallas y
+  barandillas: paños inclinados (todo baja con el terreno) o escalonados (cada pieza baja con su
+  paño, partida en los postes; los postes llegan al paño más alto). Se añade `SurfaceKind.ground`.
+  `_support` cambia anclajes (`BoltItem`), quita zapatas (`footingSize = 0`), placa lateral `PL` y
+  montante prolongado por el canto; `_raiseOnWall` sube la valla al murete; `_obstacles` avisa si
+  un apoyo cae a < 30 cm.
+- Planos (`cad/sheets.dart`): `_terrainProfile` dibuja el perfil en los alzados, cota y desnivel
+  acotado; la planta E-01 rotula la cota de cada zapata y notas 7–8. Ficha: campo `site` (LLM:
+  `terreno`), facts del sitio en `readFacts` y avisos en `coherenceWarnings`.
+- Al añadir palabras del sitio a `tradeWords` o al glosario se regeneró `commonSpanishGuard`
+  (1042 → 1131; p. ej. «muerte» no pasa a «murete», «cuenta» no pasa a «cuesta»).
+
 ### Endpoint de IA remoto (`ai/remote_llm.dart`, `ai/remote_media.dart`, `ai/remote_settings.dart`, `ai/remote_steps.dart`)
 
 - Alternativa opcional a los modelos locales **en todos los pasos** (`AiStep`): comprensión,

@@ -117,6 +117,7 @@ List<(String, String, String)> fichaRows(Understanding u) {
     if (s.liveLoad > 0) ('Sobrecarga', '${num1(s.liveLoad, 1)} kN/m²', 'liveLoad'),
     if (s.levels > 0) ('Niveles', '${s.levels}', 'levels'),
     if (s.variant.isNotEmpty) ('Forma', s.variant, 'variant'),
+    if (!s.site.isEmpty) ('Terreno y apoyo', s.site.summary, 'site'),
     ('Nieve / viento', '${num1(s.snow, 2)} / ${num1(s.wind, 2)} kN/m²', 'city'),
   ];
 }

@@ -317,6 +317,37 @@ void _ground(CadSheet s, double x0, double x1, double y) {
   }
 }
 
+/// Perfil del terreno en un alzado: polilínea con rayado si no es llano.
+/// [front] = vista en el plano x = [plane] (u = y); si no, en y = [plane] (u = x).
+double _terrainProfile(CadSheet s, _V v, Design d, double u0, double u1, bool front, double plane) {
+  final tr = d.terrain;
+  if (tr == null) {
+    _ground(s, v.x(u0), v.x(u1), v.y(0));
+    return 0;
+  }
+  final alongU = (tr.site.axis == 'y') == front;
+  double zAt(double u) => front ? tr.z(plane, u) : tr.z(u, plane);
+  final us = alongU ? tr.breaks(u0, u1) : [u0, u1];
+  var zMin = 0.0;
+  for (var i = 0; i + 1 < us.length; i++) {
+    final ua = us[i], ub = us[i + 1];
+    final za = zAt(ua + (ub - ua < 1e-3 ? -1e-3 : 0)), zb = zAt(ub + (ub - ua < 1e-3 ? 1e-3 : 0));
+    s.line(v.x(ua), v.y(za), v.x(ub), v.y(zb), CadLayer.terreno);
+    // rayado bajo la línea
+    final len = (v.x(ub) - v.x(ua)).abs();
+    for (var k = 2.0; k < len; k += 3) {
+      final f = k / len;
+      final x = v.x(ua) + (v.x(ub) - v.x(ua)) * f, y = v.y(za) + (v.y(zb) - v.y(za)) * f;
+      s.line(x, y, x - 2, y - 2, CadLayer.fino);
+    }
+  }
+  // cota más baja entre los apoyos extremos (sin el margen del dibujo)
+  for (final u in alongU ? tr.breaks(tr.u0, tr.u1) : [u0]) {
+    zMin = math.min(zMin, zAt(u.clamp(tr.u0, tr.u1)));
+  }
+  return zMin;
+}
+
 void _axisV(CadSheet s, double x, double yTop, double yBot, String name, {bool bubbleBottom = true}) {
   s.line(x, yTop, x, yBot, CadLayer.ejes);
   s.axisBubble(x, bubbleBottom ? yBot - 4 : yTop + 4, name);
@@ -389,6 +420,11 @@ CadSheet _foundationPlan(Design d) {
     if (pa != null) {
       sh.rect(cx - v2.p(pa.w) / 2, cy - v2.p(pa.h) / 2, cx + v2.p(pa.w) / 2, cy + v2.p(pa.h) / 2, CadLayer.fino);
     }
+    if (d.terrain != null) {
+      final off = (fs > 0 ? v2.p(fs * 1000) / 2 : 3) + 1;
+      sh.text(cx + off, cy - off - 2.5, f.z.abs() < 0.005 ? '±0,00' : f.z.toStringAsFixed(2).replaceAll('.', ','), 2.0,
+          layer: CadLayer.cotas);
+    }
   }
   _members(sh, v2, cols, (p) => (p.x, p.y), const Vec3(0, 0, 1));
   // cotas entre ejes (cadena + total) abajo y a la derecha
@@ -414,6 +450,9 @@ CadSheet _foundationPlan(Design d) {
   final extra = <String>[
     if (fs > 0) '5. Zapatas aisladas ${_mm(fs)}x${_mm(fs)} mm (predimensionado; ver estudio geotécnico).',
     if (pa != null) '6. Placas ${pa.mark}: ${pa.w.round()}x${pa.h.round()}x${pa.t.round()} mm. Mortero sin retracción e = 30 mm.',
+    if (d.terrain != null)
+      '7. Terreno no llano (desnivel ${_mm(d.terrain!.totalDrop)} mm): cotas de apoyo en m respecto al punto más alto (±0,00).',
+    if (d.spec.site.baseLabel.isNotEmpty) '8. Apoyo: ${d.spec.site.baseLabel}.',
   ];
   _notes(sh, d, extra);
   sh.scaleBar(_fx1 - _tbW - 70, _fy0 + 4);
@@ -537,14 +576,19 @@ CadSheet _elevation(Design d, {required bool front}) {
       ? (fallback ? 'Alzado frontal' : 'Alzado frontal – pórtico tipo (eje ${fx.length > 2 ? 2 : 1})')
       : (fallback ? 'Alzado lateral' : 'Alzado lateral – fachada (eje A)');
   final tmp = CadSheet(front ? 'E-03' : 'E-04', title, 0);
-  final v0 = _place(tmp, u0 - pad, u1 + pad, -0.3, v1 + 0.3, left: 30, bottom: 34, right: 40);
+  var zLow = 0.0;
+  for (final m in [...inPlane, ...crossing]) {
+    zLow = math.min(zLow, math.min(m.a.z, m.b.z));
+  }
+  if (d.terrain != null) zLow = math.min(zLow, -d.terrain!.totalDrop);
+  final v0 = _place(tmp, u0 - pad, u1 + pad, zLow - 0.3, v1 + 0.3, left: 30, bottom: 34, right: 40);
   final s = CadSheet(tmp.number, title, v0.sc);
   final v = _V(s, v0.sc, v0.ox, v0.oy, v0.u0, v0.v0);
-  _ground(s, v.x(u0 - pad), v.x(u1 + pad), v.y(0));
+  final gLow = _terrainProfile(s, v, d, u0 - pad, u1 + pad, front, plane);
   // ejes
   final axes = front ? gy : fx;
   for (var i = 0; i < axes.length; i++) {
-    _axisV(s, v.x(axes[i]), v.y(v1 + 0.2), v.y(0) - 22, front ? _axisLetter(i) : '${i + 1}');
+    _axisV(s, v.x(axes[i]), v.y(v1 + 0.2), v.y(math.min(0, gLow)) - 22, front ? _axisLetter(i) : '${i + 1}');
   }
   final tagged = <String>{};
   _members(s, v, crossing, uv, view);
@@ -555,12 +599,13 @@ CadSheet _elevation(Design d, {required bool front}) {
     for (final c in _columns(d)) {
       if (!fallback && !_near(depth(c.a), plane)) continue;
       final (u, _) = uv(c.a);
+      final zb = math.min(c.a.z, c.b.z);
       final hw = v.p(pa.w) / 2;
-      s.rect(v.x(u) - hw, v.y(0), v.x(u) + hw, v.y(0) + math.max(0.3, v.p(pa.t)), CadLayer.contorno, fill: true);
+      s.rect(v.x(u) - hw, v.y(zb), v.x(u) + hw, v.y(zb) + math.max(0.3, v.p(pa.t)), CadLayer.contorno, fill: true);
     }
   }
   // cotas horizontales entre ejes
-  final yd = v.y(0) - 3;
+  final yd = v.y(math.min(0, gLow)) - 3;
   for (var i = 0; i + 1 < axes.length; i++) {
     s.dim(v.x(axes[i]), yd, v.x(axes[i + 1]), yd, -6, _mm(axes[i + 1] - axes[i]));
   }
@@ -573,6 +618,17 @@ CadSheet _elevation(Design d, {required bool front}) {
   s.level(xr, v.y(0), 0);
   if (H > 0.05) s.level(xr, v.y(H), H);
   if (d.ridgeHeight > H + 0.05 && front) s.level(xr, v.y(d.ridgeHeight), d.ridgeHeight);
+  if (gLow < -0.02) {
+    s.level(xr, v.y(gLow), gLow);
+    s.dim(xl - 9, v.y(gLow), xl - 9, v.y(0), 4, _mm(-gLow));
+    final tr = d.terrain!;
+    final label = switch (tr.site.profile) {
+      'pendiente' => 'Terreno: pte. ${(tr.slope * 100).toStringAsFixed(1).replaceAll('.', ',')} %',
+      'escalon' => 'Terreno: escalón ${_mm(tr.site.drop)} mm',
+      _ => 'Terreno: ${tr.site.steps} bancales',
+    };
+    s.text(v.x(u0 - pad) + 4, v.y(gLow) - 5, label, 2.5, layer: CadLayer.terreno);
+  }
   if (front && d.spec.slopePct > 0.1 && d.ridgeHeight > H + 0.05) {
     s.text(v.x((u0 + u1) / 4), v.y((H + d.ridgeHeight) / 2) + 10, 'Pte. ${d.spec.slopePct.toStringAsFixed(1).replaceAll('.', ',')} %',
         2.5);

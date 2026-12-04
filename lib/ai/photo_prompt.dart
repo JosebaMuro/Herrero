@@ -85,11 +85,33 @@ String photoPrompt(Design d, Finish f, PhotoScene scene, {bool roof = true}) {
     if (!rail) 'welded steel profiles, bolted connections, concrete footings',
     if (s.type.hasRoof) (roof ? _roof(s.roofing) : 'exposed steel skeleton frame without cladding'),
     ...materialDetails(s, roof: roof),
+    ...siteDetails(s),
     if (s.railing && !rail) 'steel safety railing',
     scene.english,
     'photorealistic, sharp focus, high detail, 35mm lens',
   ];
   return parts.join(', ');
+}
+
+/// Terreno y superficie de instalación que se ven en la foto (uno como mucho).
+List<String> siteDetails(StructureSpec s) {
+  final site = s.site;
+  if (site.profile == 'escalonado') return const ['on terraced sloping ground with retaining walls'];
+  if (site.profile == 'escalon') return const ['on ground with a step between two levels'];
+  if (site.profile == 'pendiente') {
+    final fence = s.type == StructureType.valla || s.type == StructureType.barandilla;
+    return [fence && site.fence == 'escalonada' ? 'stepped panels on sloping ground' : 'on sloping hillside ground'];
+  }
+  return switch ((site.base, site.mount)) {
+    ('muro', 'coronacion') => const ['mounted on top of a low masonry wall'],
+    ('muro', 'lateral') => const ['fixed to the facade wall of a house'],
+    ('forjado', 'lateral') => const ['side-mounted on the slab edge'],
+    ('forjado', _) => const ['on a rooftop terrace'],
+    ('cubierta', _) => const ['on an existing building roof'],
+    ('pavimento', _) => const ['on paved cobblestone ground'],
+    ('madera', _) => const ['on a wooden deck'],
+    _ => const [],
+  };
 }
 
 /// Detalles de barandilla que se ven en el diseño (tubo redondo, doble pasamanos,

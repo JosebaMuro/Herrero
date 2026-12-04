@@ -7,6 +7,7 @@ import 'model.dart';
 import 'normativa.dart';
 import 'parser.dart';
 import 'profiles.dart';
+import 'site.dart';
 import 'vocabulary.dart';
 
 part 'designer_extra.dart';
@@ -226,6 +227,7 @@ Design designFromPrompt(String prompt) {
 
 Design designFromSpec(StructureSpec spec, String prompt) {
   if (spec.fab.isEmpty && prompt.isNotEmpty) spec.fab = readFabrication(canonicalize(normalize(prompt)));
+  if (spec.site.isEmpty && prompt.isNotEmpty) spec.site = readSite(canonicalize(normalize(prompt)), type: spec.type);
   _youngE = spec.grade.e;
   _parts = spec.parts;
   _partsUsed.clear();
@@ -271,6 +273,7 @@ Design designFromSpec(StructureSpec spec, String prompt) {
       d = _designPoste(spec, prompt);
       break;
   }
+  applySite(d);
   _applyMaterial(d);
   d.norms = normsFor('${canonicalize(normalize(prompt))} ${normalize(spec.type.label)} ${spec.variant}',
       material: spec.grade.kind, finish: spec.finish);

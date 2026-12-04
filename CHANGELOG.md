@@ -1,5 +1,17 @@
 # Historial de versiones
 
+## 4.3.0-h (2026-12-04)
+
+- **Terreno inclinado y detalles de la superficie de instalación**: la app lee la pendiente del terreno
+  (en % o grados), el desnivel, un escalón o bancales y el terreno irregular; sobre qué va y cómo se
+  ancla (solera, azotea o forjado, canto del forjado, pared o muro por su cara o encima, murete, peto,
+  terreno natural con dados, postes hincados o tornillos de cimentación, roca, adoquín, madera,
+  cubierta existente) y los obstáculos puntuales (bajante, arqueta, árbol, junta de dilatación…).
+- Las estructuras con cubierta o suelo se quedan a nivel y crecen los pilares del lado bajo (con su
+  comprobación de pandeo); vallas y barandillas siguen el terreno inclinadas o en paños escalonados;
+  anclajes y zapatas según el soporte; aviso si un pilar cae junto a un obstáculo. Los alzados dibujan
+  el perfil del terreno y la planta de cimentación la cota de cada zapata. Ficha «Terreno y apoyo».
+
 ## 4.3.0-g (2026-12-04)
 
 - **Interfaz táctil**: botones y zonas de toque más grandes, deslizadores y barras gruesos y menús en

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:herrero/engine/catalog.dart';
 import 'package:herrero/engine/designer.dart';
+import 'package:herrero/engine/model.dart';
 import 'package:herrero/services/export.dart';
 import 'package:herrero/views/drawing_utils.dart';
 import 'package:herrero/views/iso_view.dart';
@@ -43,6 +44,27 @@ void main() {
           await _save(iso, '$out/${e.key}_iso.png');
           await _save(ren, '$out/${e.key}_render.png');
           File('$out/${e.key}.pdf').writeAsBytesSync(pdf);
+        }
+      });
+    });
+  }
+
+  // Terreno no llano: el render dibuja el terreno inclinado o en bancales bajo la estructura.
+  const sloped = {
+    'marquesina_pendiente': 'marquesina de 6 x 4 m y 2,5 m de alto en terreno con pendiente del 10 %',
+    'valla_escalonada': 'valla escalonada de 10 m y 1,5 m de alto en terreno con desnivel de 1 m',
+  };
+  for (final e in sloped.entries) {
+    testWidgets('render en terreno no llano ${e.key}', (tester) async {
+      await tester.runAsync(() async {
+        final d = designFromPrompt(e.value);
+        expect(d.surfaces.any((s) => s.kind == SurfaceKind.ground), isTrue);
+        final iso = await paintToImage((c, s) => IsoPainter(d).paint(c, s), const Size(900, 640), 1);
+        final (_, ren) = await renderHq(d, finishFromSpec(d.spec.finish), OrbitCamera(), width: 900, height: 600, ss: 1);
+        expect(ren.width, 900);
+        if (out != null) {
+          await _save(iso, '$out/${e.key}_iso.png');
+          await _save(ren, '$out/${e.key}_render.png');
         }
       });
     });

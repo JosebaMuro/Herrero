@@ -109,6 +109,7 @@ class IsoPainter extends CustomPainter {
         SurfaceKind.roof => const Color(0x2290A4AE),
         SurfaceKind.wall => const Color(0x22A1887F),
         SurfaceKind.wood => const Color(0x44A1887F),
+        SurfaceKind.ground => const Color(0x1A795548),
         SurfaceKind.glass => const Color(0x3380DEEA),
         SurfaceKind.mesh || SurfaceKind.grating => const Color(0x2278909C),
         _ => const Color(0x3378909C),
