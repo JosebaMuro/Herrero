@@ -222,7 +222,30 @@ usa GeoClue y la elección de archivos, zenity o kdialog. Ver `LEEME.txt` dentro
 - **Cambiar de modo**: en la TUI, Ctrl+R reinicia con escritorio; en la app de Linux, el botón de
   terminal reinicia en modo TUI.
 
-## 9. Privacidad
+## 9. Pantalla táctil
+
+Herrero tiene una **interfaz táctil**: botones y zonas de toque más grandes (al menos 52 dp),
+deslizadores y barras de desplazamiento gruesos, menús en hojas inferiores al alcance del pulgar y
+gestos. **Ajustes → Interfaz táctil**: *Automática* (de serie), *Táctil* o *Ratón*. En automático
+se activa en el móvil y la tableta, en portátiles y pantallas táctiles de Windows, en Linux con
+pantalla táctil (también la oficial de la Raspberry Pi) y en cuanto tocas la pantalla con el dedo.
+
+| Gesto | Qué hace |
+|---|---|
+| Deslizar a izquierda o derecha | Cambiar de pestaña en la ficha. En isométrica, planos y render, desliza desde el borde (la franja gris). |
+| Pellizcar | Acercar y alejar la isométrica, los planos y el render. |
+| Arrastrar | Moverse por un plano o una vista ampliada; en el render, girar la cámara. |
+| Girar con dos dedos | Girar la isométrica. |
+| Doble toque | Ampliar en ese punto; otro doble toque encaja la vista. En el render, cámara inicial. |
+| Deslizar sobre un plano sin ampliar | Hoja siguiente o anterior (también con las flechas de abajo). |
+| Pulsación larga | Menú de acciones: pieza del despiece (ver en la isométrica, copiar la línea), proyecto, vista de dibujo, ejemplo o búsqueda reciente (calcular, editar antes, copiar). |
+| Deslizar un proyecto | A la izquierda, borrar (con *Deshacer* unos segundos); a la derecha, duplicar. En *Recientes*, quitar la búsqueda. |
+| Tirar hacia abajo | Recargar la lista de proyectos. |
+
+En la pantalla de inicio, con la interfaz táctil, la barra superior deja *Proyectos*, *Ajustes* y
+**Más** (el resto de secciones y la ayuda de gestos). En la ficha, el botón de la mano abre la ayuda.
+
+## 10. Privacidad
 
 Las facturas, planos y fotos se leen en tu equipo. Solo salen a internet: la posición o el nombre
 de la población para el mapa (OpenStreetMap / Nominatim), la búsqueda de distribuidores (Overpass)

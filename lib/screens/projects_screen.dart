@@ -6,6 +6,7 @@ import '../services/price_store.dart';
 import '../services/project_store.dart';
 import 'budget_tab.dart' show eur;
 import 'project_screen.dart';
+import '../ui/touch.dart';
 
 String _date(DateTime d) =>
     '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
@@ -30,6 +31,77 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
   ProjectStore? _st;
   String _q = '';
   ProjectStatus? _status;
+
+  /// Borrados por deslizamiento pendientes de confirmar (se pueden deshacer unos segundos).
+  final _pendingDelete = <String>{};
+
+  @override
+  void dispose() {
+    // lo que quedó pendiente al salir se borra ya
+    for (final id in _pendingDelete) {
+      _st?.delete(id);
+    }
+    super.dispose();
+  }
+
+  Future<void> _reload() async {
+    final s = await projectStore();
+    if (mounted) setState(() => _st = s);
+  }
+
+  /// Deslizar hacia la izquierda: borra con «Deshacer».
+  void _swipeDelete(ProjectSummary p) {
+    setState(() => _pendingDelete.add(p.id));
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger
+        .showSnackBar(SnackBar(
+          content: Text('«${p.name}» borrado'),
+          duration: const Duration(seconds: 5),
+          action: SnackBarAction(
+            label: 'Deshacer',
+            onPressed: () {
+              if (mounted) setState(() => _pendingDelete.remove(p.id));
+            },
+          ),
+        ))
+        .closed
+        .then((reason) {
+      if (reason == SnackBarClosedReason.action) return;
+      if (_pendingDelete.remove(p.id)) {
+        _st?.delete(p.id);
+        if (mounted) setState(() {});
+      }
+    });
+  }
+
+  /// Pulsación larga: las mismas acciones que el menú, en una hoja con botones grandes.
+  void _longPress(ProjectSummary p) => showTouchActions(context, title: p.name, actions: [
+        TouchAction(Icons.open_in_new, 'Abrir', () => _open(p)),
+        TouchAction(Icons.edit, 'Datos y estado', () => _menu(p, 'edit')),
+        TouchAction(Icons.copy, 'Duplicar', () => _menu(p, 'dup')),
+        TouchAction(Icons.history, 'Historial', () => _menu(p, 'hist')),
+        TouchAction(Icons.delete_outline, 'Borrar', () => _menu(p, 'del'), destructive: true),
+      ]);
+
+  Widget _swipeBg(BuildContext context, {required bool left}) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      decoration: BoxDecoration(
+        color: left ? cs.tertiaryContainer : cs.errorContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      alignment: left ? Alignment.centerLeft : Alignment.centerRight,
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(left ? Icons.copy : Icons.delete_outline, color: left ? cs.onTertiaryContainer : cs.onErrorContainer),
+        const SizedBox(width: 8),
+        Text(left ? 'Duplicar' : 'Borrar',
+            style: TextStyle(color: left ? cs.onTertiaryContainer : cs.onErrorContainer, fontWeight: FontWeight.w600)),
+      ]),
+    );
+  }
 
   @override
   void initState() {
@@ -90,7 +162,12 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
   Widget build(BuildContext context) {
     final st = _st;
     final cs = Theme.of(context).colorScheme;
-    final items = st == null ? const <ProjectSummary>[] : [for (final p in st.search(_q)) if (_status == null || p.status == _status) p];
+    final items = st == null
+        ? const <ProjectSummary>[]
+        : [
+            for (final p in st.search(_q))
+              if ((_status == null || p.status == _status) && !_pendingDelete.contains(p.id)) p
+          ];
     return Scaffold(
       appBar: AppBar(title: const Text('Proyectos')),
       body: st == null
@@ -98,7 +175,12 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
           : Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 900),
-                child: ListView(padding: const EdgeInsets.all(12), children: [
+                child: RefreshIndicator(
+                  onRefresh: _reload,
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(12),
+                    children: [
                   TextField(
                     decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Buscar por nombre, cliente o tipo', isDense: true),
                     onChanged: (v) => setState(() => _q = v),
@@ -128,10 +210,29 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
                               : 'Ningún proyecto coincide.',
                           textAlign: TextAlign.center),
                     ),
+                  if (items.isNotEmpty && touchActive(context))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text('Desliza a la izquierda para borrar, a la derecha para duplicar; mantén pulsado para más.',
+                          style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+                    ),
                   for (final p in items)
-                    Card(
+                    Dismissible(
+                      key: ValueKey('proyecto-${p.id}'),
+                      background: _swipeBg(context, left: true),
+                      secondaryBackground: _swipeBg(context, left: false),
+                      confirmDismiss: (dir) async {
+                        if (dir == DismissDirection.startToEnd) {
+                          await _menu(p, 'dup');
+                          return false;
+                        }
+                        return true;
+                      },
+                      onDismissed: (_) => _swipeDelete(p),
+                      child: Card(
                       child: ListTile(
                         onTap: () => _open(p),
+                        onLongPress: () => _longPress(p),
                         leading: CircleAvatar(backgroundColor: cs.primaryContainer, child: Icon(Icons.construction, color: cs.onPrimaryContainer)),
                         title: Text(p.name),
                         subtitle: Text([
@@ -152,7 +253,9 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
                         ),
                       ),
                     ),
+                    ),
                 ]),
+                ),
               ),
             ),
     );

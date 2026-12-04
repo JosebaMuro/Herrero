@@ -12,12 +12,15 @@ import 'ai/freellmapi_android.dart';
 import 'ai/remote_settings.dart';
 import 'screens/home_screen.dart';
 import 'services/cut_prefs.dart';
+import 'ui/touch.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   _tuneMemory();
   await loadCutSettings();
   await ModelGate.instance.loadSettings();
+  // interfaz táctil: automática en pantallas táctiles, o forzada en Ajustes
+  await TouchUi.instance.load();
   // el perfil del equipo (RAM) decide si los modelos van por turnos
   unawaited(ModelManager.instance.load().catchError((_) {}));
   // Linux: despertar la gráfica NVIDIA desde el arranque (también sin escritorio), para
@@ -91,17 +94,24 @@ class HerreroApp extends StatelessWidget {
       visualDensity: VisualDensity.standard,
       inputDecorationTheme: const InputDecorationTheme(border: OutlineInputBorder()),
       cardTheme: const CardThemeData(margin: EdgeInsets.symmetric(vertical: 6)),
+      extensions: const [TouchTheme(false)],
     );
   }
 
+  ThemeData _themeFor(Brightness b, bool touch) => touch ? touchTheme(_theme(b)) : _theme(b);
+
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Herrero · Oficina técnica',
-      debugShowCheckedModeBanner: false,
-      theme: _theme(Brightness.light),
-      darkTheme: _theme(Brightness.dark),
-      home: const HomeScreen(),
+    final touch = TouchUi.instance;
+    return ListenableBuilder(
+      listenable: touch,
+      builder: (context, _) => MaterialApp(
+        title: 'Herrero · Oficina técnica',
+        debugShowCheckedModeBanner: false,
+        theme: _themeFor(Brightness.light, touch.active),
+        darkTheme: _themeFor(Brightness.dark, touch.active),
+        home: const HomeScreen(),
+      ),
     );
   }
 }
