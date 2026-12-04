@@ -14,6 +14,7 @@
 #   /tmp/suite-iso/proyectos/juegos.tar.gz    juegos-linux.tar.gz (opcional) y wheels-juegos/ con
 #                                             sus dependencias para el Python de la ISO
 #   /tmp/suite-iso/proyectos/oficina.run      Nexus-Office-V-linux-x86_64.run (opcional)
+#   /tmp/suite-iso/proyectos/langgraph.run    LangGraph-Chat_V_amd64.run (opcional)
 #   /tmp/suite-iso/instalar-ubuntu.sh         instalador de la suite (queda en /opt/suite)
 #   /tmp/suite-iso/primer-arranque.sh y .service
 #   /tmp/suite-iso/suite-iso.conf
@@ -157,6 +158,30 @@ WRAP
   chmod 755 /usr/local/bin/oficina
   dsk oficina "Oficina (Agente IA)" "Oficina de IA local (Nexus-Office) en el navegador" \
     "mate-terminal -x /usr/local/bin/oficina" "$SUITE/oficina/nexus/web/icon.svg" "Office;"
+fi
+
+if [[ -f $IN/proyectos/langgraph.run ]]; then
+  # LangGraph Chat: el .run trae un AppImage (Tauri, con el servidor del agente ya empaquetado).
+  # Se descomprime aquí, porque Ubuntu 24.04 no trae libfuse2 para montarlo; la configuración y
+  # los datos van en ~/.config/LangGraphChat de cada usuario
+  paso "LangGraph Chat en $SUITE/langgraph-chat"
+  rm -rf "${SUITE:?}/langgraph-chat"
+  tmp="$(mktemp -d)"
+  linea="$(awk '/^__PAYLOAD_BELOW__$/{print NR + 1; exit 0}' "$IN/proyectos/langgraph.run")"
+  [[ -n "$linea" ]] || { echo "el instalador de LangGraph Chat no tiene el formato esperado" >&2; exit 1; }
+  tail -n +"$linea" "$IN/proyectos/langgraph.run" | tar -xz -C "$tmp"
+  chmod +x "$tmp/LangGraphChat.AppImage"
+  ( cd "$tmp" && ./LangGraphChat.AppImage --appimage-extract >/dev/null )
+  mv "$tmp/squashfs-root" "$SUITE/langgraph-chat"
+  rm -rf "$tmp"
+  chown -R root:root "$SUITE/langgraph-chat"
+  chmod -R a+rX "$SUITE/langgraph-chat"
+  [[ -x $SUITE/langgraph-chat/AppRun ]] || { echo "LangGraph Chat no trae AppRun" >&2; exit 1; }
+  ln -sf "$SUITE/langgraph-chat/AppRun" /usr/local/bin/langgraph-chat
+  LD_LIBRARY_PATH="$SUITE/langgraph-chat/usr/lib" ldd "$SUITE/langgraph-chat/usr/bin/langgraph-chat" \
+    | grep 'not found' && { echo "faltan bibliotecas para LangGraph Chat" >&2; exit 1; }
+  dsk langgraph-chat "LangGraph Chat" "Chat con un agente LangGraph (Ollama o API compatible con OpenAI)" \
+    /usr/local/bin/langgraph-chat "$SUITE/langgraph-chat/langgraph-chat.png" "Utility;Development;"
 fi
 
 paso "Comprobar las bibliotecas de los ejecutables"

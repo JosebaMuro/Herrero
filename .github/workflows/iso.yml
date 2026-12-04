@@ -1,7 +1,7 @@
 name: ISO de Ubuntu MATE con la suite
 
 # Construye la ISO de Ubuntu MATE con la suite ya instalada (iso/LEEME.md): Herrero, Director de
-# rol, 9000 tokens con FreeLLMAPI, Juegos Reunidos y Oficina
+# rol, 9000 tokens con FreeLLMAPI, Juegos Reunidos, Oficina y LangGraph Chat
 # y la publica, troceada en partes de 1,9 GB (límite de GitHub: 2 GB por fichero), en la
 # release «iso-ubuntu-mate». Se lanza a mano desde la pestaña Actions.
 on:
@@ -52,10 +52,11 @@ jobs:
             -q '.assets[] | select(.name == "DirectorDeRol-linux-x64.tar.gz") | .updated_at[0:10]' > director-fecha.txt
           gh api repos/JosebaMuro/9000-tokens/releases/latest -q .tag_name > infinito-version.txt
           gh api repos/JosebaMuro/Nexus-AI/releases/latest -q .tag_name > oficina-version.txt
+          gh api repos/JosebaMuro/langgraph-chat-ap/releases/latest -q .tag_name > langgraph-version.txt
           gh api repos/JosebaMuro/juegos/releases/tags/linux-latest \
             -q '.assets[] | select(.name == "juegos-linux.tar.gz") | .updated_at[0:10]' > juegos-fecha.txt
           echo "Herrero $(cat herrero-version.txt) · Director de rol linux-latest del $(cat director-fecha.txt)"
-          echo "9000 tokens $(cat infinito-version.txt) · Oficina $(cat oficina-version.txt) · Juegos linux-latest del $(cat juegos-fecha.txt)"
+          echo "9000 tokens $(cat infinito-version.txt) · Oficina $(cat oficina-version.txt) · Juegos linux-latest del $(cat juegos-fecha.txt) · LangGraph Chat $(cat langgraph-version.txt)"
       - name: Construir la ISO
         env:
           GH_TOKEN: ${{ github.token }}
@@ -97,6 +98,7 @@ jobs:
           - 9000 tokens (Infinito) $(cat infinito-version.txt), con FreeLLMAPI
           - Juegos Reunidos (compilación linux-latest del $(cat juegos-fecha.txt))
           - Oficina (Agente IA / Nexus-Office) $(cat oficina-version.txt)
+          - LangGraph Chat $(cat langgraph-version.txt)
 
           Ocupa unos 9 GB: hace falta un USB de 16 GB.
 

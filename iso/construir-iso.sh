@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # ISO de Ubuntu MATE con la suite ya instalada: Herrero, Director de rol (Rol-master),
-# 9000 tokens (Infinito, con FreeLLMAPI), Juegos Reunidos y Oficina (Agente IA / Nexus-Office).
+# 9000 tokens (Infinito, con FreeLLMAPI), Juegos Reunidos, Oficina (Agente IA / Nexus-Office) y
+# LangGraph Chat.
 #
 # Parte de la ISO oficial de Ubuntu MATE, abre la capa base de su sistema (casper/minimal.squashfs),
 # instala dentro los proyectos en /opt/suite con sus accesos en el menú y vuelve a generar la ISO
@@ -22,10 +23,12 @@
 #   --infinito BIN      infinito-linux-x64 (9000 tokens, versión completa) ya descargado
 #   --juegos TAR        juegos-linux.tar.gz ya descargado
 #   --oficina RUN       Nexus-Office-V-linux-x86_64.run ya descargado
+#   --langgraph RUN     LangGraph-Chat_V_amd64.run ya descargado
 #   --sin-director      no incluir Director de rol (la ISO ocupa ≈1 GB menos)
 #   --sin-infinito      no incluir 9000 tokens ni FreeLLMAPI (≈100 MB menos)
 #   --sin-juegos        no incluir Juegos Reunidos (≈80 MB menos)
 #   --sin-oficina       no incluir Oficina (≈1,8 GB menos)
+#   --sin-langgraph     no incluir LangGraph Chat (≈170 MB menos)
 #   --sin-nvidia        el primer arranque no instala el controlador NVIDIA ni CUDA
 #   --sin-modelos       el primer arranque no descarga los modelos de IA de Herrero
 #   --trabajo CARPETA   carpeta de trabajo (necesita ≈25 GB libres; por defecto ./trabajo-iso)
@@ -44,10 +47,12 @@ DIRECTOR_TAR=""
 INFINITO_BIN=""
 JUEGOS_TAR=""
 OFICINA_RUN=""
+LANGGRAPH_RUN=""
 WITH_DIRECTOR=1
 WITH_INFINITO=1
 WITH_JUEGOS=1
 WITH_OFICINA=1
+WITH_LANGGRAPH=1
 WITH_NVIDIA=1
 WITH_MODELS=1
 WORK="$PWD/trabajo-iso"
@@ -68,10 +73,12 @@ while [[ $# -gt 0 ]]; do
     --infinito) INFINITO_BIN="${2:?falta el fichero}"; shift ;;
     --juegos) JUEGOS_TAR="${2:?falta el fichero}"; shift ;;
     --oficina) OFICINA_RUN="${2:?falta el fichero}"; shift ;;
+    --langgraph) LANGGRAPH_RUN="${2:?falta el fichero}"; shift ;;
     --sin-director) WITH_DIRECTOR=0 ;;
     --sin-infinito) WITH_INFINITO=0 ;;
     --sin-juegos) WITH_JUEGOS=0 ;;
     --sin-oficina) WITH_OFICINA=0 ;;
+    --sin-langgraph) WITH_LANGGRAPH=0 ;;
     --sin-nvidia) WITH_NVIDIA=0 ;;
     --sin-modelos) WITH_MODELS=0 ;;
     --trabajo) WORK="${2:?falta la carpeta}"; shift ;;
@@ -151,6 +158,13 @@ if [[ $WITH_OFICINA == 1 && -z "$OFICINA_RUN" ]]; then
   OFICINA_RUN="$DL/${u##*/}"
   [[ -f "$OFICINA_RUN" ]] || dl "$u" "$OFICINA_RUN" || fallo "no se pudo descargar Oficina"
 fi
+if [[ $WITH_LANGGRAPH == 1 && -z "$LANGGRAPH_RUN" ]]; then
+  u="$(url_asset langgraph-chat-ap '_amd64\.run$')" || true
+  [[ -n "$u" ]] || fallo "no encuentro el instalador .run de Linux en la última release de LangGraph Chat"
+  paso "LangGraph Chat para Linux: ${u##*/}"
+  LANGGRAPH_RUN="$DL/${u##*/}"
+  [[ -f "$LANGGRAPH_RUN" ]] || dl "$u" "$LANGGRAPH_RUN" || fallo "no se pudo descargar LangGraph Chat"
+fi
 
 # ------------------------------------------------------------------ sistema live
 # Ubuntu MATE 24.04 trae el sistema por capas: minimal.squashfs (base) + minimal.standard
@@ -220,6 +234,7 @@ if [[ $WITH_JUEGOS == 1 ]]; then
   cp -r "$WHEELS" "$IN/proyectos/wheels-juegos"
 fi
 if [[ $WITH_OFICINA == 1 ]]; then poner "$OFICINA_RUN" "$IN/proyectos/oficina.run"; fi
+if [[ $WITH_LANGGRAPH == 1 ]]; then poner "$LANGGRAPH_RUN" "$IN/proyectos/langgraph.run"; fi
 cp "$HERE/chroot/personalizar.sh" "$HERE/chroot/primer-arranque.sh" \
    "$HERE/chroot/suite-primer-arranque.service" "$IN/"
 cp "$HERE/../scripts/instalar-ubuntu.sh" "$IN/instalar-ubuntu.sh"
