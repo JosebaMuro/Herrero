@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -15,6 +16,7 @@ import 'prices_screen.dart';
 import 'projects_screen.dart';
 import 'settings_screen.dart';
 import 'understand_screen.dart';
+import '../ui/touch.dart';
 
 const examples = [
   'Nave a dos aguas de 30 x 15 m, 6 m de altura al alero, pórticos cada 6 m, panel sándwich, en Vitoria',
@@ -129,6 +131,74 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  /// Quita una búsqueda reciente (deslizando), con «Deshacer».
+  Future<void> _removeHistory(String h) async {
+    final i = _history.indexOf(h);
+    if (i < 0) return;
+    setState(() => _history.removeAt(i));
+    await _storeHistory();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: const Text('Búsqueda quitada de recientes'),
+        action: SnackBarAction(
+          label: 'Deshacer',
+          onPressed: () {
+            if (!mounted) return;
+            setState(() => _history.insert(i.clamp(0, _history.length), h));
+            _storeHistory();
+          },
+        ),
+      ));
+  }
+
+  Future<void> _storeHistory() async {
+    try {
+      final sp = await SharedPreferences.getInstance();
+      await sp.setStringList('history', _history);
+    } catch (_) {}
+  }
+
+  /// Pulsación larga en un ejemplo o una búsqueda: editarla antes de calcular.
+  void _promptActions(String text, {bool recent = false}) => showTouchActions(context, title: text, actions: [
+        TouchAction(Icons.calculate, 'Calcular', () {
+          _ctrl.text = text;
+          _run(text);
+        }),
+        TouchAction(Icons.edit, 'Editar antes de calcular', () {
+          _ctrl.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
+        }),
+        TouchAction(Icons.copy, 'Copiar', () => Clipboard.setData(ClipboardData(text: text))),
+        if (recent) TouchAction(Icons.delete_outline, 'Quitar de recientes', () => _removeHistory(text), destructive: true),
+      ]);
+
+  /// Todas las secciones, para el menú «Más» en táctil (la barra no cabe con botones grandes).
+  void _moreMenu() => showTouchActions(context, title: 'Herrero', actions: [
+        TouchAction(Icons.euro, 'Precios, facturas y proveedores', () => _go(const PricesScreen())),
+        TouchAction(Icons.upload_file, 'Importar plano (PDF o imagen)', () => _go(const PlanImportScreen())),
+        TouchAction(Icons.menu_book, 'Estructuras, materiales y vocabulario', () => _go(const CatalogScreen())),
+        TouchAction(Icons.download_for_offline_outlined, 'Modelos de IA locales', () => _go(const ModelsScreen())),
+        TouchAction(Icons.touch_app_outlined, 'Gestos de la pantalla táctil', () => showGestureHelp(context)),
+        if (bootModeSupported && File('/usr/local/bin/herrero-tui').existsSync())
+          TouchAction(Icons.terminal, 'Reiniciar en modo terminal (TUI)', _rebootToTui),
+        TouchAction(Icons.info_outline, 'Acerca de', _about),
+      ]);
+
+  void _about() => showAboutDialog(
+        context: context,
+        applicationName: 'Herrero',
+        applicationVersion: '4.3.0',
+        children: const [
+          Text('Predimensionado de estructuras metálicas según CTE DB-SE-A y Eurocódigo 3, '
+              'con despiece, soldaduras, planos tipo CAD (PDF y DXF), modelo 3D para SketchUp, '
+              'render, lectura de planos y croquis y comprensión de la petición con IA local, '
+              'gestor de proyectos y presupuesto con precios de tus facturas y distribuidores cercanos.\n\n'
+              'Datos de distribuidores: © colaboradores de OpenStreetMap (ODbL).\n\n'
+              'Los resultados son orientativos y deben ser validados por un técnico competente.'),
+        ],
+      );
+
   /// Linux: arranque en modo terminal (sin X11) con la TUI de Herrero, y reinicio.
   Future<void> _rebootToTui() async {
     final ok = await showDialog<bool>(
@@ -155,6 +225,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final touch = touchActive(context);
     return Scaffold(
       appBar: AppBar(
         title: const Row(children: [
@@ -162,7 +233,21 @@ class _HomeScreenState extends State<HomeScreen> {
           SizedBox(width: 10),
           Flexible(child: Text('Herrero · Oficina técnica', overflow: TextOverflow.ellipsis)),
         ]),
-        actions: [
+        actions: touch
+            ? [
+                IconButton(
+                  tooltip: 'Proyectos guardados',
+                  icon: const Icon(Icons.folder_open),
+                  onPressed: () => _go(const ProjectsScreen()),
+                ),
+                IconButton(
+                  tooltip: 'Ajustes',
+                  icon: const Icon(Icons.settings_outlined),
+                  onPressed: () => _go(const SettingsScreen()),
+                ),
+                IconButton(tooltip: 'Más', icon: const Icon(Icons.more_vert), onPressed: _moreMenu),
+              ]
+            : [
           IconButton(
             tooltip: 'Proyectos guardados',
             icon: const Icon(Icons.folder_open),
@@ -202,19 +287,7 @@ class _HomeScreenState extends State<HomeScreen> {
           IconButton(
             tooltip: 'Acerca de',
             icon: const Icon(Icons.info_outline),
-            onPressed: () => showAboutDialog(
-              context: context,
-              applicationName: 'Herrero',
-              applicationVersion: '4.3.0',
-              children: const [
-                Text('Predimensionado de estructuras metálicas según CTE DB-SE-A y Eurocódigo 3, '
-                    'con despiece, soldaduras, planos tipo CAD (PDF y DXF), modelo 3D para SketchUp, '
-                    'render, lectura de planos y croquis y comprensión de la petición con IA local, '
-                    'gestor de proyectos y presupuesto con precios de tus facturas y distribuidores cercanos.\n\n'
-                    'Datos de distribuidores: © colaboradores de OpenStreetMap (ODbL).\n\n'
-                    'Los resultados son orientativos y deben ser validados por un técnico competente.'),
-              ],
-            ),
+            onPressed: _about,
           ),
         ],
       ),
@@ -309,12 +382,15 @@ class _HomeScreenState extends State<HomeScreen> {
                   runSpacing: 8,
                   children: [
                     for (final e in examples)
-                      ActionChip(
-                        label: Text(e, maxLines: 2, overflow: TextOverflow.ellipsis),
-                        onPressed: () {
-                          _ctrl.text = e;
-                          _run(e);
-                        },
+                      GestureDetector(
+                        onLongPress: () => _promptActions(e),
+                        child: ActionChip(
+                          label: Text(e, maxLines: 2, overflow: TextOverflow.ellipsis),
+                          onPressed: () {
+                            _ctrl.text = e;
+                            _run(e);
+                          },
+                        ),
                       ),
                   ],
                 ),
@@ -322,14 +398,31 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SizedBox(height: 20),
                   Text('Recientes', style: Theme.of(context).textTheme.titleMedium),
                   for (final h in _history)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.history),
-                      title: Text(h, maxLines: 2, overflow: TextOverflow.ellipsis),
-                      onTap: () {
-                        _ctrl.text = h;
-                        _run(h);
-                      },
+                    Dismissible(
+                      key: ValueKey('reciente-$h'),
+                      background: Container(
+                        color: cs.errorContainer,
+                        alignment: Alignment.centerLeft,
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: Icon(Icons.delete_outline, color: cs.onErrorContainer),
+                      ),
+                      secondaryBackground: Container(
+                        color: cs.errorContainer,
+                        alignment: Alignment.centerRight,
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: Icon(Icons.delete_outline, color: cs.onErrorContainer),
+                      ),
+                      onDismissed: (_) => _removeHistory(h),
+                      child: ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.history),
+                        title: Text(h, maxLines: 2, overflow: TextOverflow.ellipsis),
+                        onTap: () {
+                          _ctrl.text = h;
+                          _run(h);
+                        },
+                        onLongPress: () => _promptActions(h, recent: true),
+                      ),
                     ),
                 ],
                 const SizedBox(height: 20),

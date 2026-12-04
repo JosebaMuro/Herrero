@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../ai/remote_settings.dart';
 import '../engine/model.dart';
 import 'models_screen.dart';
+import '../ui/touch.dart';
 
 /// Ajustes de la app: endpoint de IA (FreeLLMAPI, pasarela de Infinito u otro
 /// compatible con OpenAI) y acceso a los modelos locales.
@@ -393,6 +394,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ),
                 ),
+                const TouchSettingsCard(),
                 Card(
                   child: ListTile(
                     leading: const Icon(Icons.download_for_offline_outlined),
@@ -405,6 +407,69 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ],
             ),
+    );
+  }
+}
+
+/// Ajuste de la interfaz: automática (táctil si hay pantalla táctil), táctil o ratón y teclado.
+class TouchSettingsCard extends StatelessWidget {
+  const TouchSettingsCard({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final cs = Theme.of(context).colorScheme;
+    final touch = TouchUi.instance;
+    return ListenableBuilder(
+      listenable: touch,
+      builder: (context, _) => Card(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Icon(Icons.touch_app_outlined, color: cs.primary),
+              const SizedBox(width: 8),
+              Expanded(child: Text('Interfaz táctil', style: t.titleMedium)),
+            ]),
+            const SizedBox(height: 4),
+            Text(
+              'Botones y zonas de toque más grandes, gestos (pellizcar, deslizar, doble toque, girar con dos dedos) '
+              'y menús de pulsación larga. En automático se activa en el móvil, en pantallas táctiles '
+              '(también la de la Raspberry Pi) y en cuanto tocas la pantalla con el dedo.',
+              style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<TouchPref>(
+                key: const ValueKey('modo-tactil'),
+                segments: const [
+                  ButtonSegment(value: TouchPref.auto, icon: Icon(Icons.auto_mode), label: Text('Automática')),
+                  ButtonSegment(value: TouchPref.on, icon: Icon(Icons.touch_app), label: Text('Táctil')),
+                  ButtonSegment(value: TouchPref.off, icon: Icon(Icons.mouse_outlined), label: Text('Ratón')),
+                ],
+                selected: {touch.pref},
+                onSelectionChanged: (v) => touch.setPref(v.first),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              touch.pref == TouchPref.auto
+                  ? '${touch.detection} · ahora: ${touch.active ? 'táctil' : 'ratón y teclado'}'
+                  : 'Ahora: ${touch.active ? 'táctil' : 'ratón y teclado'} (forzado)',
+              style: t.bodySmall,
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => showGestureHelp(context),
+                icon: const Icon(Icons.help_outline),
+                label: const Text('Ver los gestos'),
+              ),
+            ),
+          ]),
+        ),
+      ),
     );
   }
 }
