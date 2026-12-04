@@ -1,5 +1,17 @@
 # Historial de versiones
 
+## 4.3.0-g (2026-12-04)
+
+- **Interfaz táctil**: botones y zonas de toque más grandes, deslizadores y barras gruesos y menús en
+  hojas inferiores. **Ajustes → Interfaz táctil**: automática (móvil, pantallas táctiles de Windows y
+  Linux, la de la Raspberry Pi, o al tocar la pantalla con el dedo), táctil o ratón.
+- **Gestos**: deslizar entre pestañas de la ficha (desde el borde en las vistas de dibujo); pellizcar
+  y arrastrar en isométrica, planos y render; **doble toque** para ampliar o encajar; **girar con dos
+  dedos** la isométrica; deslizar sobre el plano para cambiar de hoja; **pulsación larga** con menú de
+  acciones en piezas del despiece, proyectos, vistas, ejemplos y recientes; **deslizar** un proyecto
+  para borrarlo (con deshacer) o duplicarlo; tirar hacia abajo para recargar. Ayuda de gestos en la
+  ficha, en *Más* y en Ajustes.
+
 ## 4.3.0-f (2026-11-29)
 
 - **FreeLLMAPI en todos los pasos de la IA** (corrección): el endpoint de Ajustes (integrado o
