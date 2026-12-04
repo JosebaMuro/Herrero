@@ -6,6 +6,8 @@
 #   · controlador NVIDIA si hay gráfica NVIDIA (ubuntu-drivers, versión de escritorio)
 #   · paquete CUDA de Herrero (cuando el controlador ya funciona, tras reiniciar)
 #   · modelos de IA de Herrero
+#   · DOSBox y zenity para Juegos (juegos de DOS y diálogo de archivos)
+#   · Oficina pasa a ser del usuario, para que pueda añadir los extras de su equipo
 # Si falta la red o la gráfica aún no está lista, lo pendiente se reintenta en el siguiente
 # arranque. Registro: /var/log/suite-primer-arranque.log
 set -uo pipefail
@@ -40,12 +42,25 @@ echo "red: $red"
 
 pendiente=0
 
-# curl lo usa el instalador completo de la suite (/opt/suite/instalar-ubuntu.sh)
-if [[ $red == 1 ]] && ! command -v curl >/dev/null; then
-  apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl || pendiente=1
-fi
 hecho() { [[ -f /var/lib/suite/$1 ]]; }
 marcar() { touch "/var/lib/suite/$1"; }
+
+# curl lo usa el instalador completo de la suite (/opt/suite/instalar-ubuntu.sh); DOSBox y zenity,
+# los juegos de DOS y el diálogo de archivos de Juegos
+paquetes=()
+command -v curl >/dev/null || paquetes+=(curl)
+if [[ -x /usr/local/bin/juegos ]] && ! hecho paquetes-juegos; then paquetes+=(dosbox zenity libsdl2-2.0-0); fi
+if [[ ${#paquetes[@]} -gt 0 ]]; then
+  if [[ $red == 1 ]] && apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${paquetes[@]}"; then
+    marcar paquetes-juegos
+  else
+    pendiente=1
+  fi
+fi
+
+if [[ -d /opt/suite/oficina ]] && ! hecho oficina-usuario; then
+  chown -R "$U:" /opt/suite/oficina && marcar oficina-usuario
+fi
 
 has_nvidia_pci() {
   local d

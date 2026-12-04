@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# ISO de Ubuntu MATE con Herrero y Director de rol (Rol-master) ya instalados.
+# ISO de Ubuntu MATE con la suite ya instalada: Herrero, Director de rol (Rol-master),
+# 9000 tokens (Infinito, con FreeLLMAPI), Juegos Reunidos y Oficina (Agente IA / Nexus-Office).
 #
 # Parte de la ISO oficial de Ubuntu MATE, abre la capa base de su sistema (casper/minimal.squashfs),
-# instala dentro Herrero y Director de rol en /opt/suite con sus accesos en el menú y vuelve a
-# generar la ISO con el mismo arranque (BIOS y UEFI, Secure Boot). Así:
-#   · en la sesión live («Probar Ubuntu MATE») ya se pueden usar las dos aplicaciones
+# instala dentro los proyectos en /opt/suite con sus accesos en el menú y vuelve a generar la ISO
+# con el mismo arranque (BIOS y UEFI, Secure Boot). Así:
+#   · en la sesión live («Probar Ubuntu MATE») ya se pueden usar las aplicaciones
 #   · al instalar se copian al disco tal cual, y en el primer arranque del sistema instalado
 #     un servicio pone lo que depende del equipo y del usuario: controlador NVIDIA, paquete
 #     CUDA y modelos de IA de Herrero (iso/chroot/primer-arranque.sh)
@@ -18,13 +19,19 @@
 #   --salida FICHERO    ISO resultante (por defecto ubuntu-mate-V-suite-amd64.iso)
 #   --herrero TAR       Herrero-linux-x64.tar.gz ya descargado
 #   --director TAR      DirectorDeRol-linux-x64.tar.gz ya descargado
+#   --infinito BIN      infinito-linux-x64 (9000 tokens, versión completa) ya descargado
+#   --juegos TAR        juegos-linux.tar.gz ya descargado
+#   --oficina RUN       Nexus-Office-V-linux-x86_64.run ya descargado
 #   --sin-director      no incluir Director de rol (la ISO ocupa ≈1 GB menos)
+#   --sin-infinito      no incluir 9000 tokens ni FreeLLMAPI (≈100 MB menos)
+#   --sin-juegos        no incluir Juegos Reunidos (≈80 MB menos)
+#   --sin-oficina       no incluir Oficina (≈1,8 GB menos)
 #   --sin-nvidia        el primer arranque no instala el controlador NVIDIA ni CUDA
 #   --sin-modelos       el primer arranque no descarga los modelos de IA de Herrero
 #   --trabajo CARPETA   carpeta de trabajo (necesita ≈25 GB libres; por defecto ./trabajo-iso)
 #   --rapido            squashfs con zstd en vez de xz: construye antes, ISO algo mayor
 #
-# Necesita Ubuntu o Debian x86-64 con: sudo apt install xorriso squashfs-tools curl
+# Necesita Ubuntu o Debian x86-64 con: sudo apt install xorriso squashfs-tools curl python3-pip
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -34,7 +41,13 @@ ISO=""
 OUT=""
 HERRERO_TAR=""
 DIRECTOR_TAR=""
+INFINITO_BIN=""
+JUEGOS_TAR=""
+OFICINA_RUN=""
 WITH_DIRECTOR=1
+WITH_INFINITO=1
+WITH_JUEGOS=1
+WITH_OFICINA=1
 WITH_NVIDIA=1
 WITH_MODELS=1
 WORK="$PWD/trabajo-iso"
@@ -52,12 +65,18 @@ while [[ $# -gt 0 ]]; do
     --salida) OUT="${2:?falta el fichero}"; shift ;;
     --herrero) HERRERO_TAR="${2:?falta el fichero}"; shift ;;
     --director) DIRECTOR_TAR="${2:?falta el fichero}"; shift ;;
+    --infinito) INFINITO_BIN="${2:?falta el fichero}"; shift ;;
+    --juegos) JUEGOS_TAR="${2:?falta el fichero}"; shift ;;
+    --oficina) OFICINA_RUN="${2:?falta el fichero}"; shift ;;
     --sin-director) WITH_DIRECTOR=0 ;;
+    --sin-infinito) WITH_INFINITO=0 ;;
+    --sin-juegos) WITH_JUEGOS=0 ;;
+    --sin-oficina) WITH_OFICINA=0 ;;
     --sin-nvidia) WITH_NVIDIA=0 ;;
     --sin-modelos) WITH_MODELS=0 ;;
     --trabajo) WORK="${2:?falta la carpeta}"; shift ;;
     --rapido) COMP=(-comp zstd -Xcompression-level 15) ;;
-    -h|--help|--ayuda) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help|--ayuda) sed -n '2,37p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) fallo "opción desconocida: $1 (usa --ayuda)" ;;
   esac
   shift
@@ -68,6 +87,9 @@ done
 for t in xorriso unsquashfs mksquashfs curl sha256sum md5sum chroot; do
   command -v "$t" >/dev/null || fallo "falta $t: sudo apt install xorriso squashfs-tools curl"
 done
+if [[ $WITH_JUEGOS == 1 ]]; then
+  python3 -m pip --version >/dev/null 2>&1 || fallo "falta pip para preparar Juegos: sudo apt install python3-pip (o --sin-juegos)"
+fi
 OUT="${OUT:-$PWD/ubuntu-mate-$VERSION-suite-amd64.iso}"
 mkdir -p "$WORK"
 WORK="$(cd "$WORK" && pwd)"
@@ -76,6 +98,13 @@ DL="$WORK/descargas"
 mkdir -p "$DL"
 
 dl() { curl -fL --retry 3 --retry-delay 5 -o "$2.part" "$1" && mv "$2.part" "$2"; }
+# url_asset REPO PATRÓN: enlace de descarga del fichero de la última release que encaja con PATRÓN
+url_asset() {
+  local auth=()
+  [[ -n "${GH_TOKEN:-}" ]] && auth=(-H "Authorization: Bearer $GH_TOKEN")
+  curl -fsSL "${auth[@]}" "https://api.github.com/repos/JosebaMuro/$1/releases/latest" \
+    | grep -o '"browser_download_url": *"[^"]*"' | cut -d'"' -f4 | grep -E "$2" | head -1
+}
 
 # ------------------------------------------------------------------ descargas
 if [[ -z "$ISO" ]]; then
@@ -103,6 +132,25 @@ if [[ $WITH_DIRECTOR == 1 && -z "$DIRECTOR_TAR" ]]; then
   dl "$GH/Rol-master/releases/download/linux-latest/DirectorDeRol-linux-x64.tar.gz" "$DIRECTOR_TAR" \
     || fallo "no se pudo descargar Director de rol"
 fi
+if [[ $WITH_INFINITO == 1 && -z "$INFINITO_BIN" ]]; then
+  paso "9000 tokens · Infinito para Linux (versión completa, con Node.js y FreeLLMAPI)"
+  INFINITO_BIN="$DL/infinito-linux-x64"
+  dl "$GH/9000-tokens/releases/latest/download/infinito-linux-x64" "$INFINITO_BIN" \
+    || fallo "no se pudo descargar Infinito"
+fi
+if [[ $WITH_JUEGOS == 1 && -z "$JUEGOS_TAR" ]]; then
+  paso "Juegos Reunidos para Linux"
+  JUEGOS_TAR="$DL/juegos-linux.tar.gz"
+  dl "$GH/juegos/releases/download/linux-latest/juegos-linux.tar.gz" "$JUEGOS_TAR" \
+    || fallo "no se pudo descargar Juegos"
+fi
+if [[ $WITH_OFICINA == 1 && -z "$OFICINA_RUN" ]]; then
+  u="$(url_asset Nexus-AI 'linux-x86_64\.run$')" || true
+  [[ -n "$u" ]] || fallo "no encuentro el instalador .run de Linux en la última release de Nexus-AI"
+  paso "Oficina (Agente IA / Nexus-Office) para Linux: ${u##*/} (≈1,8 GB)"
+  OFICINA_RUN="$DL/${u##*/}"
+  [[ -f "$OFICINA_RUN" ]] || dl "$u" "$OFICINA_RUN" || fallo "no se pudo descargar Oficina"
+fi
 
 # ------------------------------------------------------------------ sistema live
 # Ubuntu MATE 24.04 trae el sistema por capas: minimal.squashfs (base) + minimal.standard
@@ -129,6 +177,26 @@ rm -f "$WORK/iso$SQ"
 antes="$(du -sx --block-size=1 "$RAIZ" | cut -f1)"
 ok "$(du -sh "$RAIZ" | cut -f1) descomprimidos"
 
+if [[ $WITH_JUEGOS == 1 ]]; then
+  # Juegos es Python: sus dependencias se bajan aquí como wheels para la versión de Python de la
+  # ISO y dentro del chroot se instalan sin red en un venv propio
+  pyv="$(chroot "$RAIZ" python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')" \
+    || fallo "la ISO no trae python3 (hace falta para Juegos; usa --sin-juegos)"
+  paso "Dependencias de Juegos para Python $pyv"
+  WHEELS="$WORK/wheels-juegos"
+  rm -rf "$WHEELS" "$WORK/juegos-src"
+  mkdir -p "$WHEELS" "$WORK/juegos-src"
+  tar -xzf "$JUEGOS_TAR" -C "$WORK/juegos-src"
+  src="$(find "$WORK/juegos-src" -mindepth 1 -maxdepth 1 -type d | head -1)"
+  python3 -m pip wheel -q --no-deps -w "$WHEELS" "$src" || fallo "no se pudo preparar el paquete de Juegos"
+  rm -rf "$WORK/juegos-src"
+  python3 -m pip download -q --only-binary=:all: --implementation cp --python-version "$pyv" \
+    --platform manylinux_2_28_x86_64 --platform manylinux_2_17_x86_64 --platform manylinux2014_x86_64 \
+    -d "$WHEELS" pip "$(ls "$WHEELS"/juegos_linux-*.whl)" \
+    || fallo "no se pudieron descargar las dependencias de Juegos"
+  ok "$(ls "$WHEELS" | wc -l) paquetes"
+fi
+
 # ------------------------------------------------------------------ chroot
 montado=()
 desmontar() {
@@ -139,11 +207,19 @@ desmontar() {
 trap desmontar EXIT
 montar() { mount "$@" && montado+=("${*: -1}"); }
 
-paso "Instalar Herrero${DIRECTOR_TAR:+ y Director de rol} en el sistema de la ISO"
+paso "Instalar la suite en el sistema de la ISO"
 IN="$RAIZ/tmp/suite-iso"
 mkdir -p "$IN/proyectos"
-cp "$HERRERO_TAR" "$IN/proyectos/herrero.tar.gz"
-if [[ $WITH_DIRECTOR == 1 ]]; then cp "$DIRECTOR_TAR" "$IN/proyectos/director.tar.gz"; fi
+# enlace duro si está en el mismo disco (los paquetes grandes no se copian dos veces)
+poner() { ln -f "$1" "$2" 2>/dev/null || cp "$1" "$2"; }
+poner "$HERRERO_TAR" "$IN/proyectos/herrero.tar.gz"
+if [[ $WITH_DIRECTOR == 1 ]]; then poner "$DIRECTOR_TAR" "$IN/proyectos/director.tar.gz"; fi
+if [[ $WITH_INFINITO == 1 ]]; then poner "$INFINITO_BIN" "$IN/proyectos/infinito"; fi
+if [[ $WITH_JUEGOS == 1 ]]; then
+  poner "$JUEGOS_TAR" "$IN/proyectos/juegos.tar.gz"
+  cp -r "$WHEELS" "$IN/proyectos/wheels-juegos"
+fi
+if [[ $WITH_OFICINA == 1 ]]; then poner "$OFICINA_RUN" "$IN/proyectos/oficina.run"; fi
 cp "$HERE/chroot/personalizar.sh" "$HERE/chroot/primer-arranque.sh" \
    "$HERE/chroot/suite-primer-arranque.service" "$IN/"
 cp "$HERE/../scripts/instalar-ubuntu.sh" "$IN/instalar-ubuntu.sh"
@@ -203,4 +279,4 @@ rm -rf "$WORK/iso"
 ( cd "$(dirname "$OUT")" && sha256sum "$(basename "$OUT")" > "$(basename "$OUT").sha256" )
 paso "Listo: $OUT ($(du -h "$OUT" | cut -f1))"
 echo "    Grábala en un USB (p. ej. con  sudo dd if=$OUT of=/dev/sdX bs=4M status=progress oflag=sync,"
-echo "    o con balenaEtcher / Ventoy). En la sesión live, Herrero y Director de rol están en el menú."
+echo "    o con balenaEtcher / Ventoy). En la sesión live, las aplicaciones de la suite están en el menú."
