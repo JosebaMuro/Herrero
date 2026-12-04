@@ -183,7 +183,7 @@ no tener varios documentos en memoria. `buildPdf` (proyecto completo) usa todos 
   invertida (altura exterior, vuelo y cara interior anclada al peto), listones horizontales y, si se
   piden tiestos, vuelo intermedio con dos redondos. Variante `sobre peto` (· tiestos).
 
-### 9.3 Emplazamiento: terreno y superficie (`engine/site.dart`, v4.3.0-i)
+### 9.3 Emplazamiento: terreno y superficie (`engine/site.dart`, v4.3.0-h)
 
 - `readSite(t, type:)` lee de la petición (normalizada y canonicalizada) un `SiteConditions`:
   pendiente (% o grados), desnivel, escalón o bancales (`profile`: pendiente / escalon /

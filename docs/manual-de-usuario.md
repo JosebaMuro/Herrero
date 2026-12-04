@@ -32,7 +32,7 @@ Ejemplo: *«Barandilla de balcón de 5 listones de 20x50 mm horizontales, llanta
 extremos y centro, 170 mm de llanta hacia el interior, altura exterior de 390 mm e interior de
 685 mm, con soporte para tiestos»*. Si no das la longitud se suponen 3 m: corrígela en la ficha.
 
-**Terreno y superficie de instalación (v4.3.0-i).** Di cómo es el sitio y la app lo lleva a la
+**Terreno y superficie de instalación (v4.3.0-h).** Di cómo es el sitio y la app lo lleva a la
 geometría, al despiece, a la cimentación y a los planos:
 
 - *Terreno no llano*: «en terreno con pendiente del 8 %» (o en grados), «con un desnivel de 1,2 m»,
