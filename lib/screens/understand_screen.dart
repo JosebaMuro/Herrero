@@ -443,6 +443,10 @@ class _UnderstandScreenState extends State<UnderstandScreen> {
                     _row('Ubicación (nieve y viento)',
                         'nieve ${_fmt(s.snow)} kN/m² · viento qb ${_fmt(s.wind)} kN/m²', u.sources['city'],
                         () => _editText('city', 'Ubicación', 'Ciudad o provincia')),
+                    if (!s.site.isEmpty)
+                      _row('Terreno y apoyo', s.site.summary, u.sources['site'],
+                          () => _editText('site', 'Terreno y apoyo',
+                              'p. ej. terreno con pendiente del 8 %, anclada al canto del forjado, bajante a 3 m')),
                     if (s.use.isNotEmpty || u.sources['use'] != DataSource.assumed)
                       _row('Uso', s.use.isEmpty ? '—' : s.use, u.sources['use'],
                           () => _editText('use', 'Uso', 'Para qué es')),

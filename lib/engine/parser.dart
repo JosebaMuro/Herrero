@@ -5,6 +5,7 @@ import 'material_catalog.dart';
 import 'model.dart';
 import 'normativa.dart';
 import 'profiles.dart';
+import 'site.dart';
 import 'spanish.dart';
 import 'vocabulary.dart';
 
@@ -235,13 +236,19 @@ bool isWindowGrille(String t) {
 /// Interpreta el prompt en lenguaje natural y devuelve la especificación.
 /// [type] fija la tipología (p. ej. la que ha decidido la comprensión IA).
 StructureSpec parsePrompt(String prompt, {StructureType? type}) {
-  final t = canonicalize(normalize(prompt));
+  final t0 = canonicalize(normalize(prompt));
   final notes = <String>[];
   final fixes = spanishNote(normalize(prompt));
   if (fixes != null) notes.add(fixes);
 
   // --- Tipo de estructura (catálogo de tipologías con sinónimos) ---------
-  type ??= detectType(t, notes);
+  type ??= detectType(t0, notes);
+
+  // --- Emplazamiento: terreno y superficie de instalación ------------------
+  // (sus cifras se tapan: «desnivel de 1 m» o «muro de 30 cm» no son medidas de la estructura)
+  final site = readSite(t0, type: type);
+  final t = maskSite(t0, type: type);
+  notes.addAll(site.notes);
 
   // --- Dimensiones ---------------------------------------------------------
   // (sin las secciones de perfil: «llanta de 30x5 mm» no es una medida de la estructura)
@@ -354,6 +361,10 @@ StructureSpec parsePrompt(String prompt, {StructureType? type}) {
   switch (type) {
     case StructureType.escalera:
       final form = stairForm(t);
+      height ??= _find(td, [
+        'desnivel\\s*(?:total\\s*)?(?:de|:|=)?\\s*(?<n>\\d+(?:\\.\\d+)?)\\s*(?<u>mm|cm|m)?',
+        '(?<n>\\d+(?:\\.\\d+)?)\\s*(?<u>mm|cm|m)?(?:etros?)?\\s+de\\s+desnivel',
+      ]);
       height ??= def('altura a salvar', 3.0);
       if (form == 'caracol') {
         // en la de caracol, «ancho» es el diámetro total
@@ -865,6 +876,7 @@ StructureSpec parsePrompt(String prompt, {StructureType? type}) {
     variant: variant,
     notes: notes,
     fab: readFabrication(t),
+    site: site,
   );
 }
 

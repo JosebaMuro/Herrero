@@ -215,6 +215,7 @@ class SceneMesh {
     SurfaceKind.glass: 'Vidrio',
     SurfaceKind.wall: 'Muro',
     SurfaceKind.wood: 'Madera',
+    SurfaceKind.ground: 'Terreno',
   };
   static const _surfaceLayer = {
     SurfaceKind.roof: 'CUBIERTA',
@@ -225,6 +226,7 @@ class SceneMesh {
     SurfaceKind.glass: 'VIDRIO',
     SurfaceKind.wall: 'MUROS',
     SurfaceKind.wood: 'MADERA',
+    SurfaceKind.ground: 'TERRENO',
   };
 
   void _member(Member m, Vec3 alb, double sp, bool detailed) {
@@ -469,6 +471,8 @@ class SceneMesh {
         return (const Vec3(0.74, 0.68, 0.60), 0.05, 1, ZPattern.concrete);
       case SurfaceKind.wood:
         return (const Vec3(0.62, 0.46, 0.30), 0.05, 1, ZPattern.wood);
+      case SurfaceKind.ground:
+        return (const Vec3(0.52, 0.47, 0.38), 0.02, 1, ZPattern.concrete);
     }
   }
 

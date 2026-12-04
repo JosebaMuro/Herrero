@@ -58,6 +58,16 @@ const List<String> tradeWords = [
   'caldereria', 'virola', 'virolas', 'tolva', 'tolvas', 'brida', 'bridas', 'tubuladura', 'tubuladuras', 'klopper',
   'korbbogen', 'toriesferico', 'rolado', 'plegado', 'plegada', 'curvado', 'curvada', 'chimenea', 'tanque', 'silo',
   'presion',
+  // terreno y superficie de instalación
+  'escalonado', 'escalonada', 'escalonados', 'escalonadas', 'bancal', 'bancales', 'aterrazado', 'aterrazada',
+  'talud', 'taludes', 'ladera', 'cuesta', 'rasante', 'inclinado', 'inclinada', 'inclinacion', 'desnivelado',
+  'desnivelada', 'desniveles', 'explanada', 'explanacion', 'terraplen', 'desmonte', 'contencion', 'murete',
+  'muretes', 'albardilla', 'coronacion', 'peto', 'petos', 'pretil', 'zuncho', 'bovedilla', 'solera', 'losa',
+  'canto', 'adoquin', 'adoquinado', 'asfalto', 'pavimento', 'baldosa', 'roca', 'rocoso', 'tarima', 'hincado',
+  'hincados', 'hincada', 'hincadas', 'helicoidal', 'helicoidales', 'tamiz', 'resina', 'husillo', 'husillos',
+  'regulable', 'regulables', 'nivelable', 'nivelables', 'nivelacion', 'irregular', 'bajante', 'bajantes',
+  'arqueta', 'arquetas', 'alcorque', 'alcorques', 'canalon', 'canalones', 'sumidero', 'imbornal', 'claraboya',
+  'lucernario', 'bordillo', 'bordillos', 'dilatacion', 'adosado', 'adosada', 'adosados', 'adosadas',
 ];
 
 /// Palabras corrientes del castellano que se parecen a palabras del oficio y

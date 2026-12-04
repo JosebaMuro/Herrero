@@ -12,6 +12,10 @@ class Case {
   final String? roofing, cladding, finish, variant, grade;
   final Map<String, String> parts;
   final double? liveLoad; // kN/m²
+  // terreno y apoyo
+  final String? profile, base, mount;
+  final double? slope, drop;
+  final List<String> obstacles;
   const Case(this.prompt, this.type,
       {this.length,
       this.width,
@@ -22,7 +26,13 @@ class Case {
       this.variant,
       this.grade,
       this.parts = const {},
-      this.liveLoad});
+      this.liveLoad,
+      this.profile,
+      this.base,
+      this.mount,
+      this.slope,
+      this.drop,
+      this.obstacles = const []});
 }
 
 const joseba = 'Barandilla de balcon formada por 5 listones frontales de 20×50 mm horizontales, con llanta de 30×5 mm '
@@ -118,6 +128,37 @@ const cases = <Case>[
   Case('soporte para depósito de 5000 litros a 4 m de altura, en acero corten', StructureType.torre,
       height: 4, grade: 'corten'),
   Case('barandilla de inox 316 de 15 m', StructureType.barandilla, length: 15, grade: '316'),
+  // --- Terreno y superficie de instalación ----------------------------------------
+  Case('Marquesina para 2 coches de 5,5 x 5 m y 2,4 m de alto en terreno con pendiente del 8 %', StructureType.marquesina,
+      length: 5.5, width: 5, height: 2.4, profile: 'pendiente', slope: 8),
+  Case('valla de 20 m y 1,5 m de alto en una parcela con un desnivel de 1,2 m', StructureType.valla,
+      length: 20, height: 1.5, profile: 'pendiente', drop: 1.2, base: 'terreno'),
+  Case('valla escalonada de 15 m de largo y 2 m de alto en terreno con desnivel de 1,5 m', StructureType.valla,
+      length: 15, height: 2, profile: 'pendiente', drop: 1.5),
+  Case('barandilla de rampa de 8 m con pendiente del 6 %', StructureType.barandilla, length: 8, slope: 6),
+  Case('nave de 20 x 10 m en ladera con 2 m de desnivel a lo ancho', StructureType.nave,
+      length: 20, width: 10, profile: 'pendiente', drop: 2),
+  Case('pérgola de 5 x 4 m en un jardín en bancales, 3 niveles con 40 cm de desnivel cada uno', StructureType.marquesina,
+      length: 5, width: 4, profile: 'escalonado', drop: 0.8),
+  Case('porche de 4 x 3 m con un escalón de 30 cm en el suelo', StructureType.marquesina,
+      length: 4, width: 3, profile: 'escalon', drop: 0.3),
+  Case('cancela corredera de 5 m de hueco y 2 m de alto en una calle con pendiente del 5 %', StructureType.cancela,
+      length: 5, height: 2, slope: 5),
+  Case('barandilla de 6 m anclada al canto del forjado de 25 cm', StructureType.barandilla,
+      length: 6, base: 'forjado', mount: 'lateral'),
+  Case('pérgola de 4 x 3 m adosada a la pared de ladrillo hueco de la vivienda', StructureType.marquesina,
+      length: 4, width: 3, base: 'muro', mount: 'lateral'),
+  Case('valla de 12 m y 1,5 m de alto sobre murete de 50 cm de bloque', StructureType.valla,
+      length: 12, height: 1.5, base: 'muro', mount: 'coronacion'),
+  Case('marquesina de 6 x 5 m sobre solera, hay una bajante a 3 m y una arqueta', StructureType.marquesina,
+      length: 6, width: 5, base: 'solera', obstacles: ['bajante', 'arqueta']),
+  Case('altillo de 6 x 4 m a 2,7 m sobre el forjado de la planta primera', StructureType.entreplanta,
+      length: 6, width: 4, height: 2.7, base: 'forjado'),
+  Case('valla de 40 m de malla de simple torsión de 2 m en terreno natural con postes hincados', StructureType.valla,
+      length: 40, height: 2, base: 'terreno'),
+  Case('pérgola de 3 x 3 sobre una tarima de madera en la terraza', StructureType.marquesina,
+      length: 3, width: 3, base: 'madera'),
+  Case('escalera para salvar un desnivel de 2,8 m', StructureType.escalera, height: 2.8, profile: ''),
 ];
 
 void main() {
@@ -147,6 +188,15 @@ void main() {
       if (c.variant != null) check(c, 'variante', s.variant.contains(c.variant!), s.variant);
       if (c.grade != null) check(c, 'acero', s.grade.name.toLowerCase().contains(c.grade!), s.grade.name);
       c.parts.forEach((k, v) => check(c, 'perfil $k', (s.parts[k] ?? '').toLowerCase() == v.toLowerCase(), s.parts));
+      final st = s.site;
+      if (c.profile != null) check(c, 'terreno', st.profile == c.profile, st.profile);
+      if (c.slope != null) check(c, 'pendiente del terreno', near(st.slopePct, c.slope!), st.slopePct);
+      if (c.drop != null) check(c, 'desnivel', near(st.drop, c.drop!), st.drop);
+      if (c.base != null) check(c, 'soporte', st.base == c.base, st.base);
+      if (c.mount != null) check(c, 'fijación', st.mount == c.mount, st.mount);
+      for (final o in c.obstacles) {
+        check(c, 'obstáculo $o', st.obstacles.any((x) => x.kind == o), st.obstacles.map((x) => x.kind).toList());
+      }
     }
     // ignore: avoid_print
     print('Comprensión por reglas: $ok / $total datos (${(100 * ok / total).toStringAsFixed(1)} %)\n${fails.join('\n')}');

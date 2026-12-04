@@ -14,6 +14,7 @@ import 'dart:math' as math;
 import 'material_catalog.dart';
 import 'model.dart';
 import 'parser.dart';
+import 'site.dart';
 import 'vocabulary.dart';
 
 // ---------------------------------------------------------------------------
@@ -71,15 +72,38 @@ final _pair = RegExp('$_n$_m\\s*(?:por|x)\\s*$_n$_m(?!\\s+de\\s+(?:fondo|largo|l
 List<Fact> readFacts(String prompt) {
   final raw = normalize(prompt);
   // las secciones de perfil («llanta de 30x5 mm») no son medidas de la estructura
-  final t = maskSections(raw);
+  final stairLike = RegExp(r'escalera|escala de gato|peldan').hasMatch(raw) ? StructureType.escalera : null;
+  final linear = RegExp(r'(?<![a-z])(?:valla|vallado|verja|barandilla|cancela|porton)').hasMatch(raw) &&
+          !RegExp(r'marquesina|pergola|porche|nave|cubierta|tejado').hasMatch(raw)
+      ? StructureType.valla
+      : null;
+  final kind = stairLike ?? linear;
+  // las cifras del sitio («desnivel de 1 m», «muro de 30 cm») no son medidas de la estructura
+  final t = maskSite(maskSections(raw), type: kind);
   final out = <Fact>[];
+  final site = readSite(raw, type: kind);
+  if (site.profile == 'pendiente' && site.slopePct > 0 && !site.notes.any((n) => n.startsWith('Pendiente'))) {
+    out.add(Fact('pendiente del terreno (no de la cubierta)', null, site.slopePct, '%', 'terreno'));
+  }
+  if (site.sloped && site.drop > 0 && !site.notes.any((n) => n.startsWith('Desnivel') || n.startsWith('Altura del escal'))) {
+    out.add(Fact(site.profile == 'escalonado' ? 'desnivel total de los bancales' : 'desnivel del terreno (no es altura)',
+        null, site.drop, 'm', 'desnivel'));
+  }
+  if (site.wallH != null) out.add(Fact('altura del muro o murete (no es altura de la estructura)', null, site.wallH!, 'm', 'muro'));
+  if (site.wallThk != null) out.add(Fact('espesor del muro', null, site.wallThk! * 1000, 'mm', 'muro'));
+  if (site.slabThk != null) out.add(Fact('espesor o canto del forjado', null, site.slabThk! * 1000, 'mm', 'forjado'));
+  for (final o in site.obstacles.where((o) => o.at != null)) {
+    out.add(Fact('${o.label}: posición a lo largo (no es medida)', null, o.at!, 'm', o.kind));
+  }
   final used = <int>{};
   for (final m in RegExp(r'(?<![a-z])(llantas?|pletinas?|liston(?:es)?|tubos?|angular(?:es)?|cuadradillos?|redondos?|perfil(?:es)?)'
           r'[a-z ]{0,20}?(\d+(?:[.,]\d+)?\s*x\s*\d+(?:[.,]\d+)?(?:\s*x\s*\d+(?:[.,]\d+)?)?)\s*(?:mm)?')
       .allMatches(raw)) {
     out.add(Fact('sección de ${m[1]} (no es medida de la estructura)', null, 0, '', m[0]!.trim()));
   }
-  final rail = readParapetRail(raw);
+  final railLike = !RegExp(r'(?<![a-z])(?:valla|vallado|verja|cerramiento|cerca|reja)').hasMatch(raw) ||
+      RegExp(r'barandilla|antepecho|balcon').hasMatch(raw);
+  final rail = railLike ? readParapetRail(raw) : null;
   if (rail != null) {
     out.add(Fact('altura que sobresale por fuera del peto', null, rail.outer * 1000, 'mm', 'altura exterior'));
     out.add(Fact('altura de la cara interior (alto_m de la pieza)', 'height', rail.inner, 'm', 'interior'));
@@ -259,6 +283,21 @@ List<String> coherenceWarnings(StructureSpec s, List<Fact> facts) {
   }
   if (s.length <= 0 || s.width <= 0 || s.height <= 0) {
     w.add('Hay medidas a cero: completa largo, ancho y alto.');
+  }
+  // terreno y apoyo
+  final site = s.site;
+  final span = site.axis == 'y' ? s.width : s.length;
+  final drop = site.profile == 'pendiente' && site.slopePct > 0 ? site.slopePct / 100 * span : site.drop;
+  if (site.sloped && s.height > 0 && drop > s.height * 0.5 &&
+      const [StructureType.marquesina, StructureType.nave, StructureType.entreplanta, StructureType.pasarela].contains(s.type)) {
+    w.add('El desnivel del terreno (${_fmt(drop)} m) es grande frente a la altura (${_fmt(s.height)} m): la altura se toma '
+        'en el punto más alto del terreno. ¿Es así o hay que explanar?');
+  }
+  if (site.profile == 'pendiente' && site.slopePct > 30) {
+    w.add('Pendiente del terreno del ${_fmt(site.slopePct)} %: es muy fuerte; ¿son grados o porcentaje?');
+  }
+  if (site.mount == 'lateral' && site.base == 'muro' && site.baseMaterial.contains('yeso')) {
+    w.add('Un tabique de placa de yeso no aguanta una estructura: ¿hay muro o forjado detrás?');
   }
   return w;
 }
