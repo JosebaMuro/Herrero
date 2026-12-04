@@ -30,6 +30,7 @@ Texto / plano ──► parser + comprensión ──► StructureSpec (ficha)
 | `lib/screens/` | Pantallas; nuevas: `projects_screen.dart`, `prices_screen.dart`, `invoice_screen.dart`, `budget_tab.dart` |
 | `linux/` | Ejecutable GTK (nuevo en 4.3) |
 | `bin/herrero_tui.dart`, `lib/tui/` | TUI de terminal (Dart puro, sin Flutter), compilada con `scripts/build_tui.sh` |
+| `lib/ui/touch.dart` | Interfaz táctil (v4.3.0-g): `TouchUi`, tema táctil, `ZoomPanView`, `EdgeSwipe`, menús de pulsación larga |
 | `lib/system/boot_mode.dart` | Cambio de arranque escritorio ↔ TUI (`herrero-modo`, pkexec) |
 | `scripts/` | `instalar-ubuntu.sh` (instalador de Ubuntu en modo texto con NVIDIA), `build_tui.sh`, `ort_runtime.py` (cambia ORT 1.15 del paquete por 1.20 en cada plataforma), conversión de modelos |
 
@@ -241,6 +242,27 @@ no tener varios documentos en memoria. `buildPdf` (proyecto completo) usa todos 
   por URL, visión, planos y facturas transcritos, errores), `test/remote_llm_test.dart` (servidor falso: SSE, JSON, razonamiento, 401, sin servidor,
   cancelación, modelos, config de Infinito), `test/settings_screen_test.dart` y
   `test/freellmapi_embedded_test.dart` (con `HERRERO_FREELLMAPI=<bundle>`: arranque real, clave, /v1, reutilización y parada; lo pasa el CI en Windows y Linux).
+
+### Interfaz táctil (`ui/touch.dart`, v4.3.0-g)
+
+- `TouchUi` (singleton, `ChangeNotifier`): preferencia `ui.touch` (`auto`/`on`/`off`) en
+  SharedPreferences. En `auto`, activo si `detectTouchHardware()` (Android/iOS siempre; Windows
+  `GetSystemMetrics(SM_DIGITIZER)` con `NID_INTEGRATED_TOUCH|NID_EXTERNAL_TOUCH` y `NID_READY`;
+  Linux `linuxHasTouchscreen(/proc/bus/input/devices)`: `INPUT_PROP_DIRECT` con ejes absolutos, sin
+  lápices, o nombre «touchscreen») o en cuanto llega un `PointerDownEvent` de tipo `touch` (ruta
+  global de `GestureBinding`); entonces queda activo en la sesión para que la interfaz no salte.
+- `HerreroApp` escucha `TouchUi` y aplica `touchTheme()` (densidad +1, `MaterialTapTargetSize.padded`,
+  botones ≥ 52 dp, deslizador y barras gruesos, `TouchTheme(true)` como extensión). Las pantallas
+  preguntan con `touchActive(context)`.
+- `ZoomPanView` (isométrica y planos): `InteractiveViewer` con doble toque (x2,5 en el punto /
+  encajar), `onRotate` (giro de dos dedos en grados, de `ScaleUpdateDetails.rotation`), `onSwipe`
+  (fling horizontal > 700 px/s sin ampliar, un dedo) y `onLongPress`.
+- Ficha: el `TabBarView` usa `PageScrollPhysics` en táctil salvo en las pestañas de dibujo (3, 4, 6),
+  donde `EdgeSwipe` pone franjas de 22 px en los bordes. `EdgeSwipe(enabled:)` no cambia el árbol para
+  no perder el estado de las pestañas.
+- `showTouchActions()` (hoja inferior con vibración) para las pulsaciones largas; `Dismissible` en
+  proyectos (borrado diferido con *Deshacer*; lo pendiente se borra al salir) y recientes.
+- Pruebas: `test/touch_test.dart`.
 
 ## 10. Plataformas, compilación y publicación
 

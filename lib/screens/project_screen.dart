@@ -1,8 +1,8 @@
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:printing/printing.dart';
 
@@ -29,6 +29,7 @@ import 'ai_photo_screen.dart';
 import 'budget_tab.dart';
 import 'projects_screen.dart';
 import 'models_screen.dart';
+import '../ui/touch.dart';
 
 String _n(double v, [int d = 1]) => v.toStringAsFixed(d).replaceAll('.', ',');
 
@@ -61,9 +62,31 @@ class _ProjectScreenState extends State<ProjectScreen> with SingleTickerProvider
 
   ProjectInfo get _info => ProjectInfo(name: _rec?.name ?? '', client: _rec?.client ?? '', site: _rec?.site ?? '');
 
+  /// Pestañas de dibujo (isométrica, planos, render): el arrastre mueve el dibujo,
+  /// así que entre pestañas se pasa deslizando desde el borde.
+  static const _canvasTabs = {3, 4, 6};
+
+  void _onTab() {
+    if (!_tabs.indexIsChanging && mounted) setState(() {});
+  }
+
+  /// Pestaña anterior (-1) o siguiente (+1).
+  void _stepTab(int dir) {
+    final i = (_tabs.index + dir).clamp(0, _tabs.length - 1);
+    if (i != _tabs.index) _tabs.animateTo(i);
+  }
+
+  @override
+  void dispose() {
+    _tabs.removeListener(_onTab);
+    _tabs.dispose();
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
+    _tabs.addListener(_onTab);
     ModelGate.instance.enter(WorkflowStep.proyecto);
     final r = _rec;
     if (r != null) {
@@ -218,6 +241,15 @@ class _ProjectScreenState extends State<ProjectScreen> with SingleTickerProvider
 
   @override
   Widget build(BuildContext context) {
+    final touch = touchActive(context);
+    final view = TabBarView(
+      controller: _tabs,
+      // en táctil se desliza entre pestañas (salvo sobre los dibujos, que usan el arrastre)
+      physics: touch && !_canvasTabs.contains(_tabs.index)
+          ? const PageScrollPhysics()
+          : const NeverScrollableScrollPhysics(),
+      children: _tabViews(),
+    );
     return Scaffold(
       appBar: AppBar(
         title: InkWell(
@@ -235,6 +267,12 @@ class _ProjectScreenState extends State<ProjectScreen> with SingleTickerProvider
             icon: const Icon(Icons.tune),
             onPressed: () => _editSpec(context),
           ),
+          if (touch)
+            IconButton(
+              tooltip: 'Gestos',
+              icon: const Icon(Icons.touch_app_outlined),
+              onPressed: () => showGestureHelp(context),
+            ),
           if (_exporting)
             const Padding(
                 padding: EdgeInsets.all(14),
@@ -285,10 +323,11 @@ class _ProjectScreenState extends State<ProjectScreen> with SingleTickerProvider
           ],
         ),
       ),
-      body: TabBarView(
-        controller: _tabs,
-        physics: const NeverScrollableScrollPhysics(),
-        children: [
+      body: EdgeSwipe(enabled: touch && _canvasTabs.contains(_tabs.index), onSwipe: _stepTab, child: view),
+    );
+  }
+
+  List<Widget> _tabViews() => [
           _SummaryTab(d: d),
           _BomTab(d: d, onPick: (g) {
             setState(() => _highlight = g);
@@ -340,10 +379,7 @@ class _ProjectScreenState extends State<ProjectScreen> with SingleTickerProvider
             },
             onPrint: _printBudget,
           ),
-        ],
-      ),
-    );
-  }
+        ];
 
   Future<void> _editSpec(BuildContext context) async {
     final s = d.spec;
@@ -730,7 +766,10 @@ class _BomTab extends StatelessWidget {
           ),
         );
     return ListView(padding: const EdgeInsets.all(12), children: [
-      Text('Toca una marca para verla resaltada en la isométrica.',
+      Text(
+          touchActive(context)
+              ? 'Toca una marca para verla en la isométrica; mantén pulsado para más acciones.'
+              : 'Toca una marca para verla resaltada en la isométrica.',
           style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
       section(
         'Perfiles (${_n(d.profilesKg, 0)} kg)',
@@ -738,6 +777,15 @@ class _BomTab extends StatelessWidget {
           for (final p in d.pieces)
             DataRow(
               onSelectChanged: (_) => onPick(groupOf[p.mark] ?? 0),
+              onLongPress: () => showTouchActions(context, title: '${p.mark} · ${p.description} · ${p.profile.name}', actions: [
+                TouchAction(Icons.view_in_ar_outlined, 'Ver en la isométrica', () => onPick(groupOf[p.mark] ?? 0)),
+                TouchAction(Icons.copy, 'Copiar la línea', () {
+                  Clipboard.setData(ClipboardData(
+                      text: '${p.mark}\t${p.description}\t${p.profile.name}\t${p.lengthMm.toStringAsFixed(0)} mm\t'
+                          '${p.qty} ud\t${p.cut}\t${_n(p.totalKg, 0)} kg'));
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${p.mark} copiada')));
+                }),
+              ]),
               cells: [
                 DataCell(Chip(label: Text(p.mark), visualDensity: VisualDensity.compact)),
                 DataCell(Text(p.description)),
@@ -1135,6 +1183,21 @@ class _IsoTabState extends State<_IsoTab> {
   double yaw = -40;
   bool labels = true;
   final _key = GlobalKey();
+  final _view = GlobalKey<ZoomPanViewState>();
+
+  /// Giro con dos dedos: suma grados y mantiene el ángulo entre -180 y 180.
+  void _rotate(double deg) => setState(() {
+        yaw = ((yaw + deg + 180) % 360) - 180;
+      });
+
+  void _actions() => showTouchActions(context, title: 'Isométrica', actions: [
+        TouchAction(Icons.fit_screen, 'Encajar la vista', () => _view.currentState?.fit()),
+        TouchAction(labels ? Icons.label_off_outlined : Icons.label, labels ? 'Ocultar marcas' : 'Mostrar marcas',
+            () => setState(() => labels = !labels)),
+        TouchAction(Icons.restart_alt, 'Giro inicial', () => setState(() => yaw = -40)),
+        if (widget.highlight != null) TouchAction(Icons.highlight_off, 'Quitar resaltado', widget.onClear),
+        TouchAction(Icons.download, 'Guardar imagen', () => _saveBoundary(context, _key, widget.d, 'isometrica')),
+      ]);
 
   @override
   Widget build(BuildContext context) {
@@ -1142,8 +1205,11 @@ class _IsoTabState extends State<_IsoTab> {
       Expanded(
         child: Container(
           color: Colors.white,
-          child: InteractiveViewer(
+          child: ZoomPanView(
+            key: _view,
             maxScale: 8,
+            onRotate: _rotate,
+            onLongPress: _actions,
             child: RepaintBoundary(
               key: _key,
               child: CustomPaint(
@@ -1160,6 +1226,11 @@ class _IsoTabState extends State<_IsoTab> {
           const Icon(Icons.threesixty, size: 20),
           Expanded(
             child: Slider(value: yaw, min: -180, max: 180, onChanged: (v) => setState(() => yaw = v)),
+          ),
+          IconButton(
+            tooltip: 'Encajar la vista',
+            icon: const Icon(Icons.fit_screen),
+            onPressed: () => _view.currentState?.fit(),
           ),
           IconButton(
             tooltip: 'Marcas',
@@ -1206,6 +1277,26 @@ class _SheetsTabState extends State<_SheetsTab> {
   int sel = 0;
   bool mono = false;
   final _key = GlobalKey();
+  final _view = GlobalKey<ZoomPanViewState>();
+
+  /// Hoja anterior (-1) o siguiente (+1).
+  void _step(int dir) {
+    final i = (sel + dir).clamp(0, sheets.length - 1);
+    if (i != sel) setState(() => sel = i);
+  }
+
+  void _actions() {
+    final sh = sheets[sel];
+    showTouchActions(context, title: '${sh.number} ${sh.title}', actions: [
+      TouchAction(Icons.fit_screen, 'Encajar la hoja', () => _view.currentState?.fit()),
+      if (sel > 0) TouchAction(Icons.chevron_left, 'Hoja anterior', () => _step(-1)),
+      if (sel < sheets.length - 1) TouchAction(Icons.chevron_right, 'Hoja siguiente', () => _step(1)),
+      TouchAction(mono ? Icons.palette_outlined : Icons.contrast, mono ? 'Ver en color' : 'Ver en blanco y negro',
+          () => setState(() => mono = !mono)),
+      TouchAction(Icons.download, 'Guardar ${sh.number} como imagen',
+          () => _saveBoundary(context, _key, widget.d, sh.number)),
+    ]);
+  }
 
   @override
   void didUpdateWidget(covariant _SheetsTab old) {
@@ -1237,8 +1328,11 @@ class _SheetsTabState extends State<_SheetsTab> {
       Expanded(
         child: Container(
           color: const Color(0xFF90A4AE),
-          child: InteractiveViewer(
+          child: ZoomPanView(
+            key: _view,
             maxScale: 16,
+            onSwipe: _step,
+            onLongPress: _actions,
             child: Center(
               child: AspectRatio(
                 aspectRatio: sh.width / sh.height,
@@ -1253,7 +1347,25 @@ class _SheetsTabState extends State<_SheetsTab> {
       ),
       Padding(
         padding: const EdgeInsets.all(6),
-        child: Wrap(alignment: WrapAlignment.center, spacing: 4, children: [
+        child: Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, spacing: 4, children: [
+          if (touchActive(context)) ...[
+            IconButton.filledTonal(
+              tooltip: 'Hoja anterior',
+              icon: const Icon(Icons.chevron_left),
+              onPressed: sel > 0 ? () => _step(-1) : null,
+            ),
+            Text('${sel + 1} / ${sheets.length}'),
+            IconButton.filledTonal(
+              tooltip: 'Hoja siguiente',
+              icon: const Icon(Icons.chevron_right),
+              onPressed: sel < sheets.length - 1 ? () => _step(1) : null,
+            ),
+          ],
+          IconButton(
+            tooltip: 'Encajar la hoja',
+            icon: const Icon(Icons.fit_screen),
+            onPressed: () => _view.currentState?.fit(),
+          ),
           TextButton.icon(
             icon: Icon(mono ? Icons.palette_outlined : Icons.contrast),
             label: Text(mono ? 'Color' : 'Blanco y negro'),
@@ -1357,6 +1469,27 @@ class _RenderTabState extends State<_RenderTab> {
 
   void _rebuild() => setState(() => mesh = SceneMesh.build(widget.d, widget.finish, roof: roof));
 
+  /// Cámara inicial (doble toque).
+  void _resetCam() {
+    final c = OrbitCamera();
+    setState(() {
+      cam
+        ..yaw = c.yaw
+        ..pitch = c.pitch
+        ..distance = c.distance;
+      _v++;
+    });
+  }
+
+  void _actions() => showTouchActions(context, title: 'Render', actions: [
+        TouchAction(Icons.restart_alt, 'Cámara inicial', _resetCam),
+        TouchAction(roof ? Icons.roofing_outlined : Icons.roofing, roof ? 'Quitar cubierta' : 'Poner cubierta', () {
+          roof = !roof;
+          _rebuild();
+        }),
+        TouchAction(Icons.download, 'Guardar imagen', () => _saveBoundary(context, _key, widget.d, 'render')),
+      ]);
+
   @override
   Widget build(BuildContext context) {
     return Column(children: [
@@ -1371,6 +1504,11 @@ class _RenderTabState extends State<_RenderTab> {
             }
           },
           child: GestureDetector(
+            onDoubleTap: _resetCam,
+            onLongPress: () {
+              HapticFeedback.mediumImpact();
+              _actions();
+            },
             onScaleStart: (_) => _scaleStart = cam.distance,
             onScaleUpdate: (s) => setState(() {
               cam.yaw -= s.focalPointDelta.dx * 0.008;
@@ -1433,7 +1571,7 @@ class _RenderTabState extends State<_RenderTab> {
       ),
       Padding(
         padding: const EdgeInsets.only(bottom: 8),
-        child: Text('Arrastra para girar · pellizca o rueda para acercar',
+        child: Text('Arrastra para girar · pellizca o rueda para acercar · doble toque: cámara inicial',
             style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
       ),
     ]);
