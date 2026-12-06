@@ -21,6 +21,7 @@ import '../cad/cad_painter.dart';
 import '../cad/sheets.dart';
 import '../views/render_view.dart';
 import '../views/zrender_view.dart';
+import '../ui/finish_picker.dart';
 import '../ai/model_gate.dart';
 import '../engine/budget.dart';
 import '../services/price_store.dart';
@@ -49,7 +50,7 @@ class _ProjectScreenState extends State<ProjectScreen> with SingleTickerProvider
   int? _highlight;
   late Finish _finish = widget.record == null
       ? finishFromSpec(d.spec.finish)
-      : Finish.values.firstWhere((f) => f.name == widget.record!.finish, orElse: () => finishFromSpec(d.spec.finish));
+      : Finish.parse(widget.record!.finish) ?? finishFromSpec(d.spec.finish);
   bool _exporting = false;
   Uint8List? _aiPhoto;
   late ProjectRecord? _rec = widget.record;
@@ -1525,14 +1526,7 @@ class _RenderTabState extends State<_RenderTab> {
       ),
       Padding(
         padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
-        child: Wrap(spacing: 6, runSpacing: 4, children: [
-          for (final f in Finish.values)
-            ChoiceChip(
-              label: Text(f.label),
-              selected: widget.finish == f,
-              onSelected: (_) => widget.onFinish(f),
-            ),
-        ]),
+        child: FinishPicker(finish: widget.finish, onChanged: widget.onFinish),
       ),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12),

@@ -44,6 +44,15 @@ y pesos. Puedes nombrarlos como los llames en tu zona: *calaminón* (chapa greca
 La cubierta elegida da el peso propio al cálculo y el aspecto al render y a la foto IA. Las medidas
 de perfil (*«llanta de 30x5 mm»*, *«tubo 80x80»*) ya no se confunden con las de la estructura.
 
+**Acabado y color del render.** En la pestaña Render eliges por separado el **acabado o material**
+(galvanizado, lacado/pintado, galvanizado + lacado, imprimación, oxirón, corten, inox, aluminio
+anodizado o lacado) y el **color RAL** (los más usados como muestras y *Más RAL…* con buscador por
+código o nombre). *Natural* deja el color propio del material. Si eliges un color sobre galvanizado o
+aluminio, pasa a galvanizado + lacado o aluminio lacado. Lo que digas en la descripción (*«lacado RAL
+9005»*, *«galvanizada y lacada en verde»*) rellena los dos al abrir el proyecto. El acabado y el color
+se usan en el visor 3D, en el PDF, en los modelos 3D exportados y en la foto IA, que adapta el suelo al
+color (losa oscura con colores claros y grava en lugar de césped con los verdes).
+
 **Barandilla sobre el peto del balcón.** Escribe la altura exterior (lo que sobresale por fuera) e
 interior (lo que baja por dentro, donde se ancla), el vuelo hacia dentro, los listones y las llantas.
 Ejemplo: *«Barandilla de balcón de 5 listones de 20x50 mm horizontales, llanta de 30x5 vertical en

@@ -5,6 +5,7 @@ import 'material_catalog.dart';
 import 'model.dart';
 import 'normativa.dart';
 import 'profiles.dart';
+import 'ral.dart';
 import 'site.dart';
 import 'spanish.dart';
 import 'vocabulary.dart';
@@ -747,8 +748,16 @@ StructureSpec parsePrompt(String prompt, {StructureType? type}) {
   SteelGrade grade = given ?? s275;
   if (given != null) notes.add('Material: ${given.name} – ${given.description}');
   String finish = 'pintado (imprimación + esmalte)';
-  final color = RegExp(r'(negro|blanco|gris antracita|antracita|gris|verde|rojo|marron|azul|oxiron|ral ?\d{4})')
+  final named = RegExp(r'(negro|blanco|gris antracita|antracita|gris|verde|rojo|marron|azul|oxiron|ral ?\d{4})')
       .firstMatch(t)?[1];
+  // El color va con su RAL para que el render y la foto IA lo cojan tal cual
+  // («lacado en negro (RAL 9005)», «lacado en RAL 7016 (gris antracita)»).
+  final ral = ralFromText(t);
+  final String? color = ral == null
+      ? named
+      : (named != null && !named.startsWith('ral') && named != 'oxiron')
+          ? '$named (RAL ${ral.code})'
+          : 'RAL ${ral.code} (${ral.name.toLowerCase()})';
   if (grade.kind == MaterialKind.aluminium) {
     finish = t.contains('lacad') || color != null ? 'aluminio lacado en ${color ?? 'blanco'}' : 'aluminio anodizado';
   } else if (grade.kind == MaterialKind.stainless) {
@@ -758,6 +767,8 @@ StructureSpec parsePrompt(String prompt, {StructureType? type}) {
     if (t.contains('lacad') || t.contains('pintad')) finish = 'galvanizado + lacado${color != null ? ' en $color' : ''}';
   } else if (t.contains('corten') || grade.kind == MaterialKind.weathering) {
     finish = 'acero corten (pátina natural)';
+  } else if (t.contains('oxiron')) {
+    finish = 'oxirón (pintura forja) en ${ral == null ? 'negro forja' : 'RAL ${ral.code} (${ral.name.toLowerCase()})'}';
   } else if (t.contains('lacad') || color != null) {
     finish = 'lacado en ${color ?? 'negro'}';
   }

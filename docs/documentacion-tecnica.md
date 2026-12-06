@@ -258,6 +258,16 @@ no tener varios documentos en memoria. `buildPdf` (proyecto completo) usa todos 
     por renglones (`linesToTokens`) y entra en el mismo `analyzePlan`; la factura, en `parseInvoiceText`.
   - Croquis: `remoteVision` con `sketchQuestion` (respuesta en inglés, como el VLM local) ->
     `analyzePlan(vision: …)`.
+- **Acabado y color del render** (v4.3.0-i): `Finish` (`lib/views/render_view.dart`) es ahora
+  `Coating` (acabado/material) + `RalColor?` (`lib/engine/ral.dart`, carta RAL Classic de uso en
+  cerrajería, `ralFromText` lee «RAL 9005» o nombres como «gris antracita»). Los acabados naturales
+  (galvanizado, corten, inox, aluminio anodizado) no llevan color; `withColor` los pasa a su versión
+  lacada y `withCoating` conserva el color si el nuevo acabado admite pintura. El albedo sale del RGB
+  del RAL (máx. 0,88). `finishFromSpec` lee acabado y color de `StructureSpec.finish`, que el parser
+  escribe con el RAL («lacado en negro (RAL 9005)»). Clave guardada en el proyecto: `lacado:9005`;
+  `Finish.parse` acepta las antiguas (`pintadoGris`, `negro`, `blanco`…). Selector: `FinishPicker`
+  (`lib/ui/finish_picker.dart`). En la foto IA, `finishEnglish` da acabado + nombre del color, la losa
+  sigue la luminancia del color (`lightFinish`) y `lawnClash` cambia el césped por grava con verdes.
 - **Render base de la foto IA** (`aiBackdrop` en `lib/ai/photo_prompt.dart`, `ZBackdrop` en
   `lib/views/zbuffer.dart`): con `ZView.backdrop` el rasterizador pinta cielo, terreno y losa con los
   colores del ambiente, sin niebla, juntas ni viñeteado, y devuelve en el alfa la máscara de la
