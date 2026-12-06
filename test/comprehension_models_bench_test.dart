@@ -67,6 +67,8 @@ Future<void> _report(String name, Future<Understanding> Function(Case c) run, {b
   // ignore: avoid_print
   print('[$name] ${cases.length} descripciones: $ok / $total datos (${pct.toStringAsFixed(1)} %), tipología $typeOk'
       '${embedOk == null ? '' : ', solo embeddings $embedTypeOk'}, errores $errors\n${fails.join('\n')}');
+  // si el modelo falla, la ficha cae a las reglas: que no pase por un acierto
+  expect(errors, lessThan((cases.length / 4).ceil()), reason: 'el modelo ha fallado en $errors descripciones');
   // con modelos no debe entender peor que solo con reglas
   expect(pct, greaterThanOrEqualTo(95));
 }

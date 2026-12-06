@@ -35,7 +35,9 @@ Future<(HttpServer, List<Map<String, dynamic>>)> fakeServer(String mode) async {
       res.headers.contentType = ContentType.json;
       res.write(jsonEncode({'choices': [{'message': {'role': 'assistant', 'content': '```json\n$ficha\n```'}}]}));
     } else {
-      res.headers.contentType = ContentType('text', 'event-stream', charset: 'utf-8');
+      // «sse-plain»: eventos SSE con cabecera JSON (como algunas pasarelas)
+      res.headers.contentType =
+          mode == 'sse-plain' ? ContentType.json : ContentType('text', 'event-stream', charset: 'utf-8');
       final parts = <Map<String, dynamic>>[
         if (mode == 'think') {'reasoning_content': 'El 5,5 es el largo.'},
         for (var i = 0; i < ficha.length; i += 20) {'content': ficha.substring(i, (i + 20).clamp(0, ficha.length))},
@@ -80,7 +82,7 @@ void main() {
     expect(m.where((x) => x['role'] == 'assistant'), isNotEmpty);
   });
 
-  for (final mode in ['sse', 'json', 'think']) {
+  for (final mode in ['sse', 'json', 'think', 'sse-plain']) {
     test('lee la ficha por el endpoint ($mode)', () async {
       final (srv, bodies) = await fakeServer(mode);
       addTearDown(srv.close);

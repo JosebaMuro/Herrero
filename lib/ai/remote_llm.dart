@@ -271,10 +271,39 @@ LlmJob startRemoteLlm(RemoteLlmSettings s, String prompt, StructureType type, vo
     final text = StringBuffer(), thought = StringBuffer();
     final isSse = (resp.headers['content-type'] ?? '').contains('event-stream');
     if (!isSse) {
-      final j = jsonDecode(await resp.stream.bytesToString()) as Map<String, dynamic>;
-      final msg = ((j['choices'] as List).first as Map)['message'] as Map;
-      text.write(msg['content'] ?? '');
-      thought.write(msg['reasoning_content'] ?? msg['reasoning'] ?? '');
+      final body = await resp.stream.bytesToString();
+      if (body.trimLeft().startsWith('data:')) {
+        // eventos SSE sin la cabecera text/event-stream (algunas pasarelas)
+        for (final line in const LineSplitter().convert(body)) {
+          if (!line.startsWith('data:')) continue;
+          final data = line.substring(5).trim();
+          if (data == '[DONE]' || data.isEmpty) continue;
+          try {
+            final j = jsonDecode(data) as Map<String, dynamic>;
+            if (j['error'] != null) throw Exception('${(j['error'] as Map?)?['message'] ?? j['error']}');
+            final ch = j['choices'] as List?;
+            if (ch == null || ch.isEmpty) continue;
+            final d = ((ch.first as Map)['delta'] ?? (ch.first as Map)['message'] ?? const {}) as Map;
+            final r = d['reasoning_content'] ?? d['reasoning'];
+            if (r is String) thought.write(r);
+            final ct = d['content'];
+            if (ct is String) text.write(ct);
+          } on FormatException {
+            // trozo incompleto: se ignora
+          }
+        }
+        onPartial(text.toString());
+      } else {
+        final Map<String, dynamic> j;
+        try {
+          j = jsonDecode(body) as Map<String, dynamic>;
+        } on FormatException {
+          throw Exception('El endpoint no ha devuelto JSON: «${_tail(body)}»');
+        }
+        final msg = ((j['choices'] as List).first as Map)['message'] as Map;
+        text.write(msg['content'] ?? '');
+        thought.write(msg['reasoning_content'] ?? msg['reasoning'] ?? '');
+      }
     } else {
       final finished = Completer<void>();
       sub = resp.stream.transform(utf8.decoder).transform(const LineSplitter()).timeout(Duration(seconds: s.timeoutS)).listen(
