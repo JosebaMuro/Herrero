@@ -78,7 +78,7 @@ class Comprehension {
   Future<LlmJob> _readRemote(
       RemoteLlmSettings s, String prompt, StructureType type, void Function(String) onPartial) async {
     final pickEngine = ModelManager.instance.embedReady ? await _get() : null;
-    final pool = [...llmExamplePool, ...await LearnedExamples.instance.load()];
+    final pool = [...llmExamplePool, ...await LearnedExamples.instance.nearest(prompt)];
     List<(String, String)>? examples;
     if (pickEngine == null && (await RemoteLlmStore.instance.load()).usableFor(AiStep.understand)) {
       // sin embeddings locales: los del endpoint eligen los ejemplos
@@ -136,7 +136,7 @@ class Comprehension {
   /// elegidos por parecido de significado (o por palabras sin embeddings).
   Future<List<(String, String)>> _examples(ComprehensionEngine engine, String prompt, StructureType type,
       {int k = 3}) async {
-    final pool = [...llmExamplePool, ...await LearnedExamples.instance.load()];
+    final pool = [...llmExamplePool, ...await LearnedExamples.instance.nearest(prompt)];
     final mgr = ModelManager.instance;
     if (mgr.embedReady) {
       try {

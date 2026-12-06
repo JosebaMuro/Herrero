@@ -146,7 +146,8 @@ String normalizeBaseUrl(String url) {
   for (final tail in ['/chat/completions', '/models']) {
     if (u.endsWith(tail)) u = u.substring(0, u.length - tail.length);
   }
-  if (!RegExp(r'/v\d+[a-z]*$').hasMatch(u)) u = '$u/v1';
+  // GitHub Models (https://models.github.ai/inference) no lleva /v1
+  if (!RegExp(r'/v\d+[a-z]*$').hasMatch(u) && !u.endsWith('/inference')) u = '$u/v1';
   return u;
 }
 

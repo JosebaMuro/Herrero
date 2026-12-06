@@ -1,5 +1,39 @@
 # Historial de versiones
 
+## 4.3.0-i (2026-12-06)
+
+Mejoras de la comprensión de las descripciones y acabado/color del render (corrección de la 4.3.0):
+
+- **Resumen editable antes de dibujar**: «Lo que voy a dibujar» en una frase (*Escalera en L, sube 3,50 m, 1 m de ancho, con barandilla a ambos lados*).
+  Cada dato se corrige tocándolo y la corrección se guarda
+  al momento como ejemplo.
+- **Descripciones compuestas**: la app separa las piezas (escalera, barandilla, meseta, altillo,
+  pasarela, cancela, rodapié, aros…) y cómo van: sobre qué (peto, forjado, murete…), a qué lado
+  (ambos lados, frente, lado libre, perímetro…) y en qué tramo. Se pasan al razonamiento de la IA y
+  las que son otra estructura se pueden calcular aparte («Calcular también la escalera»).
+- **Banco de comprensión** de 42 a **155 descripciones reales y variadas** (609 datos: medidas,
+  piezas, relaciones y comprobaciones): 100 % por reglas. Nuevo job del CI que lo mide también con
+  **jina-es** (100 %; la tipología solo por embeddings acierta 106 de 155) y con un **endpoint**
+  (GitHub Models o el de los secretos `HERRERO_ENDPOINT`), con la tabla en el resumen del workflow.
+- **Correcciones sin límite** (antes 30): se buscan por parecido con cada petición nueva, van al LLM
+  las más cercanas y, si una es casi igual y el texto no dice la tipología claro, se toma la que
+  elegiste entonces.
+- **Norma y geometría antes de aceptar la ficha** (CTE DB-SUA 1, DB-SE-AE, RD 486/1997): alturas de
+  barandilla, huecos, ancho y tramos de escalera, escalas de gato, pasarelas, altillos, plazas de
+  coche, pendiente de cubierta y medidas que no suman, con arreglos de un toque y pregunta antes de
+  calcular si algo no cumple.
+- **Voz y croquis**: micrófono para dictar (Android y Windows) y pantalla de croquis a mano; la
+  visión IA lee las cotas del dibujo y se añaden a lo dictado.
+- **Acabado y color por separado en el render**: en la pestaña Render se elige el acabado o material
+  (galvanizado, lacado, galvanizado + lacado, imprimación, oxirón, corten, inox, aluminio anodizado o
+  lacado) y, aparte, el color RAL (muestras y carta con buscador). Lo dicho en la descripción
+  (*«lacado RAL 9005»*) rellena los dos y la ficha lo muestra con su RAL. El color llega al visor 3D,
+  al PDF, al DXF/SketchUp y a la foto IA, que pone losa oscura con colores claros y grava en vez de
+  césped con los verdes. Los proyectos guardados con los acabados antiguos se abren igual.
+- Lectura: «para subir 3,5 m», «de 20 x 10 a 5 m», «veinte por diez», «la parte alta a 3 y la baja a
+  2,5», «barandilla de 1,10 m de alto sobre un peto de 30 cm», «poste de 8 m» y «escalera de 3,6 m en
+  L con meseta de 1 x 1».
+
 ## 4.3.0-h (2026-12-04)
 
 - Incluye la **interfaz táctil y los gestos** de 4.3.0-g (abajo).

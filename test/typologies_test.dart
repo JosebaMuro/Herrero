@@ -109,7 +109,7 @@ void main() {
       expect(parsePrompt('tecle de 2 tn').type, StructureType.portico);
     });
     test('acabados', () {
-      expect(parsePrompt('portón de 5 m lacado en blanco').finish, 'lacado en blanco');
+      expect(parsePrompt('portón de 5 m lacado en blanco').finish, 'lacado en blanco (RAL 9016)');
       expect(parsePrompt('valla galva de 20 ml').finish, contains('galvanizado'));
       expect(parsePrompt('valla galva de 20 ml').length, 20);
     });

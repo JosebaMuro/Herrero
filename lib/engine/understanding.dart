@@ -2,11 +2,13 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'comprehension_aids.dart';
+import 'composition.dart';
 import 'material_catalog.dart';
 import 'model.dart';
 import 'parser.dart';
 import 'reasoning.dart';
 import 'spanish.dart';
+import 'validation.dart';
 import 'vocabulary.dart';
 
 /// De dónde sale cada dato de la ficha de interpretación.
@@ -37,8 +39,20 @@ class Understanding {
   final List<Fact> facts; // cifras con su sentido leídas por reglas
   final List<String> warnings; // datos que no cuadran entre sí
   final List<Question> questions; // datos clave que faltan
+  final Composition composition; // piezas y relaciones de una descripción compuesta
+  final List<SpecCheck> checks; // norma y geometría que no cuadran
+  final String? learnedFrom; // corrección parecida que se ha aplicado
   Understanding(this.prompt, this.type, this.typeSource, this.ranking, this.llm, this.spec, this.sources, this.notes,
-      this.enriched, {this.facts = const [], this.warnings = const [], this.questions = const []});
+      this.enriched,
+      {this.facts = const [],
+      this.warnings = const [],
+      this.questions = const [],
+      this.composition = Composition.empty,
+      this.checks = const [],
+      this.learnedFrom});
+
+  /// Hay algo que no cumple la norma o medidas que no pueden ser.
+  bool get blocked => checks.any((c) => c.blocking);
 }
 
 /// Instrucciones del LLM. La tipología ya viene decidida en la respuesta.
@@ -57,7 +71,8 @@ final llmExamples = llmExamplePool.take(2).toList();
 /// Mensaje del usuario: la petición, los datos que ya han leído las reglas
 /// (extracción en dos pasos) y el glosario de los términos que usa.
 String llmUser(String prompt) =>
-    'Petición: ${prompt.trim()}${factsForLlm(readFacts(prompt))}${glossaryForLlm(prompt)}${materialsForLlm(prompt, max: 3)}';
+    'Petición: ${prompt.trim()}${factsForLlm(readFacts(prompt))}${decompose(prompt).forLlm}${glossaryForLlm(prompt)}'
+    '${materialsForLlm(prompt, max: 3)}';
 
 /// Instrucciones y ejemplos resueltos (sin razonamiento).
 String llmPrefix([List<(String, String)>? examples]) {
@@ -230,11 +245,14 @@ bool _backedByText(String text, String value) {
 /// lo que falta se deduce por oficio, luego se toma de la IA si el texto lo
 /// respalda y, si no, queda el valor habitual de la tipología.
 /// [overrides] son los cambios que hace el usuario en la ficha (campo -> valor).
+/// [learned] son sus correcciones guardadas: si una se parece mucho a esta
+/// petición, se toma la tipología y la forma que eligió entonces.
 Understanding understand(String prompt,
     {List<(StructureType, double)> ranking = const [],
     Map<String, dynamic>? llm,
     StructureType? forceType,
-    Map<String, Object> overrides = const {}}) {
+    Map<String, Object> overrides = const {},
+    List<(String, String)> learned = const []}) {
   final notes = <String>[];
   final text = spellNumbers(prompt);
   final fixes = spanishNote(normalize(prompt));
@@ -264,6 +282,22 @@ Understanding understand(String prompt,
     type = detectType(canonicalize(text), <String>[]);
     typeSource = DataSource.assumed;
     notes.add('No se reconoce la tipología en tu texto: se toma «${type.label}». Cámbiala arriba si no es.');
+  }
+
+  // tu forma de hablar: una corrección tuya muy parecida decide la tipología
+  // si el texto no la nombra con claridad
+  final lm = learned.isEmpty ? null : learnedMatch(prompt, learned);
+  String? learnedFrom;
+  if (lm != null && forceType == null) {
+    final lt = StructureType.values.where((x) => x.name == lm.$2['tipo']).firstOrNull;
+    if (lt != null && lt != type && (typeSource != DataSource.text || rWeight <= 1)) {
+      type = lt;
+      typeSource = DataSource.deduced;
+      learnedFrom = lm.$1;
+      notes.add('Tipología «${type.label}» como en tu corrección de «${lm.$1}».');
+    } else if (lt == type) {
+      learnedFrom = lm.$1;
+    }
   }
 
   final orig = parsePrompt(text, type: type);
@@ -296,6 +330,14 @@ Understanding understand(String prompt,
   // 0) extracción en dos pasos: cifras con su sentido que el intérprete no ha leído
   final facts = readFacts(text);
   final fromFacts = <String>[];
+  // «la parte alta a 3 y la baja a 2,5»: la altura de cálculo es la alta
+  final hi = facts.where((f) => f.label.startsWith('altura en la parte alta')).firstOrNull;
+  final lo = facts.where((f) => f.label.startsWith('altura en la parte baja')).firstOrNull;
+  if (hi != null && lo != null && !overrides.containsKey('height') && (orig.height - lo.value).abs() < 1e-6) {
+    extra.add(fieldPhrase('height', hi.value));
+    src['height'] = DataSource.text;
+    fromFacts.add('${hi.label} ${_f(hi.value)} m');
+  }
   for (final f in facts) {
     final field = f.field;
     if (field == null || src[field] == DataSource.text || overrides.containsKey(field)) continue;
@@ -310,6 +352,13 @@ Understanding understand(String prompt,
     extra.add(fieldPhrase(f, v));
     src[f] = DataSource.user;
   });
+  // 1b) forma que elegiste en una corrección parecida
+  final lv = lm?.$2['variante'];
+  if (learnedFrom != null && lv is String && lv.isNotEmpty && !src.containsKey('variant')) {
+    extra.add(fieldPhrase('variant', lv));
+    src['variant'] = DataSource.deduced;
+    notes.add('Forma «$lv» como en tu corrección parecida.');
+  }
   // 2) razonamiento de oficio
   for (final d in tradeDeductions(text, type)) {
     if (src.containsKey(d.field)) continue;
@@ -363,8 +412,15 @@ Understanding understand(String prompt,
   final enriched = extra.isEmpty ? text : '$text, ${extra.join(', ')}';
   final spec = parsePrompt(enriched, type: type);
   final assumed = {for (final e in src.entries) if (e.value == DataSource.assumed) e.key};
+  final comp = decompose(text, main: type);
+  if (comp.compound) notes.add('Piezas: ${comp.lines.join(' · ')}.');
   return Understanding(prompt, type, typeSource, ranking, llm, spec, src, notes, enriched,
-      facts: facts, warnings: coherenceWarnings(spec, facts), questions: clarifyingQuestions(type, assumed));
+      facts: facts,
+      warnings: coherenceWarnings(spec, facts),
+      questions: clarifyingQuestions(type, assumed),
+      composition: comp,
+      checks: validateSpec(spec, prompt: text, comp: comp, facts: facts),
+      learnedFrom: learnedFrom);
 }
 
 const _fieldName = {

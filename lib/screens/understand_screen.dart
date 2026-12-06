@@ -7,10 +7,13 @@ import '../ai/local_text.dart';
 import '../ai/model_gate.dart';
 import '../ai/model_manager.dart';
 import '../engine/comprehension_aids.dart' show fichaJson;
+import '../engine/composition.dart';
 import '../engine/designer.dart';
 import '../engine/model.dart';
 import '../engine/parser.dart' show stairForms, railForms;
+import '../engine/summary.dart';
 import '../engine/understanding.dart';
+import '../engine/validation.dart';
 import 'models_screen.dart';
 import 'project_screen.dart';
 
@@ -31,6 +34,7 @@ class _UnderstandScreenState extends State<UnderstandScreen> {
   Map<String, dynamic>? _llm;
   StructureType? _forced;
   final Map<String, Object> _overrides = {};
+  final Set<String> _dismissed = {}; // comprobaciones que el usuario da por buenas
   bool _embedBusy = false, _llmBusy = false, _noModels = false;
   String _partial = '';
   String _thought = ''; // razonamiento del LLM (modelos con modo razonamiento)
@@ -42,6 +46,8 @@ class _UnderstandScreenState extends State<UnderstandScreen> {
     super.initState();
     ModelGate.instance.enter(WorkflowStep.comprension);
     u = understand(widget.prompt);
+    // tus correcciones parecidas deciden lo que el texto no dice claro
+    LearnedExamples.instance.load().then((_) => _recompute());
     _startAi();
   }
 
@@ -54,7 +60,12 @@ class _UnderstandScreenState extends State<UnderstandScreen> {
   void _recompute() {
     if (!mounted) return;
     setState(() {
-      u = understand(widget.prompt, ranking: _ranking, llm: _llm, forceType: _forced, overrides: _overrides);
+      u = understand(widget.prompt,
+          ranking: _ranking,
+          llm: _llm,
+          forceType: _forced,
+          overrides: _overrides,
+          learned: LearnedExamples.instance.cached);
     });
   }
 
@@ -115,7 +126,28 @@ class _UnderstandScreenState extends State<UnderstandScreen> {
     setState(() => _llmBusy = false);
   }
 
-  void _calc() {
+  /// Comprobaciones de norma y geometría pendientes (sin las ya aceptadas).
+  List<SpecCheck> get _checks => [for (final c in u.checks) if (!_dismissed.contains(c.text)) c];
+
+  Future<void> _calc() async {
+    final blocking = _checks.where((c) => c.blocking).toList();
+    if (blocking.isNotEmpty) {
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Hay datos que no cuadran'),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            for (final c in blocking)
+              Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('•  ${c.text}\n   (${c.rule})')),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Calcular igual')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Revisar')),
+          ],
+        ),
+      );
+      if (go != true || !mounted) return;
+    }
     _learn();
     try {
       final d = designFromSpec(u.spec, widget.prompt);
@@ -128,7 +160,7 @@ class _UnderstandScreenState extends State<UnderstandScreen> {
   /// Si el usuario ha corregido la ficha, la guarda como ejemplo para el LLM
   /// (con lo que dice el texto y lo cambiado; no los valores de serie).
   void _learn() {
-    if (_overrides.isEmpty) return;
+    if (_overrides.isEmpty && _forced == null) return;
     final s = u.spec;
     final all = <String, Object>{
       'length': s.length,
@@ -140,6 +172,7 @@ class _UnderstandScreenState extends State<UnderstandScreen> {
       'use': s.use,
       'liveLoad': (s.liveLoad * 100).roundToDouble(),
       'levels': s.levels,
+      'variant': s.variant.split(' · ').first.trim(),
     };
     final keep = <String, Object>{
       for (final e in all.entries)
@@ -150,9 +183,208 @@ class _UnderstandScreenState extends State<UnderstandScreen> {
 
   // --- edición de la ficha ----------------------------------------------------
 
+  /// Cambia un dato de la ficha y guarda la corrección como ejemplo.
   void _set(String field, Object value) {
     _overrides[field] = value;
     _recompute();
+    _learn();
+  }
+
+  void _setType(StructureType v) {
+    _forced = v;
+    _overrides.remove('variant');
+    _recompute();
+    _learn();
+  }
+
+  /// Aplica el arreglo que propone una comprobación.
+  void _fix(SpecCheck c, Fix f) {
+    final (_, field, value) = f;
+    if (field == 'type' && value is StructureType) {
+      _setType(value);
+    } else if (field == 'note') {
+      setState(() => _dismissed.add(c.text));
+    } else {
+      _set(field, value);
+    }
+  }
+
+  static const _roofs = [
+    'panel sándwich', 'chapa grecada', 'policarbonato', 'teja sobre panel', 'vidrio laminado', 'paneles fotovoltaicos',
+    'sin cubierta (pérgola abierta)'
+  ];
+  static const _floors = ['rejilla tramex', 'chapa lagrimada'];
+
+  /// Editor de cada dato (desde la ficha o tocando el resumen).
+  Future<void> _edit(String field) async {
+    final s = u.spec;
+    final t = u.type;
+    final roof = t == StructureType.nave || t == StructureType.marquesina || t == StructureType.cercha;
+    switch (field) {
+      case 'type':
+        final v = await showDialog<StructureType>(
+          context: context,
+          builder: (ctx) => SimpleDialog(title: const Text('Tipología'), children: [
+            for (final x in StructureType.values)
+              SimpleDialogOption(onPressed: () => Navigator.pop(ctx, x), child: Text(x.label)),
+          ]),
+        );
+        if (v != null) _setType(v);
+      case 'variant':
+        if (_forms(t) case (final title, final options)) await _choose('variant', title, options, labels: _formLabels);
+      case 'length' || 'width' || 'height':
+        final label = _dims(t, s.variant).where((d) => d.$1 == field).firstOrNull?.$2 ?? field;
+        await _editNumber(field, label, _dimValue(field));
+      case 'levels':
+        await _editNumber('levels', 'Niveles', s.levels.toDouble(), unit: '');
+      case 'roofing':
+        await _choose('roofing', roof ? 'Cubierta' : 'Suelo', roof ? _roofs : _floors);
+      case 'liveLoad':
+        await _editNumber('liveLoad', 'Sobrecarga de uso', s.liveLoad * 100, unit: 'kg/m²');
+      case 'grade':
+        await _choose('grade', 'Acero', const ['S235JR', 'S275JR', 'S355J2', 'corten', 'inoxidable 304', 'inoxidable 316', 'aluminio 6060', 'aluminio 6082']);
+      case 'finish':
+        await _choose('finish', 'Acabado', const ['galvanizado en caliente', 'pintado', 'galvanizado y lacado', 'lacado', 'acero corten']);
+      case 'city':
+        await _editText('city', 'Ubicación', 'Ciudad o provincia');
+      case 'site':
+        await _editText('site', 'Terreno y apoyo', 'p. ej. sobre peto de 30 cm, terreno con pendiente del 8 %, anclada al canto del forjado');
+      case 'use':
+        await _editText('use', 'Uso', 'Para qué es');
+      case 'pieces':
+        await _showPieces();
+    }
+  }
+
+  Future<void> _showPieces() => showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Piezas de la descripción'),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            for (final l in u.composition.lines) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text('•  $l')),
+            const SizedBox(height: 6),
+            const Text('Para cambiarlas, corrige la descripción y vuelve a calcular.', style: TextStyle(fontSize: 12)),
+          ]),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cerrar'))],
+        ),
+      );
+
+  /// Calcula aparte otra estructura que nombra la descripción.
+  void _openPiece(DescPiece p) {
+    final prompt = piecePrompt(u.composition, p, u.spec);
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => UnderstandScreen(prompt: prompt)));
+  }
+
+  Widget _summaryCard() {
+    final cs = Theme.of(context).colorScheme;
+    final parts = summarize(u, city: _overrides['city'] is String ? _overrides['city'] as String : null);
+    return Card(
+      key: const ValueKey('resumen'),
+      color: cs.primaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(Icons.fact_check_outlined, size: 18, color: cs.onPrimaryContainer),
+            const SizedBox(width: 6),
+            Text('Lo que voy a dibujar', style: Theme.of(context).textTheme.titleSmall?.copyWith(color: cs.onPrimaryContainer)),
+          ]),
+          const SizedBox(height: 6),
+          Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+            for (final p in parts)
+              if (p.field == null)
+                Text(p.text, style: TextStyle(fontSize: 16, color: cs.onPrimaryContainer))
+              else
+                InkWell(
+                  borderRadius: BorderRadius.circular(6),
+                  onTap: () => _edit(p.field!),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+                    decoration: BoxDecoration(
+                      border: Border(
+                          bottom: BorderSide(
+                              color: p.source == DataSource.assumed ? cs.outline : cs.onPrimaryContainer, width: 1.5)),
+                    ),
+                    child: Text(p.text,
+                        style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            color: p.source == DataSource.assumed ? cs.onSurfaceVariant : cs.onPrimaryContainer)),
+                  ),
+                ),
+          ]),
+          const SizedBox(height: 6),
+          Text(
+              u.learnedFrom != null
+                  ? 'Toca un dato para corregirlo. Se ha tenido en cuenta tu corrección de «${u.learnedFrom}».'
+                  : 'Toca un dato para corregirlo: la corrección se guarda para que la próxima vez lo entienda a la primera.',
+              style: TextStyle(fontSize: 11, color: cs.onPrimaryContainer)),
+        ]),
+      ),
+    );
+  }
+
+  Widget _piecesCard() {
+    final c = u.composition;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Piezas y cómo van', style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 6),
+          for (final l in c.lines)
+            Padding(padding: const EdgeInsets.only(bottom: 3), child: Text('•  $l', style: const TextStyle(fontSize: 13))),
+          if (c.separate.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Wrap(spacing: 8, runSpacing: 4, children: [
+              for (final p in c.separate)
+                ActionChip(
+                  avatar: const Icon(Icons.add_box_outlined, size: 16),
+                  label: Text('Calcular también ${_art(p)}${p.kind}'),
+                  onPressed: () => _openPiece(p),
+                ),
+            ]),
+          ],
+        ]),
+      ),
+    );
+  }
+
+  static String _art(DescPiece p) =>
+      const {'escalera', 'pasarela', 'marquesina', 'nave', 'cancela', 'valla', 'reja', 'escala de gato'}.contains(p.kind)
+          ? 'la '
+          : 'el ';
+
+  Widget _checksCard(List<SpecCheck> checks) {
+    final cs = Theme.of(context).colorScheme;
+    final hard = checks.any((c) => c.blocking);
+    return Card(
+      key: const ValueKey('comprobaciones'),
+      color: hard ? cs.errorContainer : cs.tertiaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(Icons.rule, size: 20, color: hard ? cs.onErrorContainer : cs.onTertiaryContainer),
+            const SizedBox(width: 6),
+            Text('Norma y medidas', style: Theme.of(context).textTheme.titleSmall),
+          ]),
+          for (final c in checks) ...[
+            const SizedBox(height: 8),
+            Text('${c.blocking ? '✗' : '!'}  ${c.text}', style: const TextStyle(fontSize: 13)),
+            Text(c.rule, style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
+            const SizedBox(height: 4),
+            Wrap(spacing: 6, runSpacing: 4, children: [
+              for (final f in c.fixes) ActionChip(label: Text(f.$1), onPressed: () => _fix(c, f)),
+              ActionChip(
+                label: const Text('Está bien así'),
+                onPressed: () => setState(() => _dismissed.add(c.text)),
+              ),
+            ]),
+          ],
+        ]),
+      ),
+    );
   }
 
   Future<void> _editNumber(String field, String label, double current, {String unit = 'm'}) async {
@@ -321,6 +553,9 @@ class _UnderstandScreenState extends State<UnderstandScreen> {
               children: [
                 Text('«${widget.prompt.trim()}»', style: TextStyle(fontStyle: FontStyle.italic, color: cs.onSurfaceVariant)),
                 const SizedBox(height: 8),
+                _summaryCard(),
+                if (_checks.isNotEmpty) _checksCard(_checks),
+                if (u.composition.compound) _piecesCard(),
                 if (_embedBusy || _llmBusy)
                   Card(
                     child: Padding(
@@ -384,10 +619,7 @@ class _UnderstandScreenState extends State<UnderstandScreen> {
                           for (final x in StructureType.values) DropdownMenuItem(value: x, child: Text(x.label)),
                         ],
                         onChanged: (v) {
-                          if (v == null) return;
-                          _forced = v;
-                          _overrides.remove('variant');
-                          _recompute();
+                          if (v != null) _setType(v);
                         },
                       ),
                       trailing: _source(u.typeSource),
@@ -400,11 +632,7 @@ class _UnderstandScreenState extends State<UnderstandScreen> {
                             ActionChip(
                               avatar: const Icon(Icons.swap_horiz, size: 16),
                               label: Text('¿O es ${a.label.split('/').first.trim().toLowerCase()}?'),
-                              onPressed: () {
-                                _forced = a;
-                                _overrides.remove('variant');
-                                _recompute();
-                              },
+                              onPressed: () => _setType(a),
                             ),
                         ]),
                       ),

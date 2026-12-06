@@ -12,12 +12,30 @@ buscar distribuidores o situar direcciones en el mapa.
 1. En la pantalla principal, describe lo que necesitas: tipo, medidas, altura, cubierta o uso,
    material, acabado y población. Ejemplo: *«Marquesina para 2 coches de 5,5 x 5 m y 2,4 m de alto,
    panel sándwich, galvanizada»*. Mientras escribes salen sugerencias del vocabulario del oficio.
-2. Pulsa **Calcular estructura**. Aparece la ficha **«Lo que he entendido»** con cada dato y de dónde
-   sale (lo has dicho tú, deducción de oficio, IA o valor habitual). Corrige lo que haga falta.
+   Con el **micrófono** del campo puedes dictarlo (Android: reconocimiento de voz del móvil;
+   Windows: dictado de Windows).
+2. Pulsa **Calcular estructura**. Arriba sale **«Lo que voy a dibujar»**, un resumen en una frase
+   (*«Escalera en L, sube 3,50 m, 1 m de ancho, con barandilla a ambos lados»*): **toca cualquier dato** para
+   corregirlo. Debajo está la ficha **«Lo que he entendido»** con cada dato y de dónde sale (lo has
+   dicho tú, deducción de oficio, IA o valor habitual). Cada corrección se guarda en el equipo y la app
+   la usa con peticiones parecidas: aprende tu forma de hablar (sin límite de correcciones).
+   - Si la descripción junta varias piezas (*«altillo con escalera de acceso y barandilla en el
+     frente»*, *«escalera en L con barandilla a ambos lados y rellano»*), la tarjeta **Piezas y cómo
+     van** dice qué va sobre qué, a qué lado y en qué tramo. Si una pieza es otra estructura, el botón
+     **Calcular también la escalera** la calcula aparte con su altura.
+   - La tarjeta **Norma y medidas** comprueba la ficha antes de dibujar: altura de barandillas
+     (0,90 / 1,10 m), huecos de 10 cm, ancho de escaleras y tramos de más de 3,20 m sin meseta,
+     escalas de gato, pasarelas, altillos, plazas de coche, pendiente de la cubierta y medidas que no
+     suman. Cada aviso trae arreglos de un toque o *Está bien así*; si algo no cumple, la app pregunta
+     antes de calcular.
 3. Pulsa **Calcular**. Se abre el proyecto con sus pestañas: Resumen, Despiece, Soldadura,
    Isométrica, Planos, Montaje, Render y **Presupuesto**.
 
-También puedes empezar desde un plano: **Importar plano** (PDF de CAD, PDF escaneado, foto o croquis).
+También puedes empezar desde un plano: **Importar plano** (PDF de CAD, PDF escaneado, foto o croquis),
+o con **Voz y croquis a mano**: dicta o escribe lo que es (*«marquesina para dos coches, panel
+sándwich»*) y dibuja con el dedo, el lápiz o el ratón la planta o el alzado con las cotas escritas al
+lado. **Leer croquis y cotas** pasa el dibujo a la visión IA (SmolVLM local o el endpoint) y añade a
+tu texto las medidas que no habías dicho.
 
 **Materiales.** En *Catálogo → Materiales* tienes el repositorio de materiales que entiende la app
 (perfiles, chapas, cubiertas, suelos, cerramientos, vidrio y rellenos) con buscador, usos, medidas
@@ -25,6 +43,15 @@ y pesos. Puedes nombrarlos como los llames en tu zona: *calaminón* (chapa greca
 (chapa ondulada), *onduline*, *chapa estriada* (lagrimada), *policarbonato alveolar*, *llanta*…
 La cubierta elegida da el peso propio al cálculo y el aspecto al render y a la foto IA. Las medidas
 de perfil (*«llanta de 30x5 mm»*, *«tubo 80x80»*) ya no se confunden con las de la estructura.
+
+**Acabado y color del render.** En la pestaña Render eliges por separado el **acabado o material**
+(galvanizado, lacado/pintado, galvanizado + lacado, imprimación, oxirón, corten, inox, aluminio
+anodizado o lacado) y el **color RAL** (los más usados como muestras y *Más RAL…* con buscador por
+código o nombre). *Natural* deja el color propio del material. Si eliges un color sobre galvanizado o
+aluminio, pasa a galvanizado + lacado o aluminio lacado. Lo que digas en la descripción (*«lacado RAL
+9005»*, *«galvanizada y lacada en verde»*) rellena los dos al abrir el proyecto. El acabado y el color
+se usan en el visor 3D, en el PDF, en los modelos 3D exportados y en la foto IA, que adapta el suelo al
+color (losa oscura con colores claros y grava en lugar de césped con los verdes).
 
 **Barandilla sobre el peto del balcón.** Escribe la altura exterior (lo que sobresale por fuera) e
 interior (lo que baja por dentro, donde se ancla), el vuelo hacia dentro, los listones y las llantas.

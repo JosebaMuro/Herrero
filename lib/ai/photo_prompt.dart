@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../engine/material_catalog.dart';
 import '../engine/model.dart';
 import '../engine/profiles.dart';
@@ -34,24 +36,29 @@ extension PhotoSceneLabel on PhotoScene {
   }
 }
 
-String _finish(Finish f) {
-  switch (f) {
-    case Finish.galvanizado:
+/// Acabado y color en inglés para el prompt (CLIP entiende el nombre del color,
+/// no el código RAL).
+String finishEnglish(Finish f) {
+  final c = f.color?.english;
+  switch (f.coating) {
+    case Coating.galvanizado:
       return 'hot-dip galvanized steel with silver zinc finish';
-    case Finish.pintadoGris:
-      return 'anthracite grey painted steel';
-    case Finish.pintadoRojo:
-      return 'red oxide primer painted steel';
-    case Finish.corten:
+    case Coating.corten:
       return 'corten weathering steel with orange rust patina';
-    case Finish.negro:
-      return 'matte black powder coated steel';
-    case Finish.blanco:
-      return 'white powder coated steel';
-    case Finish.inox:
+    case Coating.inox:
       return 'brushed stainless steel with satin metallic finish';
-    case Finish.aluminio:
+    case Coating.aluminio:
       return 'anodized aluminium profiles with silver satin finish';
+    case Coating.imprimacion:
+      return '$c primer painted steel';
+    case Coating.oxiron:
+      return 'textured $c wrought iron paint on steel';
+    case Coating.lacado:
+      return '${f.color!.luminance < 0.05 ? 'matte ' : ''}$c powder coated steel';
+    case Coating.galvaLacado:
+      return '$c powder coated galvanized steel';
+    case Coating.aluminioLacado:
+      return '$c powder coated aluminium profiles';
   }
 }
 
@@ -75,9 +82,23 @@ String structureEnglish(StructureSpec s) => s.type.english;
 /// El acabado es muy claro (blanco, aluminio, inox): la losa del render para la IA
 /// se oscurece para que el acero no se funda con el suelo. El galvanizado no entra:
 /// con sus caras en sombra sale en el render más oscuro que una losa clara.
+///
+/// Va por la luminancia del color elegido, así que un lacado claro (blanco, marfil,
+/// gris luminoso) también lleva losa oscura y un lacado oscuro, losa clara.
 bool lightFinish(Finish f) {
   final a = f.albedo;
   return 0.2126 * a.x + 0.7152 * a.y + 0.0722 * a.z > 0.72;
+}
+
+/// El color del acero se confunde con el césped del fondo (verdes): detrás se pone
+/// grava para que la estructura no se pierda.
+bool lawnClash(Finish f) {
+  final a = f.albedo;
+  const lawn = [0.12, 0.26, 0.06];
+  final d = (a.x - lawn[0]).abs() + (a.y - lawn[1]).abs() + (a.z - lawn[2]).abs();
+  // Verde de verdad (no un gris verdoso como el antracita).
+  final greenish = a.y - math.max(a.x, a.z) > 0.04;
+  return greenish && d < 0.6;
 }
 
 /// Fondo del render que sirve de base a la foto IA. Cielo, terreno y losa tienen
@@ -85,7 +106,7 @@ bool lightFinish(Finish f) {
 /// prompt ([photoSetting]), y la losa contrasta con el acabado del acero.
 ZBackdrop aiBackdrop(PhotoScene scene, Finish f) {
   final slab = lightFinish(f) ? const [0.20, 0.19, 0.17] : const [0.68, 0.65, 0.60];
-  const lawn = [0.12, 0.26, 0.06];
+  final lawn = lawnClash(f) ? const [0.42, 0.37, 0.30] : const [0.12, 0.26, 0.06];
   switch (scene) {
     case PhotoScene.sunny:
       return ZBackdrop(
@@ -114,7 +135,8 @@ ZBackdrop aiBackdrop(PhotoScene scene, Finish f) {
 /// liso en un muro, el cielo en mar o la losa en otra barandilla).
 String photoSetting(PhotoScene scene, Finish f) {
   final slab = lightFinish(f) ? 'dark grey concrete slab' : 'light concrete slab';
-  return scene == PhotoScene.construction ? 'standing on a $slab, gravel ground' : 'standing on a $slab, green lawn behind';
+  if (scene == PhotoScene.construction) return 'standing on a $slab, gravel ground';
+  return lawnClash(f) ? 'standing on a $slab, beige gravel ground behind' : 'standing on a $slab, green lawn behind';
 }
 
 /// Prompt en inglés para la foto IA a partir del diseño. [textOnly]: el generador
@@ -127,7 +149,7 @@ String photoPrompt(Design d, Finish f, PhotoScene scene, {bool roof = true, bool
   final parts = <String>[
     'professional architectural photograph of a ${structureEnglish(s)}',
     ...railingDetails(d),
-    _finish(f),
+    finishEnglish(f),
     if (!rail) 'welded steel profiles, bolted connections, concrete footings',
     if (s.type.hasRoof) (roof ? _roof(s.roofing) : 'exposed steel skeleton frame without cladding'),
     ...materialDetails(s, roof: roof),

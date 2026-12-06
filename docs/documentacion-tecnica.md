@@ -153,11 +153,41 @@ no tener varios documentos en memoria. `buildPdf` (proyecto completo) usa todos 
   al LLM («Datos ya leídos por la app»), junto con el glosario de oficio (`glossaryFor`, que reutiliza
   `vocabulary.dart`).
 - Ejemplos few-shot: `pickExamples` sobre `llmExamplePool` + correcciones guardadas
-  (`ai/learned_examples.dart`, `learned_examples.json`, máx. 30), por parecido de embeddings
-  (`ComprehensionEngine.examplesFor`) o por palabras sin modelo.
-- `coherenceWarnings` y `clarifyingQuestions` dan los avisos y preguntas de la ficha; al calcular con
-  la ficha corregida se guarda (petición, `fichaJson`) como ejemplo.
+  (`ai/learned_examples.dart`, `learned_examples.json`, sin límite práctico desde v4.3.0-i, tope de
+  seguridad 20 000). `LearnedExamples.nearest` preselecciona las 12 más parecidas con
+  `textSimilarity` (palabras con raíz de 5 letras + trigramas, sin cifras) y después los embeddings
+  (`ComprehensionEngine.examplesFor`) eligen entre ellas.
+- `learnedMatch` (v4.3.0-i): si una corrección guardada se parece ≥ 0,72 a la petición y el texto no
+  nombra la tipología con claridad (peso ≤ 1 o no sale del texto), se toma la tipología y la forma de
+  esa corrección (`Understanding.learnedFrom`, fuente «deducido»).
+- `coherenceWarnings` y `clarifyingQuestions` dan los avisos y preguntas de la ficha; cada cambio en la
+  ficha o en el resumen se guarda al momento (petición, `fichaJson` con `variante`) como ejemplo.
 - Precedencia de los datos: usuario > texto > deducción de oficio > IA > valor habitual.
+- **Resumen editable** (`engine/summary.dart`, v4.3.0-i): `summarize(u)` da la frase de lo entendido en
+  trozos `SummaryPart(text, field, source)`; la pantalla los muestra arriba («Lo que voy a dibujar») y
+  al tocar uno abre el editor de ese campo (`_edit` en `understand_screen.dart`).
+- **Piezas y relaciones** (`engine/composition.dart`): `decompose(prompt, main:)` saca las piezas
+  (`DescPiece`: escalera, barandilla, meseta, altillo, pasarela, cancela, rodapié, aros…, con forma y
+  medida) y las relaciones (`Relation`: `sobre` peto/forjado/murete…, `lado` ambos lados/frente/lado
+  libre/perímetro…, `tramo` primer/dos tramos/meseta…, `acceso` al altillo/azotea…, `parte de`).
+  Lo que va tras «sobre/al/entre…» es soporte o destino, no pieza. Va al LLM (`Composition.forLlm`
+  en `llmUser`), a las notas y a la tarjeta «Piezas y cómo van»; `separate` + `piecePrompt` permiten
+  «Calcular también la escalera» con su propia petición. La tipología sigue la deciden reglas +
+  embeddings.
+- **Norma y geometría** (`engine/validation.dart`): `validateSpec` devuelve `SpecCheck(rule, text,
+  blocking, fixes)`: altura de barandilla (CTE DB-SUA 1 §3.2.1, 0,90/1,10 m; sobre peto avisa sin
+  parar), huecos ≤ 10 cm (§3.2.3), escaleras (ancho §4.2.2, 3,20 m por tramo → meseta, pasamanos a
+  ambos lados con ≥ 1,20 m), escalas de gato (RD 486/1997, aros > 4 m), pasarelas ≥ 0,60 m, altillos
+  (altura libre, sobrecarga mínima DB-SE-AE), plazas de coche, pendiente mínima de cubierta, tramos o
+  vanos que no suman el largo, hojas abatibles grandes y medidas imposibles. Cada `Fix` es
+  (etiqueta, campo, valor) y se aplica como corrección del usuario; `Understanding.blocked` pide
+  confirmación antes de calcular.
+- **Voz y croquis** (`engine/voice_sketch.dart`, `services/dictation.dart`,
+  `screens/sketch_screen.dart`): dictado con el reconocedor del sistema (Android, canal
+  `herrero/voz` en `MainActivity.kt` con `RecognizerIntent`) o Win + H (Windows, `keybd_event` por
+  FFI); `cleanDictation` pasa «cinco coma cinco» a 5,5. El croquis a mano se rasteriza a PNG y va a
+  `PlanImportScreen(sketch:, sketchText:)`, que usa `sketchDimsQuestion` (SmolVLM o endpoint) y
+  `combineVoiceSketch` añade al texto dictado las cotas que no dice.
 
 ### 9.2 Catálogo de materiales (`engine/material_catalog.dart`, v4.3.0-d)
 
@@ -228,6 +258,16 @@ no tener varios documentos en memoria. `buildPdf` (proyecto completo) usa todos 
     por renglones (`linesToTokens`) y entra en el mismo `analyzePlan`; la factura, en `parseInvoiceText`.
   - Croquis: `remoteVision` con `sketchQuestion` (respuesta en inglés, como el VLM local) ->
     `analyzePlan(vision: …)`.
+- **Acabado y color del render** (v4.3.0-i): `Finish` (`lib/views/render_view.dart`) es ahora
+  `Coating` (acabado/material) + `RalColor?` (`lib/engine/ral.dart`, carta RAL Classic de uso en
+  cerrajería, `ralFromText` lee «RAL 9005» o nombres como «gris antracita»). Los acabados naturales
+  (galvanizado, corten, inox, aluminio anodizado) no llevan color; `withColor` los pasa a su versión
+  lacada y `withCoating` conserva el color si el nuevo acabado admite pintura. El albedo sale del RGB
+  del RAL (máx. 0,88). `finishFromSpec` lee acabado y color de `StructureSpec.finish`, que el parser
+  escribe con el RAL («lacado en negro (RAL 9005)»). Clave guardada en el proyecto: `lacado:9005`;
+  `Finish.parse` acepta las antiguas (`pintadoGris`, `negro`, `blanco`…). Selector: `FinishPicker`
+  (`lib/ui/finish_picker.dart`). En la foto IA, `finishEnglish` da acabado + nombre del color, la losa
+  sigue la luminancia del color (`lightFinish`) y `lawnClash` cambia el césped por grava con verdes.
 - **Render base de la foto IA** (`aiBackdrop` en `lib/ai/photo_prompt.dart`, `ZBackdrop` en
   `lib/views/zbuffer.dart`): con `ZView.backdrop` el rasterizador pinta cielo, terreno y losa con los
   colores del ambiente, sin niebla, juntas ni viñeteado, y devuelve en el alfa la máscara de la
@@ -311,8 +351,18 @@ no tener varios documentos en memoria. `buildPdf` (proyecto completo) usa todos 
 ## 11. Pruebas
 
 `flutter test` (incluye `test/tui_test.dart`, `accel_test`, `gpu_pack_test`). Nuevas en 4.3:
-- `test/comprehension_bench_test.dart`: banco de 42 descripciones (185 datos) con lo que debe salir en
-  la ficha; exige ≥ 97 % (v4.3.0-c: 92,8 %; v4.3.0-d: 100 %).
+- `test/comprehension_bench_test.dart`: banco de 155 descripciones (609 datos, desde v4.3.0-i con
+  piezas, relaciones y comprobaciones de norma) con lo que debe salir en la ficha; exige ≥ 150
+  descripciones y ≥ 97 % (v4.3.0-c: 92,8 %; v4.3.0-d: 100 %; v4.3.0-i: 100 %).
+- `test/comprehension_models_bench_test.dart`: el mismo banco con modelos. `HERRERO_REASON_ES=<carpeta>`
+  (+ `LD_LIBRARY_PATH` con ONNX Runtime) mide con jina-es; `HERRERO_ENDPOINT` (+ `_KEY`, `_MODEL`,
+  `HERRERO_BENCH_MAX`) con un endpoint OpenAI. Escribe `build/bench/*.json`. El job del CI
+  «Banco de comprensión con modelos» lo pasa con jina-es (release `models-reason-es-v1`) y con
+  GitHub Models (`openai/gpt-4.1-mini`, token del workflow, 60 descripciones) o el endpoint de los
+  secretos `HERRERO_ENDPOINT*`, y deja la tabla en el resumen del workflow. v4.3.0-i con jina-es:
+  609/609 datos; la tipología solo por embeddings acierta 106 de 155 (las reglas deciden el resto).
+- `test/comprehension_plus_test.dart`: resumen, piezas, comprobaciones, aprendizaje por parecido y
+  voz + croquis.
 - `test/material_catalog_test.dart`: catálogo, sinónimos y regionalismos, cubierta → peso/foto,
   secciones que no son medidas y la barandilla de balcón sobre peto.
 - `test/pricing_test.dart`: normalización de materiales, números, lectura de factura y tarifa,

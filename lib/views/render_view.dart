@@ -7,89 +7,207 @@ import 'dart:ui' as ui;
 import '../engine/material_catalog.dart';
 import '../engine/model.dart';
 import '../engine/profiles.dart';
+import '../engine/ral.dart';
 import '../cad/dxf.dart' show MeshGroup;
 import 'zbuffer.dart';
 
 export 'zbuffer.dart' show ZBackdrop, ZScene, ZView, renderZ;
+export '../engine/ral.dart' show RalColor, ralColors, ralFavorites, ralByCode, ralFromText;
 
-/// Acabado del acero en el render.
-enum Finish { galvanizado, pintadoGris, pintadoRojo, corten, negro, blanco, inox, aluminio }
+/// Acabado o material de la superficie del acero en el render (sin el color).
+enum Coating {
+  galvanizado,
+  lacado,
+  galvaLacado,
+  imprimacion,
+  oxiron,
+  corten,
+  inox,
+  aluminio,
+  aluminioLacado,
+}
 
-extension FinishLabel on Finish {
-  String get label {
-    switch (this) {
-      case Finish.galvanizado:
-        return 'Galvanizado';
-      case Finish.pintadoGris:
-        return 'Gris antracita';
-      case Finish.pintadoRojo:
-        return 'Imprimación roja';
-      case Finish.corten:
-        return 'Corten';
-      case Finish.negro:
-        return 'Lacado negro';
-      case Finish.blanco:
-        return 'Lacado blanco';
-      case Finish.inox:
-        return 'Inox satinado';
-      case Finish.aluminio:
-        return 'Aluminio anodizado';
+extension CoatingInfo on Coating {
+  String get label => switch (this) {
+        Coating.galvanizado => 'Galvanizado',
+        Coating.lacado => 'Lacado / pintado',
+        Coating.galvaLacado => 'Galvanizado + lacado',
+        Coating.imprimacion => 'Imprimación',
+        Coating.oxiron => 'Oxirón (forja)',
+        Coating.corten => 'Corten',
+        Coating.inox => 'Inox satinado',
+        Coating.aluminio => 'Aluminio anodizado',
+        Coating.aluminioLacado => 'Aluminio lacado',
+      };
+
+  /// Admite color (pintura). Los demás tienen el color propio del material.
+  bool get painted => switch (this) {
+        Coating.lacado || Coating.galvaLacado || Coating.imprimacion || Coating.oxiron || Coating.aluminioLacado => true,
+        _ => false,
+      };
+
+  /// Color que lleva si no se dice ninguno.
+  int? get defaultRal => switch (this) {
+        Coating.lacado || Coating.galvaLacado => 7016,
+        Coating.imprimacion => 3009,
+        Coating.oxiron => 9005,
+        Coating.aluminioLacado => 9016,
+        _ => null,
+      };
+
+  /// Versión pintada de un material natural (al elegir un color sobre él).
+  Coating get withPaint => switch (this) {
+        Coating.galvanizado => Coating.galvaLacado,
+        Coating.aluminio => Coating.aluminioLacado,
+        Coating.corten || Coating.inox => Coating.lacado,
+        _ => this,
+      };
+}
+
+/// Acabado del acero en el render: material/acabado ([coating]) y color RAL
+/// ([color]) por separado. Los materiales naturales (galvanizado, corten, inox,
+/// aluminio anodizado) no llevan color.
+class Finish {
+  final Coating coating;
+  final RalColor? _color;
+  const Finish(this.coating, [RalColor? color]) : _color = color;
+
+  static const galvanizado = Finish(Coating.galvanizado);
+  static const corten = Finish(Coating.corten);
+  static const inox = Finish(Coating.inox);
+  static const aluminio = Finish(Coating.aluminio);
+  static final negro = Finish(Coating.lacado, ralByCode(9005));
+  static final blanco = Finish(Coating.lacado, ralByCode(9016));
+
+  /// Color efectivo (el elegido o el que lleva por defecto); null en los naturales.
+  RalColor? get color =>
+      coating.painted ? (_color ?? (coating.defaultRal == null ? null : ralByCode(coating.defaultRal!))) : null;
+
+  /// Cambia el acabado y conserva el color si el nuevo admite pintura.
+  Finish withCoating(Coating c) => Finish(c, c.painted ? _color : null);
+
+  /// Cambia el color; sobre un material natural pasa a su versión pintada.
+  /// null: sin color (vuelve al material natural si lo hay).
+  Finish withColor(RalColor? c) {
+    if (c == null) {
+      return switch (coating) {
+        Coating.galvaLacado => const Finish(Coating.galvanizado),
+        Coating.aluminioLacado => const Finish(Coating.aluminio),
+        _ => Finish(coating),
+      };
     }
+    return Finish(coating.withPaint, c);
+  }
+
+  /// «Lacado / pintado · RAL 9005 Negro intenso».
+  String get label => color == null ? coating.label : '${coating.label} · ${color!.label}';
+
+  /// Clave para guardar en el proyecto («lacado:9005», «galvanizado»).
+  String get name => color == null ? coating.name : '${coating.name}:${color!.code}';
+
+  /// Lee la clave guardada; acepta también los nombres de las versiones
+  /// anteriores (pintadoGris, negro, blanco…).
+  static Finish? parse(String key) {
+    switch (key) {
+      case 'pintadoGris':
+        return Finish(Coating.lacado, ralByCode(7016));
+      case 'pintadoRojo':
+        return Finish(Coating.imprimacion, ralByCode(3009));
+      case 'negro':
+        return negro;
+      case 'blanco':
+        return blanco;
+    }
+    final p = key.split(':');
+    final c = Coating.values.where((v) => v.name == p.first).firstOrNull;
+    if (c == null) return null;
+    final code = p.length > 1 ? int.tryParse(p[1]) : null;
+    return Finish(c, code == null ? null : ralByCode(code));
   }
 
   Vec3 get albedo {
-    switch (this) {
-      case Finish.galvanizado:
+    final c = color;
+    if (c != null) {
+      // La pintura nunca refleja todo: se limita para que el blanco no se queme.
+      double k(double v) => math.min(v, 0.88);
+      final base = Vec3(k(c.r), k(c.g), k(c.b));
+      // El oxirón es mate y granulado: algo más apagado que el lacado.
+      return coating == Coating.oxiron ? base * 0.85 : base;
+    }
+    switch (coating) {
+      case Coating.galvanizado:
         return const Vec3(0.66, 0.69, 0.72);
-      case Finish.pintadoGris:
-        return const Vec3(0.22, 0.24, 0.27);
-      case Finish.pintadoRojo:
-        return const Vec3(0.55, 0.16, 0.11);
-      case Finish.corten:
+      case Coating.corten:
         return const Vec3(0.48, 0.24, 0.12);
-      case Finish.negro:
-        return const Vec3(0.07, 0.07, 0.08);
-      case Finish.blanco:
-        return const Vec3(0.86, 0.86, 0.84);
-      case Finish.inox:
+      case Coating.inox:
         return const Vec3(0.74, 0.75, 0.76);
-      case Finish.aluminio:
+      case Coating.aluminio:
         return const Vec3(0.80, 0.81, 0.83);
+      default:
+        return const Vec3(0.22, 0.24, 0.27);
     }
   }
 
   double get specular {
-    switch (this) {
-      case Finish.galvanizado:
+    switch (coating) {
+      case Coating.galvanizado:
         return 0.55;
-      case Finish.pintadoGris:
-        return 0.35;
-      case Finish.pintadoRojo:
-        return 0.2;
-      case Finish.corten:
+      case Coating.corten:
         return 0.05;
-      case Finish.negro:
-        return 0.45;
-      case Finish.blanco:
-        return 0.35;
-      case Finish.inox:
+      case Coating.inox:
         return 0.8;
-      case Finish.aluminio:
+      case Coating.aluminio:
         return 0.6;
+      case Coating.imprimacion:
+        return 0.2;
+      case Coating.oxiron:
+        return 0.12;
+      case Coating.aluminioLacado:
+        return 0.42;
+      case Coating.lacado:
+      case Coating.galvaLacado:
+        // Los colores oscuros necesitan más brillo para que se lea la forma.
+        return 0.35 + (1 - (color?.luminance ?? 0.3)) * 0.1;
     }
   }
+
+  @override
+  bool operator ==(Object other) => other is Finish && other.coating == coating && other.color == color;
+  @override
+  int get hashCode => Object.hash(coating, color?.code);
+  @override
+  String toString() => label;
 }
 
+/// Acabado y color que dice el texto del acabado de la ficha o la descripción
+/// («galvanizado + lacado en negro», «lacado RAL 9005», «inox satinado»).
 Finish finishFromSpec(String f) {
-  f = f.toLowerCase();
-  if (f.contains('negro')) return Finish.negro;
-  if (f.contains('blanco')) return Finish.blanco;
-  if (f.contains('inox')) return Finish.inox;
-  if (f.contains('alumin') || f.contains('anodiz')) return Finish.aluminio;
-  if (f.contains('galvan')) return Finish.galvanizado;
-  if (f.contains('corten') || f.contains('oxiron')) return Finish.corten;
-  if (f.contains('rojo')) return Finish.pintadoRojo;
-  return Finish.pintadoGris;
+  final t = f
+      .toLowerCase()
+      .replaceAll('ó', 'o')
+      .replaceAll('á', 'a')
+      .replaceAll('é', 'e')
+      .replaceAll('í', 'i');
+  final color = ralFromText(t);
+  final paint = RegExp(r'lacad|pintad|pintura|esmalt|termolac|epoxi|poliester').hasMatch(t) || color != null;
+  Coating c;
+  if (t.contains('inox')) {
+    c = paint && color != null ? Coating.lacado : Coating.inox;
+  } else if (t.contains('alumin') || t.contains('anodiz')) {
+    c = paint ? Coating.aluminioLacado : Coating.aluminio;
+  } else if (t.contains('oxiron') || t.contains('forja')) {
+    c = Coating.oxiron;
+  } else if (t.contains('galvan')) {
+    c = paint ? Coating.galvaLacado : Coating.galvanizado;
+  } else if (t.contains('corten') || t.contains('patina')) {
+    c = color != null ? Coating.lacado : Coating.corten;
+  } else if ((t.contains('imprimacion') || t.contains('minio') || t.contains('antioxid')) &&
+      !RegExp(r'esmalt|lacad|\+').hasMatch(t)) {
+    c = Coating.imprimacion;
+  } else {
+    c = Coating.lacado;
+  }
+  return Finish(c, c.painted ? color : null);
 }
 
 class _Tri {

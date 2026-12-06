@@ -13,6 +13,7 @@ import '../ai/model_gate.dart';
 import '../ai/model_manager.dart';
 import '../ai/remote_steps.dart';
 import '../ai/vlm.dart';
+import '../engine/voice_sketch.dart';
 import '../plans/ocr_engine.dart';
 import '../plans/pdf_text.dart';
 import '../plans/plan_analyzer.dart';
@@ -21,9 +22,13 @@ import 'models_screen.dart';
 import 'understand_screen.dart';
 
 /// Importa un plano (PDF de CAD, PDF escaneado o foto) y lo convierte en un
-/// prompt que el usuario revisa antes de calcular.
+/// prompt que el usuario revisa antes de calcular. Con [sketch] (PNG de la
+/// pantalla de voz y croquis) lee el croquis a mano y sus cotas y las junta
+/// con [sketchText], lo dictado o escrito.
 class PlanImportScreen extends StatefulWidget {
-  const PlanImportScreen({super.key});
+  final Uint8List? sketch;
+  final String sketchText;
+  const PlanImportScreen({super.key, this.sketch, this.sketchText = ''});
   @override
   State<PlanImportScreen> createState() => _PlanImportScreenState();
 }
@@ -49,7 +54,19 @@ class _PlanImportScreenState extends State<PlanImportScreen> {
     super.initState();
     ModelGate.instance.enter(WorkflowStep.planos);
     mgr.load();
+    final sk = widget.sketch;
+    if (sk != null) {
+      _prompt.text = widget.sketchText;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _process(sk, 'Croquis a mano'));
+    }
   }
+
+  bool get _fromSketch => widget.sketch != null;
+
+  /// Descripción propuesta: la del plano o, con croquis, lo dicho más sus cotas.
+  String _compose(String planPrompt) => _fromSketch ? combineVoiceSketch(widget.sketchText, planPrompt) : planPrompt;
+
+  String get _question => _fromSketch ? sketchDimsQuestion : sketchQuestion;
 
   @override
   void dispose() {
@@ -66,14 +83,14 @@ class _PlanImportScreenState extends State<PlanImportScreen> {
     try {
       final s = await remoteFor(AiStep.sketch);
       final png = await visionPng(r.$1, r.$2, r.$3, maxSide: 1280);
-      final text = await remoteVision(s!, png, '$sketchQuestion Answer in English, in at most 80 words.', maxTokens: 300);
+      final text = await remoteVision(s!, png, '$_question Answer in English, in at most 80 words.', maxTokens: 300);
       if (!mounted) return true;
       final reading = _reading ?? PlanReading(const [], 'imagen-ocr');
       final a = analyzePlan(reading, vision: text);
       setState(() {
         _vision = text;
         _a = a;
-        _prompt.text = a.prompt;
+        _prompt.text = _compose(a.prompt);
         _source = '$_source + visión IA del endpoint (${(sw.elapsedMilliseconds / 1000).toStringAsFixed(0)} s)';
       });
       return true;
@@ -118,7 +135,16 @@ class _PlanImportScreenState extends State<PlanImportScreen> {
     final threads = (Platform.numberOfProcessors - 1).clamp(1, 6);
     setState(() => _seeing = 'Mirando el dibujo…');
     final job = startVlm(
-        VlmRequest(modelDir: dir, prefix: mgr.vlmPrefix, rgba: r.$1, width: r.$2, height: r.$3, threads: threads, engine: mgr.engineFor(ModelTask.sketch)),
+        VlmRequest(
+            modelDir: dir,
+            prefix: mgr.vlmPrefix,
+            rgba: r.$1,
+            width: r.$2,
+            height: r.$3,
+            threads: threads,
+            engine: mgr.engineFor(ModelTask.sketch),
+            question: _question,
+            maxTokens: _fromSketch ? 160 : 120),
         (partial) => mounted ? setState(() => _seeing = partial) : null);
     _job = job;
     final release = ModelGate.instance.hold(ModelTask.sketch, job.cancel);
@@ -131,7 +157,7 @@ class _PlanImportScreenState extends State<PlanImportScreen> {
       setState(() {
         _vision = res.text;
         _a = a;
-        _prompt.text = a.prompt;
+        _prompt.text = _compose(a.prompt);
         _source = '$_source + visión IA (${(res.time.inMilliseconds / 1000).toStringAsFixed(0)} s)';
       });
     } catch (e) {
@@ -276,6 +302,10 @@ class _PlanImportScreenState extends State<PlanImportScreen> {
         reading = await _ocr(data.buffer.asUint8List(), img.width, img.height, 'imagen-ocr');
         img.dispose();
       }
+      if (reading == null && _fromSketch) {
+        // sin OCR ni visión: queda lo dicho, para completarlo a mano
+        reading = PlanReading(const [], 'imagen-ocr');
+      }
       if (reading == null) {
         _say('');
         return;
@@ -290,11 +320,11 @@ class _PlanImportScreenState extends State<PlanImportScreen> {
           'pdf-ocr' => _remoteRead ? 'PDF escaneado (endpoint de IA)' : 'PDF escaneado (OCR local)',
           _ => _remoteRead ? 'Imagen (endpoint de IA)' : 'Imagen (OCR local)',
         };
-        _prompt.text = a.prompt;
+        _prompt.text = _compose(a.prompt);
         _status = '';
       });
       // Croquis con poco texto: si el modelo de visión ya está, se usa solo.
-      if (_raster != null && reading.tokens.length < 12 && (mgr.vlmReady || await remoteOn(AiStep.sketch))) {
+      if (_raster != null && (_fromSketch || reading.tokens.length < 12) && (mgr.vlmReady || await remoteOn(AiStep.sketch))) {
         unawaited(_see());
       }
     } catch (e) {
@@ -325,7 +355,7 @@ class _PlanImportScreenState extends State<PlanImportScreen> {
     final tt = Theme.of(context).textTheme;
     final a = _a;
     return Scaffold(
-      appBar: AppBar(title: const Text('Importar plano')),
+      appBar: AppBar(title: Text(_fromSketch ? 'Leer croquis' : 'Importar plano')),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
