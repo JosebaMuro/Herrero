@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../engine/autocomplete.dart';
+import '../engine/voice_sketch.dart';
+import '../services/dictation.dart';
 import '../ai/model_gate.dart';
 import '../services/price_store.dart';
 import '../services/project_store.dart';
@@ -15,6 +17,7 @@ import 'plan_import_screen.dart';
 import 'prices_screen.dart';
 import 'projects_screen.dart';
 import 'settings_screen.dart';
+import 'sketch_screen.dart';
 import 'understand_screen.dart';
 import '../ui/touch.dart';
 
@@ -39,6 +42,26 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final _ctrl = TextEditingController();
+  final _focus = FocusNode();
+
+  /// Dicta la descripción (Android: reconocedor del sistema; Windows: Win + H).
+  Future<void> _dictate() async {
+    if (!Dictation.supported) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(Dictation.hint)));
+      return;
+    }
+    _focus.requestFocus();
+    try {
+      final said = await Dictation.listen();
+      if (said == null || said.trim().isEmpty || !mounted) return;
+      final clean = cleanDictation(said);
+      final cur = _ctrl.text.trim();
+      _ctrl.text = cur.isEmpty ? clean : '$cur, $clean';
+      _ctrl.selection = TextSelection.collapsed(offset: _ctrl.text.length);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Dictado: $e')));
+    }
+  }
   List<String> _history = [];
   bool _busy = false;
 
@@ -72,6 +95,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     _ctrl.removeListener(_onEdit);
     _ctrl.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -305,11 +329,18 @@ class _HomeScreenState extends State<HomeScreen> {
                 const SizedBox(height: 12),
                 TextField(
                   controller: _ctrl,
+                  focusNode: _focus,
                   minLines: 3,
                   maxLines: 6,
                   textInputAction: TextInputAction.newline,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     hintText: 'Ej.: Nave a dos aguas de 20 x 12 m, 5 m al alero, pórticos cada 5 m, en Madrid',
+                    suffixIcon: IconButton(
+                      key: const ValueKey('dictar'),
+                      tooltip: 'Dictar por voz',
+                      icon: const Icon(Icons.mic_none),
+                      onPressed: _busy ? null : _dictate,
+                    ),
                   ),
                 ),
                 if (_suggestions.isNotEmpty)
@@ -351,6 +382,13 @@ class _HomeScreenState extends State<HomeScreen> {
                       : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PlanImportScreen())),
                   icon: const Icon(Icons.upload_file),
                   label: const Text('Importar plano (PDF o imagen)'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  key: const ValueKey('voz-croquis'),
+                  onPressed: _busy ? null : () => _go(SketchScreen(text: _ctrl.text.trim())),
+                  icon: const Icon(Icons.draw_outlined),
+                  label: const Text('Voz y croquis a mano'),
                 ),
                 const SizedBox(height: 8),
                 OutlinedButton.icon(

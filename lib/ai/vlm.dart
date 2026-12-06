@@ -18,6 +18,14 @@ const sketchQuestion =
     'footbridge, tower, truss, shelving, fence, pole or portal frame? Name it, say how many columns '
     'it has, what the roof is made of and which dimensions are written.';
 
+/// Pregunta para un croquis a mano con cotas escritas (pantalla de voz y
+/// croquis): lo que importa son los números y qué mide cada uno.
+const sketchDimsQuestion =
+    'This is a hand-drawn sketch of a steel structure with handwritten dimensions in meters. '
+    'Which structure is it: a carport, warehouse, staircase, railing, gate, mezzanine, footbridge, tower, '
+    'shelving, fence or portal frame? Then list every number written on the drawing and say what it measures: '
+    'length, width, height or spacing.';
+
 class VlmRequest {
   final String modelDir;
   final String prefix; // smolvlm (256M) o smolvlm500 (500M)

@@ -114,6 +114,70 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: bash scripts/android_freellmapi_test.sh build/jni
 
+  comprension-modelos:
+    # El banco de comprensión (unas 150 descripciones) con jina-es y con un endpoint
+    # OpenAI (GitHub Models con el token del workflow, o el de los secretos
+    # HERRERO_ENDPOINT / HERRERO_ENDPOINT_KEY / HERRERO_ENDPOINT_MODEL). No frena la release.
+    name: Banco de comprensión con modelos
+    runs-on: ubuntu-latest
+    needs: test
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      models: read
+    env:
+      HERRERO_ENDPOINT: ${{ secrets.HERRERO_ENDPOINT || 'https://models.github.ai/inference' }}
+      HERRERO_ENDPOINT_KEY: ${{ secrets.HERRERO_ENDPOINT_KEY || secrets.GITHUB_TOKEN }}
+      HERRERO_ENDPOINT_MODEL: ${{ secrets.HERRERO_ENDPOINT_MODEL || 'openai/gpt-4.1-mini' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: jina-embeddings-v2-base-es (release models-reason-es-v1)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release download models-reason-es-v1 -R ${{ github.repository }} -p 'jinaes*' -p manifest.json -D build/jina
+      - name: Banco con jina-es
+        run: |
+          ORT=$(dirname "$(find "${PUB_CACHE:-$HOME/.pub-cache}" -path '*onnxruntime-1.4.1/linux/libonnxruntime.so*' | head -1)")
+          LD_LIBRARY_PATH=$ORT HERRERO_REASON_ES=$PWD/build/jina flutter test test/comprehension_models_bench_test.dart --plain-name 'jina-es'
+      - name: Banco con el endpoint
+        continue-on-error: true
+        run: |
+          # GitHub Models gratis: unas 150 peticiones al día, así que 60 descripciones repartidas
+          [ -n "${{ secrets.HERRERO_ENDPOINT }}" ] || export HERRERO_BENCH_MAX=60
+          flutter test test/comprehension_models_bench_test.dart --plain-name 'endpoint'
+      - name: Resumen
+        if: always()
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import glob, json
+          print('## Banco de comprensión con modelos\n')
+          print('| Banco | Descripciones | Datos bien | % | Tipología | Solo embeddings | Errores | s |')
+          print('|---|---|---|---|---|---|---|---|')
+          for f in sorted(glob.glob('build/bench/*.json')):
+              r = json.load(open(f))
+              print(f"| {r['banco']} | {r['descripciones']} | {r['aciertos']} / {r['datos']} | {r['porcentaje']} | "
+                    f"{r['tipologia']} | {r.get('tipologia_solo_embeddings', '-')} | {r['errores']} | {r['segundos']} |")
+          for f in sorted(glob.glob('build/bench/*.json')):
+              r = json.load(open(f))
+              if r['fallos']:
+                  print(f"\n<details><summary>Fallos de {r['banco']} ({len(r['fallos'])})</summary>\n")
+                  for x in r['fallos'][:80]:
+                      print(f'- {x}')
+                  print('\n</details>')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: banco-comprension
+          path: build/bench
+          if-no-files-found: ignore
+
   windows:
     runs-on: windows-latest
     needs: test

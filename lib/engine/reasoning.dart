@@ -40,6 +40,19 @@ String spellNumbers(String text) {
     final s = v % 1 == 0 ? v.toInt().toString() : v.toString();
     return '$s${m[3]}${m[4]}';
   });
+  // medidas en planta con letra: «veinte por diez», «seis x cuatro»
+  final pair = RegExp('(?<![a-z])(${words.join('|')})\\s+(por|x)\\s+(${words.join('|')})(?![a-z])');
+  t = t.replaceAllMapped(pair, (m) {
+    String n(String w) {
+      final v = _units[w]!;
+      return v % 1 == 0 ? v.toInt().toString() : v.toString();
+    }
+
+    if (const {'un', 'una', 'uno', 'cero', 'medio'}.contains(m[1]) || const {'un', 'una', 'cero', 'medio'}.contains(m[3])) {
+      return m[0]!;
+    }
+    return '${n(m[1]!)} ${m[2]} ${n(m[3]!)}';
+  });
   return t;
 }
 

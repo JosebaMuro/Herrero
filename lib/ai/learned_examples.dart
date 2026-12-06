@@ -3,15 +3,28 @@ import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 
+import '../engine/comprehension_aids.dart' show nearestExamples;
+
 /// Correcciones del usuario guardadas como ejemplos (petición, ficha) para que
-/// el LLM local aprenda de ellas: se añaden a los ejemplos de serie y se eligen
-/// por parecido con cada petición nueva. Solo en este dispositivo.
+/// la app aprenda su forma de hablar: sin límite de cantidad, se buscan por
+/// parecido con cada petición nueva ([nearest]) y las más cercanas van al LLM
+/// junto a los ejemplos de serie. Solo en este dispositivo.
 class LearnedExamples {
   LearnedExamples._();
   static final instance = LearnedExamples._();
 
-  static const max = 30;
+  /// Sin límite práctico: solo un tope de seguridad para que el fichero no
+  /// crezca sin fin (unas 20 000 correcciones son pocos MB).
+  static const max = 20000;
   List<(String, String)>? _cache;
+
+  /// Lo ya cargado (vacío si aún no se ha leído el fichero).
+  List<(String, String)> get cached => _cache ?? const [];
+
+  /// Las [k] correcciones más parecidas a [prompt] (por palabras y letras;
+  /// después los embeddings eligen entre ellas).
+  Future<List<(String, String)>> nearest(String prompt, {int k = 12}) async =>
+      nearestExamples(prompt, await load(), k: k);
 
   /// Para pruebas: carpeta donde guardar en lugar de la de la app.
   Directory? dirOverride;

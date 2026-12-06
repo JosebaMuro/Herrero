@@ -232,6 +232,54 @@ const llmExamplePool = <(String, String)>[
   ),
 ];
 
+/// Parecido de dos peticiones entre 0 y 1, sin modelos: palabras (con la raíz
+/// de 5 letras, para que «barandillas» y «barandilla» cuenten igual) y
+/// trigramas de letras (erratas y dictado). Las cifras no cuentan: dos
+/// peticiones iguales con otras medidas se parecen igual.
+double textSimilarity(String a, String b) {
+  Set<String> words(String s) => {
+        for (final w in normalize(s).split(RegExp(r'[^a-z]+')))
+          if (w.length >= 3) w.length > 5 ? w.substring(0, 5) : w
+      };
+  Set<String> grams(String s) {
+    final t = ' ${normalize(s).replaceAll(RegExp(r'[^a-z]+'), ' ').trim()} ';
+    return {for (var i = 0; i + 3 <= t.length; i++) t.substring(i, i + 3)};
+  }
+
+  double jac(Set<String> x, Set<String> y) =>
+      x.isEmpty || y.isEmpty ? 0 : x.intersection(y).length / x.union(y).length;
+  return 0.6 * jac(words(a), words(b)) + 0.4 * jac(grams(a), grams(b));
+}
+
+/// Los [k] ejemplos de [pool] más parecidos a [prompt] por [textSimilarity]
+/// (para preseleccionar entre muchas correcciones antes de los embeddings).
+List<(String, String)> nearestExamples(String prompt, List<(String, String)> pool, {int k = 12}) {
+  if (pool.length <= k) return pool;
+  final scored = [for (final e in pool) (e, textSimilarity(prompt, e.$1))]..sort((a, b) => b.$2.compareTo(a.$2));
+  return [for (final s in scored.take(k)) s.$1];
+}
+
+/// Corrección guardada que se parece lo bastante a [prompt] para aplicar lo
+/// que el usuario decidió entonces (tipología y forma): (ejemplo, ficha, parecido).
+(String, Map<String, dynamic>, double)? learnedMatch(String prompt, List<(String, String)> learned, {double min = 0.72}) {
+  (String, String)? best;
+  var bestSim = 0.0;
+  for (final e in learned) {
+    final s = textSimilarity(prompt, e.$1);
+    if (s > bestSim) {
+      bestSim = s;
+      best = e;
+    }
+  }
+  if (best == null || bestSim < min) return null;
+  try {
+    final j = jsonDecode(best.$2);
+    return j is Map<String, dynamic> ? (best.$1, j, bestSim) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 int _sharedWords(String a, String b) {
   Set<String> w(String s) => normalize(s).split(RegExp(r'[^a-z0-9]+')).where((x) => x.length >= 4).toSet();
   return w(a).intersection(w(b)).length;
@@ -363,6 +411,7 @@ String fichaJson(StructureType type, Map<String, Object> values) {
     'use': 'uso',
     'liveLoad': 'carga_kg_m2',
     'levels': 'niveles',
+    'variant': 'variante',
   };
   final m = <String, Object>{'tipo': type.name};
   values.forEach((f, v) {

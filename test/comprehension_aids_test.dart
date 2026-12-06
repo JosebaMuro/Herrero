@@ -78,14 +78,19 @@ void main() {
     final tmp = await Directory.systemTemp.createTemp('learned');
     final store = LearnedExamples.instance..dirOverride = tmp;
     await store.clear();
-    for (var i = 0; i < LearnedExamples.max + 2; i++) {
+    // sin el límite de 30: se guardan todas
+    for (var i = 0; i < 120; i++) {
       await store.add('petición $i', j);
     }
+    await store.add('tejavana para la leña de 4 por 2 con chapa', j);
     await store.add('petición 5', j); // repetida: se mueve al final
     final l = await store.load();
-    expect(l, hasLength(LearnedExamples.max));
+    expect(l, hasLength(121));
     expect(l.last.$1, 'petición 5');
     expect(File('${tmp.path}/learned_examples.json').existsSync(), isTrue);
+    // y se buscan por parecido
+    final near = await store.nearest('tejavanas para leña de 5 x 3 con chapa', k: 3);
+    expect(near.first.$1, 'tejavana para la leña de 4 por 2 con chapa');
     await tmp.delete(recursive: true);
   });
 }

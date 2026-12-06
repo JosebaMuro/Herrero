@@ -58,6 +58,7 @@ void main() {
     expect(normalizeBaseUrl('http://localhost:3001'), 'http://localhost:3001/v1');
     expect(normalizeBaseUrl('http://localhost:3001/v1/'), 'http://localhost:3001/v1');
     expect(normalizeBaseUrl('192.168.1.20:3001'), 'http://192.168.1.20:3001/v1');
+    expect(normalizeBaseUrl('https://models.github.ai/inference/'), 'https://models.github.ai/inference');
     expect(normalizeBaseUrl('http://x/v1/chat/completions'), 'http://x/v1');
     expect(normalizeBaseUrl('https://generativelanguage.googleapis.com/v1beta/openai'),
         'https://generativelanguage.googleapis.com/v1beta/openai/v1');

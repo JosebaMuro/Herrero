@@ -315,12 +315,20 @@ StructureSpec parsePrompt(String prompt, {StructureType? type}) {
       .allMatches(td)
       .where((m) => !RegExp(r'(?:altura|alto|exterior|interior)\s*$').hasMatch(td.substring(math.max(0, m.start - 12), m.start)))
       .firstOrNull;
-  if (bare != null && dm == null) {
+  // en escaleras, la pareja «A x B» suele ser la meseta: la medida suelta sigue siendo la altura
+  final stairPair = type == StructureType.escalera &&
+      dm != null &&
+      RegExp(r'(?:meseta|rellano|descansillo)[a-z ]{0,6}$').hasMatch(td.substring(math.max(0, dm.start - 16), dm.start));
+  if (bare != null && (dm == null || stairPair)) {
     final v = _toM(bare[1]!, bare[2]);
     switch (type) {
       case StructureType.escalera:
       case StructureType.torre:
+      case StructureType.poste:
         height ??= v;
+        break;
+      case StructureType.estanteria:
+        length ??= v;
         break;
       case StructureType.barandilla:
       case StructureType.valla:
@@ -344,6 +352,13 @@ StructureSpec parsePrompt(String prompt, {StructureType? type}) {
         .firstMatch(td);
     if (a != null) height = _toM(a[1]!, a[2]);
   }
+  // marquesinas y naves: «de 20 x 10 a 5 m» al final de la frase o de un inciso
+  if (height == null && (type == StructureType.marquesina || type == StructureType.nave)) {
+    final a = RegExp(r'(?<![a-z])a\s+(\d+(?:\.\d+)?)\s*(m|cm)(?:etros?)?(?=\s*(?:$|[,;.]|y\s|de\s+(?:altura|alto)))').firstMatch(td);
+    if (a != null && !RegExp(r'(?:baja|bajo|alta|alto|distancia|separad[ao]s?|cumbrera|cumbre|alero|cada|caballete)\s*$').hasMatch(td.substring(math.max(0, a.start - 12), a.start))) {
+      height = _toM(a[1]!, a[2]);
+    }
+  }
   final hueco = _find(td, [
     'hueco\\s*(?:libre\\s*)?(?:de|:)?\\s*(?<n>\\d+(?:\\.\\d+)?)\\s*(?<u>mm|cm|m)?',
     '(?<n>\\d+(?:\\.\\d+)?)\\s*(?<u>mm|cm|m)?(?:etros?)?\\s+de\\s+hueco',
@@ -364,6 +379,8 @@ StructureSpec parsePrompt(String prompt, {StructureType? type}) {
       height ??= _find(td, [
         'desnivel\\s*(?:total\\s*)?(?:de|:|=)?\\s*(?<n>\\d+(?:\\.\\d+)?)\\s*(?<u>mm|cm|m)?',
         '(?<n>\\d+(?:\\.\\d+)?)\\s*(?<u>mm|cm|m)?(?:etros?)?\\s+de\\s+desnivel',
+        // «para subir 3,5 m», «que sube 2,8 m», «salvar 3 m»
+        '(?:subir|sube|suba|bajar|salvar|salva)\\s+(?:unos\\s+)?(?<n>\\d+(?:\\.\\d+)?)\\s*(?<u>mm|cm|m)?(?![\\d.x])',
       ]);
       height ??= def('altura a salvar', 3.0);
       if (form == 'caracol') {
@@ -1115,7 +1132,7 @@ ParapetRail? readParapetRail(String t) {
   const n = r'(\d+(?:\.\d+)?)\s*(mm|cm|m)?';
   final ext = RegExp('altura\\s+exterior\\s*(?:de|:)?\\s*$n').firstMatch(t);
   final inn = RegExp('(?:altura\\s+)?interior\\s*(?:de|:)?\\s*$n').firstMatch(t);
-  final onTop = RegExp(r'sobre (?:el |la )?(?:peto|albardilla|antepecho|murete)|encima del (?:peto|murete)|a caballo|'
+  final onTop = RegExp(r'sobre (?:el |la |un |una )?(?:peto|albardilla|antepecho|murete)|encima del (?:peto|murete)|a caballo|'
           r'por (?:el )?interior (?:de la fachada|del peto|del balcon|del antepecho)|cara interior del (?:peto|antepecho)')
       .hasMatch(t);
   if (ext == null && !onTop) return null;
@@ -1123,8 +1140,13 @@ ParapetRail? readParapetRail(String t) {
   // sin unidad: más de 20 son milímetros
   double m(Match x, double def) => _toM(x[1]!, x[2] ?? (double.parse(x[1]!) > 20 ? 'mm' : 'm'));
 
-  final outer = ext != null ? m(ext, 0.4) : 0.4;
-  final inner = inn != null && inn.start != ext?.start ? m(inn, 0.7) : outer + 0.3;
+  // «barandilla de 1,10 m de alto sobre peto de 30 cm»: lo que sobresale del peto
+  final pp0 = RegExp('peto\\s*(?:de)?\\s*$n').firstMatch(t);
+  final tall = ext == null && inn == null ? RegExp('$n\\s+de\\s+(?:alto|altura)').firstMatch(t) : null;
+  final outer = ext != null ? m(ext, 0.4) : tall != null ? _toM(tall[1]!, tall[2] ?? 'm') : 0.4;
+  final inner = inn != null && inn.start != ext?.start
+      ? m(inn, 0.7)
+      : outer + (tall != null && pp0 != null ? m(pp0, 0.3) : 0.3);
   final dep = RegExp('(\\d+(?:\\.\\d+)?)\\s*(mm|cm)\\s+de\\s+(?:llanta|pletina|vuelo)[a-z ]{0,20}?(?:hacia|al|por)(?: el)? interior|'
           '(?:vuelo|fondo|albardilla)\\s*(?:de)?\\s*(\\d+(?:\\.\\d+)?)\\s*(mm|cm)')
       .firstMatch(t);
