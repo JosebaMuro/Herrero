@@ -150,6 +150,12 @@ jobs:
         run: |
           # GitHub Models gratis: unas 150 peticiones al día, así que 60 descripciones repartidas
           [ -n "${{ secrets.HERRERO_ENDPOINT }}" ] || export HERRERO_BENCH_MAX=60
+          # diagnóstico: qué contesta el endpoint a una petición mínima
+          curl -sS -m 60 -D - -o /tmp/resp.txt "${HERRERO_ENDPOINT%/}/chat/completions" \
+            -H "Authorization: Bearer $HERRERO_ENDPOINT_KEY" -H 'Content-Type: application/json' \
+            -d "{\"model\":\"$HERRERO_ENDPOINT_MODEL\",\"messages\":[{\"role\":\"user\",\"content\":\"di hola\"}],\"max_tokens\":10,\"stream\":true}" \
+            | grep -iE '^HTTP|^content-type' || true
+          head -c 400 /tmp/resp.txt; echo
           flutter test test/comprehension_models_bench_test.dart --plain-name 'endpoint'
       - name: Resumen
         if: always()
