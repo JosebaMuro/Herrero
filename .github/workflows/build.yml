@@ -156,6 +156,13 @@ jobs:
             -d "{\"model\":\"$HERRERO_ENDPOINT_MODEL\",\"messages\":[{\"role\":\"user\",\"content\":\"di hola\"}],\"max_tokens\":10,\"stream\":true}" \
             | grep -iE '^HTTP|^content-type' || true
           head -c 400 /tmp/resp.txt; echo
+          # y sin streaming, con las cabeceras de la API de GitHub
+          curl -sS -m 60 -D - -o /tmp/resp2.txt "${HERRERO_ENDPOINT%/}/chat/completions" \
+            -H "Authorization: Bearer $HERRERO_ENDPOINT_KEY" -H 'Content-Type: application/json' \
+            -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28' \
+            -d "{\"model\":\"$HERRERO_ENDPOINT_MODEL\",\"messages\":[{\"role\":\"user\",\"content\":\"di hola\"}],\"max_tokens\":10}" \
+            | grep -iE '^HTTP|^content-type|^x-' || true
+          head -c 400 /tmp/resp2.txt; echo
           flutter test test/comprehension_models_bench_test.dart --plain-name 'endpoint'
       - name: Resumen
         if: always()
