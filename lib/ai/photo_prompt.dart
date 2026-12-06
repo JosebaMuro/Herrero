@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../engine/material_catalog.dart';
 import '../engine/model.dart';
 import '../engine/profiles.dart';
@@ -94,7 +96,8 @@ bool lawnClash(Finish f) {
   final a = f.albedo;
   const lawn = [0.12, 0.26, 0.06];
   final d = (a.x - lawn[0]).abs() + (a.y - lawn[1]).abs() + (a.z - lawn[2]).abs();
-  final greenish = a.y > a.x * 1.1 && a.y > a.z * 0.9;
+  // Verde de verdad (no un gris verdoso como el antracita).
+  final greenish = a.y - math.max(a.x, a.z) > 0.04;
   return greenish && d < 0.6;
 }
 

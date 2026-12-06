@@ -110,6 +110,7 @@ void main() {
       expect(aiBackdrop(PhotoScene.sunny, green).ground[0], greaterThan(0.3));
       expect(lawnClash(Finish(Coating.lacado, ralByCode(9005))), isFalse);
       expect(lawnClash(Finish.galvanizado), isFalse);
+      expect(lawnClash(Finish(Coating.lacado, ralByCode(7016))), isFalse);
       expect(photoSetting(PhotoScene.sunny, Finish.galvanizado), contains('lawn'));
     });
   });
