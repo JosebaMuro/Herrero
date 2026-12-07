@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -6,10 +8,14 @@ import '../engine/invoice_parser.dart';
 import '../engine/model.dart';
 import '../engine/pricing.dart';
 import '../services/geo.dart';
+import '../services/open_b2b.dart';
 import '../services/price_store.dart';
 import 'invoice_screen.dart';
 
 String _n(double v, [int d = 2]) => v.toStringAsFixed(d).replaceAll('.', ',');
+/// País para elegir las bases de datos: el de la ubicación o, sin ella, el
+/// del idioma del sistema.
+String _country(GeoSettings g) => g.country.isNotEmpty ? g.country : countryFromLocale(Platform.localeName);
 String _date(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
 
 /// Base de precios del taller: facturas y precios, distribuidores cercanos,
@@ -209,6 +215,24 @@ class _DistributorsTabState extends State<_DistributorsTab> {
   List<Supplier>? _found;
   bool _busy = false;
   String _msg = '';
+  List<SteelPriceIndex>? _indices;
+  String _indicesFor = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadIndices();
+  }
+
+  Future<void> _loadIndices() async {
+    final cc = _country(PriceStore.instance.geo);
+    if (cc == _indicesFor) return;
+    _indicesFor = cc;
+    try {
+      final r = await steelPriceIndices(cc);
+      if (mounted) setState(() => _indices = r);
+    } catch (_) {}
+  }
 
   Future<void> _search() async {
     final g = PriceStore.instance.geo;
@@ -216,17 +240,21 @@ class _DistributorsTabState extends State<_DistributorsTab> {
       setState(() => _msg = 'Primero fija tu ubicación en la pestaña «Ubicación».');
       return;
     }
+    final cc = _country(g);
+    final names = [for (final s in sourcesFor(cc)) if (!s.prices) s.name].join(', ');
     setState(() {
       _busy = true;
-      _msg = 'Buscando en OpenStreetMap en ${_n(g.radiusKm, 0)} km…';
+      _msg = 'Buscando en $names a ${_n(g.radiusKm, 0)} km…';
     });
+    _loadIndices();
     try {
-      final r = await nearbyDistributors(g.here!, g.radiusKm);
+      final res = await nearbyOpenSuppliers(g.here!, g.radiusKm, cc);
+      final r = res.suppliers;
       setState(() {
         _found = r;
         _msg = r.isEmpty
-            ? 'El mapa no tiene distribuidores registrados en ese radio. Amplía el radio o añade los tuyos desde sus facturas.'
-            : '${r.length} resultado(s). El mapa no da precios: pídeselos con el pedido del proyecto o guarda su tarifa.';
+            ? 'Ninguna base de datos abierta tiene distribuidores en ese radio (${res.summary}). Amplía el radio o añade los tuyos desde sus facturas.'
+            : '${r.length} distribuidor(es) (${res.summary}). Estas bases no dan precios: pídeselos con el pedido del proyecto o guarda su tarifa.';
       });
     } catch (e) {
       setState(() => _msg = '$e');
@@ -326,6 +354,7 @@ class _DistributorsTabState extends State<_DistributorsTab> {
             if (s.phone.isNotEmpty) s.phone,
             if (s.email.isNotEmpty) s.email,
             if (s.location == null) 'sin ubicación',
+            if (s.origin.isNotEmpty) 'Fuente: ${s.origin}',
           ].join(' · '), style: const TextStyle(fontSize: 12)),
           Wrap(spacing: 0, children: [
             if (!saved) TextButton.icon(onPressed: () => _add(s), icon: const Icon(Icons.bookmark_add_outlined), label: const Text('Guardar')),
@@ -374,11 +403,36 @@ class _DistributorsTabState extends State<_DistributorsTab> {
       if (_found != null && _found!.isNotEmpty) ...[
         Padding(padding: const EdgeInsets.only(top: 8), child: Text('En el mapa', style: Theme.of(context).textTheme.titleMedium)),
         for (final s in _found!)
-          if (!savedIds.contains(s.id)) _tile(s, g.here?.distanceTo(s.location!)),
+          if (!savedIds.contains(s.id)) _tile(s, s.location == null ? null : g.here?.distanceTo(s.location!)),
       ],
+      if (_indices != null && _indices!.isNotEmpty) _indexCard(),
       const SizedBox(height: 8),
-      Text('Datos de distribuidores: © colaboradores de OpenStreetMap (ODbL).', style: Theme.of(context).textTheme.bodySmall),
+      Text('Datos: ${attributionFor(_country(g))}.', style: Theme.of(context).textTheme.bodySmall),
     ]);
+  }
+}
+
+extension on _DistributorsTabState {
+  Widget _indexCard() {
+    String pct(double? v) => v == null ? '–' : '${v >= 0 ? '+' : ''}${_n(v, 1)} %';
+    return Card(
+      margin: const EdgeInsets.only(top: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Evolución del precio del material (${_indices!.first.country})', style: Theme.of(context).textTheme.titleMedium),
+          for (final i in _indices!)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text('${i.label}: índice ${_n(i.last, 1)} en ${i.lastMonth} (2021 = 100). '
+                  '3 meses ${pct(i.changeOver(3))} · 12 meses ${pct(i.changeOver(12))}.'),
+            ),
+          const SizedBox(height: 6),
+          Text('Precios de productor de Eurostat, no de un almacén concreto: sirven para saber cuánto ha subido '
+              'o bajado una factura o tarifa antigua antes de usarla.', style: Theme.of(context).textTheme.bodySmall),
+        ]),
+      ),
+    );
   }
 }
 
@@ -409,9 +463,10 @@ class _GeoTabState extends State<_GeoTab> {
     });
     try {
       final p = await currentPosition();
-      final name = await placeName(p);
+      final (name, cc) = await placeInfo(p);
       g
         ..here = p
+        ..country = cc
         ..placeName = name == null ? 'Mi posición' : '$name (GPS)';
       _msg = 'Ubicación fijada: ${g.placeName}';
       await _save();
@@ -436,6 +491,7 @@ class _GeoTabState extends State<_GeoTab> {
       } else {
         g
           ..here = r.$1
+          ..country = r.$3
           ..placeName = r.$2;
         _msg = 'Ubicación fijada: ${r.$2}';
         await _save();
@@ -465,9 +521,19 @@ class _GeoTabState extends State<_GeoTab> {
                   onPressed: () {
                     g
                       ..here = null
+                      ..country = ''
                       ..placeName = '';
                     _save();
                   }),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+        child: Text(
+          'Bases de datos abiertas que se consultan'
+          '${_country(g).isEmpty ? '' : ' (${_country(g).toUpperCase()}${g.country.isEmpty ? ', por el idioma del sistema' : ''})'}: '
+          '${[for (final s in sourcesFor(_country(g))) '${s.name} (${s.license})'].join(', ')}.',
+          style: Theme.of(context).textTheme.bodySmall,
         ),
       ),
       FilledButton.icon(

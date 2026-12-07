@@ -33,6 +33,10 @@ class GeoSettings {
   int maxAgeMonths;
   PricePolicy policy;
 
+  /// País de la ubicación (ISO alfa-2 en minúsculas) para elegir las bases
+  /// de datos abiertas que se consultan. Vacío: se usa el idioma del sistema.
+  String country;
+
   GeoSettings({
     this.here,
     this.placeName = '',
@@ -40,6 +44,7 @@ class GeoSettings {
     this.includeUnlocated = true,
     this.maxAgeMonths = 12,
     this.policy = PricePolicy.mediana,
+    this.country = '',
   });
 
   PriceQuery get query => PriceQuery(
@@ -57,6 +62,7 @@ class GeoSettings {
         'unlocated': includeUnlocated,
         'age': maxAgeMonths,
         'policy': policy.name,
+        if (country.isNotEmpty) 'cc': country,
       };
 
   static GeoSettings fromJson(Map<String, Object?> j) => GeoSettings(
@@ -66,6 +72,7 @@ class GeoSettings {
         includeUnlocated: j['unlocated'] as bool? ?? true,
         maxAgeMonths: (j['age'] as num?)?.toInt() ?? 12,
         policy: PricePolicy.values.firstWhere((p) => p.name == j['policy'], orElse: () => PricePolicy.mediana),
+        country: j['cc'] as String? ?? '',
       );
 }
 

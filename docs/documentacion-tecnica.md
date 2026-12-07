@@ -371,3 +371,6 @@ no tener varios documentos en memoria. `buildPdf` (proyecto completo) usa todos 
 - `test/sections_test.dart`: cada apartado aislado con destinatario y numeración propia (leyendo el
   PDF generado), presupuesto con líneas sin precio, turnos de modelos, consulta y lectura de
   OpenStreetMap, texto de tarifas web.
+- `test/open_b2b_test.dart`: bases B2B abiertas por país (`lib/services/open_b2b.dart`): país por
+  idioma, fuentes y licencias por país, lectores de Wikidata, SIRENE, Brønnøysund y Eurostat,
+  consultas y fusión de resultados sin repetir.

@@ -1,5 +1,17 @@
 # Historial de versiones
 
+## 4.3.0-k (2026-12-07)
+
+Corrección de la 4.3.0:
+
+- **Distribuidores en todas las bases B2B abiertas del país**: además de OpenStreetMap (ODbL), la
+  búsqueda consulta a la vez Wikidata (CC0, toda Europa), SIRENE en Francia (Licence Ouverte 2.0) y
+  el Enhetsregisteret de Brønnøysund con Kartverket en Noruega (NLOD 2.0). Todas gratuitas y sin
+  clave. El país sale de la ubicación (GPS o población escrita) y, sin ella, del idioma del sistema.
+  Los resultados se juntan sin repetir, cada uno dice su fuente y la atribución se muestra abajo.
+- **Evolución del precio del material**: índice mensual de precios industriales de Eurostat
+  (CC BY 4.0) del acero y de los productos metálicos del país, con la variación a 3 y 12 meses.
+
 ## 4.3.0-j (2026-12-07)
 
 Corrección de la 4.3.0:

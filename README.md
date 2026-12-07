@@ -17,7 +17,8 @@ estructura según **CTE DB-SE-A / Eurocódigo 3** y genera:
 - **Gestor de proyectos**: guardar, abrir, duplicar, estados (borrador, presupuestado, en fabricación…) e historial.
 - **Presupuesto** con precios de tus **facturas** (PDF o foto, leídas en el propio equipo), tarifas, webs de
   distribuidores y precios a mano, filtrados por **radio alrededor de tu ubicación**; buscador de
-  **distribuidores cercanos** (OpenStreetMap) y petición de precio con el pedido del proyecto.
+  **distribuidores cercanos** en las bases B2B abiertas del país (OpenStreetMap, Wikidata, SIRENE,
+  Brønnøysund) con el índice de precios del acero de Eurostat, y petición de precio con el pedido del proyecto.
 - **Apartados aislados**: cada parte (materiales, fabricación, soldadura, montaje, cálculo, planos,
   presupuesto) se imprime por separado, con su destinatario y su numeración.
 

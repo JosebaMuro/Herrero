@@ -35,11 +35,12 @@ Future<GeoPoint> currentPosition() async {
   }
 }
 
-/// Coordenadas de una población o dirección escrita (Nominatim, OSM).
-Future<(GeoPoint, String)?> geocode(String place, {http.Client? client}) async {
+/// Coordenadas de una población o dirección escrita (Nominatim, OSM), con el
+/// país (ISO alfa-2 en minúsculas) para elegir las bases de datos abiertas.
+Future<(GeoPoint, String, String)?> geocode(String place, {http.Client? client}) async {
   final c = client ?? http.Client();
   try {
-    final uri = Uri.https('nominatim.openstreetmap.org', '/search', {'q': place, 'format': 'json', 'limit': '1'});
+    final uri = Uri.https('nominatim.openstreetmap.org', '/search', {'q': place, 'format': 'json', 'limit': '1', 'addressdetails': '1'});
     final r = await c.get(uri, headers: _ua).timeout(const Duration(seconds: 15));
     if (r.statusCode != 200) return null;
     final j = jsonDecode(utf8.decode(r.bodyBytes)) as List;
@@ -48,25 +49,30 @@ Future<(GeoPoint, String)?> geocode(String place, {http.Client? client}) async {
     final lat = double.tryParse('${e['lat']}'), lon = double.tryParse('${e['lon']}');
     if (lat == null || lon == null) return null;
     final name = '${e['display_name'] ?? place}'.split(',').take(2).join(',').trim();
-    return (GeoPoint(lat, lon), name);
+    final cc = '${(e['address'] as Map?)?['country_code'] ?? ''}'.toLowerCase();
+    return (GeoPoint(lat, lon), name, cc);
   } finally {
     if (client == null) c.close();
   }
 }
 
 /// Nombre de la población de unas coordenadas (para enseñarlo).
-Future<String?> placeName(GeoPoint p, {http.Client? client}) async {
+Future<String?> placeName(GeoPoint p, {http.Client? client}) async => (await placeInfo(p, client: client)).$1;
+
+/// Población y país (ISO alfa-2 en minúsculas) de unas coordenadas.
+Future<(String?, String)> placeInfo(GeoPoint p, {http.Client? client}) async {
   final c = client ?? http.Client();
   try {
     final uri = Uri.https('nominatim.openstreetmap.org', '/reverse',
         {'lat': '${p.lat}', 'lon': '${p.lon}', 'format': 'json', 'zoom': '10'});
     final r = await c.get(uri, headers: _ua).timeout(const Duration(seconds: 15));
-    if (r.statusCode != 200) return null;
+    if (r.statusCode != 200) return (null, '');
     final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map;
     final a = (j['address'] as Map?) ?? const {};
-    return (a['city'] ?? a['town'] ?? a['village'] ?? a['municipality'] ?? a['county'] ?? j['name'])?.toString();
+    final name = (a['city'] ?? a['town'] ?? a['village'] ?? a['municipality'] ?? a['county'] ?? j['name'])?.toString();
+    return (name, '${a['country_code'] ?? ''}'.toLowerCase());
   } catch (_) {
-    return null;
+    return (null, '');
   } finally {
     if (client == null) c.close();
   }

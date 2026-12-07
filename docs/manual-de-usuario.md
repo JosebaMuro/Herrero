@@ -125,8 +125,26 @@ Pestaña **Ubicación**:
 
 ### 3.3 Distribuidores cercanos
 Pestaña **Distribuidores** → **Buscar distribuidores**: lista almacenes de hierros, aceros,
-perfiles, ferralla, galvanizadores y suministros industriales registrados en OpenStreetMap dentro
-del radio. El mapa **no da precios**; desde cada uno puedes:
+perfiles, ferralla, galvanizadores y suministros industriales dentro del radio, buscándolos a la vez
+en todas las **bases de datos B2B abiertas y gratuitas** (sin clave ni pago) que cubren el país
+de tu ubicación (o, sin ubicación, el del idioma del sistema):
+
+| Fuente | Países | Licencia | Qué aporta |
+|---|---|---|---|
+| OpenStreetMap (Overpass) | todos | ODbL 1.0 | almacenes, teléfono, web, correo |
+| Wikidata | Europa | CC0 | fabricantes y almacenes siderúrgicos con web |
+| SIRENE (annuaire-entreprises.data.gouv.fr) | Francia | Licence Ouverte 2.0 | establecimientos activos con código NAF de metales, tubo, siderurgia y galvanizado |
+| Enhetsregisteret (Brønnøysund) + Kartverket | Noruega | NLOD 2.0 | empresas activas por código NACE, teléfono y correo |
+| Eurostat (precios industriales) | UE, EEE y candidatos | CC BY 4.0 | índice mensual del precio del acero y de los productos metálicos |
+
+Si un mismo almacén sale en varias, se junta en uno y se completa (p. ej. el teléfono de
+OpenStreetMap y la web de Wikidata); cada tarjeta dice de qué fuente sale. España no tiene un
+registro mercantil abierto con actividad y dirección, así que allí se usan OpenStreetMap, Wikidata
+y el índice de Eurostat. Debajo de la lista, **Evolución del precio del material** muestra el
+índice de Eurostat del país y su variación a 3 y 12 meses, para saber cuánto ha cambiado una
+factura o tarifa antigua.
+
+Estas bases **no dan precios** de almacén; desde cada distribuidor puedes:
 - **Pedir precio**: abre un correo (o SMS) con el pedido de material del proyecto.
 - **Llamar** o abrir su **web**.
 - **Leer precios de su web**: si publica una página de tarifas con «€/kg», «€/m»…, se leen y se
@@ -275,7 +293,8 @@ En la pantalla de inicio, con la interfaz táctil, la barra superior deja *Proye
 ## 10. Privacidad
 
 Las facturas, planos y fotos se leen en tu equipo. Solo salen a internet: la posición o el nombre
-de la población para el mapa (OpenStreetMap / Nominatim), la búsqueda de distribuidores (Overpass)
-y la página de tarifas que pidas leer. Si activas el **endpoint de IA** en Ajustes, lo que usen los pasos marcados (el texto de la
+de la población para el mapa (OpenStreetMap / Nominatim), la búsqueda de distribuidores (las
+coordenadas, el radio y los códigos de actividad a Overpass, Wikidata y, según el país, SIRENE o
+Brønnøysund/Kartverket), el código del país a Eurostat y la página de tarifas que pidas leer. Si activas el **endpoint de IA** en Ajustes, lo que usen los pasos marcados (el texto de la
 petición y, en planos, croquis y facturas, la imagen) se envía a ese endpoint (y de ahí a los
 proveedores que tenga configurados). Desmarca los pasos que quieras mantener en el equipo.
