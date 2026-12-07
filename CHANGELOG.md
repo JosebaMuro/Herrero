@@ -1,5 +1,15 @@
 # Historial de versiones
 
+## 4.3.0-j (2026-12-07)
+
+Corrección de la 4.3.0:
+
+- **Endpoint de IA**: si el servidor manda la respuesta en *streaming* (`data:`) aunque la cabecera
+  diga otra cosa, ahora se lee bien; y si no devuelve JSON, el aviso muestra lo que contestó.
+- **Banco de comprensión con endpoint** en el CI: solo se pasa si están los secretos
+  `HERRERO_ENDPOINT`, `HERRERO_ENDPOINT_KEY` y `HERRERO_ENDPOINT_MODEL` (GitHub Models con el token
+  del workflow contesta «OK» en texto plano y no sirve). Con jina-es sigue en 609/609.
+
 ## 4.3.0-i (2026-12-06)
 
 Mejoras de la comprensión de las descripciones y acabado/color del render (corrección de la 4.3.0):
