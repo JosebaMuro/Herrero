@@ -14,7 +14,7 @@ Mejoras de la comprensión de las descripciones y acabado/color del render (corr
 - **Banco de comprensión** de 42 a **155 descripciones reales y variadas** (609 datos: medidas,
   piezas, relaciones y comprobaciones): 100 % por reglas. Nuevo job del CI que lo mide también con
   **jina-es** (100 %; la tipología solo por embeddings acierta 106 de 155) y con un **endpoint**
-  (GitHub Models o el de los secretos `HERRERO_ENDPOINT`), con la tabla en el resumen del workflow.
+  (el de los secretos `HERRERO_ENDPOINT`, si están), con la tabla en el resumen del workflow.
 - **Correcciones sin límite** (antes 30): se buscan por parecido con cada petición nueva, van al LLM
   las más cercanas y, si una es casi igual y el texto no dice la tipología claro, se toma la que
   elegiste entonces.

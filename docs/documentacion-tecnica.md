@@ -357,9 +357,9 @@ no tener varios documentos en memoria. `buildPdf` (proyecto completo) usa todos 
 - `test/comprehension_models_bench_test.dart`: el mismo banco con modelos. `HERRERO_REASON_ES=<carpeta>`
   (+ `LD_LIBRARY_PATH` con ONNX Runtime) mide con jina-es; `HERRERO_ENDPOINT` (+ `_KEY`, `_MODEL`,
   `HERRERO_BENCH_MAX`) con un endpoint OpenAI. Escribe `build/bench/*.json`. El job del CI
-  «Banco de comprensión con modelos» lo pasa con jina-es (release `models-reason-es-v1`) y con
-  GitHub Models (`openai/gpt-4.1-mini`, token del workflow, 60 descripciones) o el endpoint de los
-  secretos `HERRERO_ENDPOINT*`, y deja la tabla en el resumen del workflow. v4.3.0-i con jina-es:
+  «Banco de comprensión con modelos» lo pasa con jina-es (release `models-reason-es-v1`) y, si
+  están los secretos `HERRERO_ENDPOINT*`, con ese endpoint (GitHub Models con el token del workflow
+  contesta «OK» en texto plano y no sirve), y deja la tabla en el resumen del workflow. v4.3.0-i con jina-es:
   609/609 datos; la tipología solo por embeddings acierta 106 de 155 (las reglas deciden el resto).
 - `test/comprehension_plus_test.dart`: resumen, piezas, comprobaciones, aprendizaje por parecido y
   voz + croquis.

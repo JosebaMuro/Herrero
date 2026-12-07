@@ -115,20 +115,20 @@ jobs:
           script: bash scripts/android_freellmapi_test.sh build/jni
 
   comprension-modelos:
-    # El banco de comprensión (unas 150 descripciones) con jina-es y con un endpoint
-    # OpenAI (GitHub Models con el token del workflow, o el de los secretos
-    # HERRERO_ENDPOINT / HERRERO_ENDPOINT_KEY / HERRERO_ENDPOINT_MODEL). No frena la release.
+    # El banco de comprensión (unas 150 descripciones) con jina-es y, si están los secretos
+    # HERRERO_ENDPOINT / HERRERO_ENDPOINT_KEY / HERRERO_ENDPOINT_MODEL, con ese endpoint
+    # OpenAI. (GitHub Models con el token del workflow contesta «OK» en texto plano y no
+    # sirve.) No frena la release.
     name: Banco de comprensión con modelos
     runs-on: ubuntu-latest
     needs: test
     timeout-minutes: 60
     permissions:
       contents: read
-      models: read
     env:
-      HERRERO_ENDPOINT: ${{ secrets.HERRERO_ENDPOINT || 'https://models.github.ai/inference' }}
-      HERRERO_ENDPOINT_KEY: ${{ secrets.HERRERO_ENDPOINT_KEY || secrets.GITHUB_TOKEN }}
-      HERRERO_ENDPOINT_MODEL: ${{ secrets.HERRERO_ENDPOINT_MODEL || 'openai/gpt-4.1-mini' }}
+      HERRERO_ENDPOINT: ${{ secrets.HERRERO_ENDPOINT }}
+      HERRERO_ENDPOINT_KEY: ${{ secrets.HERRERO_ENDPOINT_KEY }}
+      HERRERO_ENDPOINT_MODEL: ${{ secrets.HERRERO_ENDPOINT_MODEL }}
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -148,8 +148,10 @@ jobs:
       - name: Banco con el endpoint
         continue-on-error: true
         run: |
-          # GitHub Models gratis: unas 150 peticiones al día, así que 60 descripciones repartidas
-          [ -n "${{ secrets.HERRERO_ENDPOINT }}" ] || export HERRERO_BENCH_MAX=60
+          if [ -z "$HERRERO_ENDPOINT" ]; then
+            echo "Sin el secreto HERRERO_ENDPOINT: no se mide con endpoint."
+            exit 0
+          fi
           flutter test test/comprehension_models_bench_test.dart --plain-name 'endpoint'
       - name: Resumen
         if: always()
