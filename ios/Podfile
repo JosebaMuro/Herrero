@@ -31,6 +31,9 @@ target 'Runner' do
   use_frameworks!
 
   flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
+  # ONNX Runtime C 1.20.0 local (scripts/ort_runtime.py ios): su servidor de descarga falla
+  pod 'onnxruntime-c', :path => 'onnxruntime-c-pod' if File.exist?(File.join(__dir__, 'onnxruntime-c-pod', 'onnxruntime-c.podspec.json'))
+  pod 'onnxruntime-objc', :path => 'onnxruntime-objc-pod' if File.exist?(File.join(__dir__, 'onnxruntime-objc-pod', 'onnxruntime-objc.podspec.json'))
   target 'RunnerTests' do
     inherit! :search_paths
   end

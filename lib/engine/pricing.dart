@@ -284,6 +284,10 @@ class Supplier {
   String priceUrl;
   SupplierSource source;
 
+  /// Base de datos de la que sale (OpenStreetMap, SIRENE, Wikidata…), para
+  /// citarla y saber qué datos son de quién.
+  String origin;
+
   Supplier({
     required this.id,
     required this.name,
@@ -295,6 +299,7 @@ class Supplier {
     this.web = '',
     this.priceUrl = '',
     this.source = SupplierSource.manual,
+    this.origin = '',
   });
 
   Map<String, Object?> toJson() => {
@@ -308,6 +313,7 @@ class Supplier {
         if (web.isNotEmpty) 'web': web,
         if (priceUrl.isNotEmpty) 'purl': priceUrl,
         'src': source.name,
+        if (origin.isNotEmpty) 'orig': origin,
       };
 
   static Supplier fromJson(Map<String, Object?> j) => Supplier(
@@ -321,6 +327,7 @@ class Supplier {
         web: j['web'] as String? ?? '',
         priceUrl: j['purl'] as String? ?? '',
         source: SupplierSource.values.firstWhere((s) => s.name == j['src'], orElse: () => SupplierSource.manual),
+        origin: j['orig'] as String? ?? '',
       );
 }
 

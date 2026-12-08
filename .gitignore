@@ -49,3 +49,5 @@ app.*.map.json
 
 # FreeLLMAPI integrado (lo genera el CI)
 /android/app/src/main/jniLibs/
+/ios/onnxruntime-c-pod/
+/ios/onnxruntime-objc-pod/
