@@ -12,10 +12,11 @@ Uso (después de `flutter pub get`):
 En Linux se toma la biblioteca de la arquitectura que compila (x64 o arm64).
 
 En iOS el paquete enlaza el pod `onnxruntime-objc` (estático) y aquí se cambia
-su versión en el podspec. Su dependencia `onnxruntime-c` se descargaba de
-download.onnxruntime.ai, que desde diciembre de 2026 sirve un certificado de
-otro dominio y rompe `pod install`; se monta como pod local en
-ios/onnxruntime-c-pod con el mismo xcframework 1.20.0 del NuGet oficial.
+su versión en el podspec. Los pods `onnxruntime-objc` y `onnxruntime-c` se
+descargaban de download.onnxruntime.ai, que desde diciembre de 2026 sirve un
+certificado de otro dominio y rompe `pod install`; se montan como pods locales:
+ios/onnxruntime-c-pod con el mismo xcframework 1.20.0 del NuGet oficial e
+ios/onnxruntime-objc-pod con las fuentes objectivec/ de la etiqueta v1.20.0.
 """
 import hashlib, io, json, os, platform as platform_mod, shutil, sys, tarfile, time, urllib.error, urllib.request, zipfile
 
@@ -112,6 +113,51 @@ def ios_c_pod(dst):
     }
     json.dump(spec, open(os.path.join(dst, 'onnxruntime-c.podspec.json'), 'w'), indent=2)
     print('  ->', dst, sorted(os.listdir(os.path.join(dst, 'Headers'))))
+
+
+OBJC_SRC = 'https://raw.githubusercontent.com/microsoft/onnxruntime/v1.20.0/'
+OBJC_PUBLIC = ['ort_coreml_execution_provider.h', 'ort_custom_op_registration.h', 'ort_session.h', 'ort_env.h',
+               'onnxruntime.h', 'ort_enums.h', 'ort_value.h', 'ort_xnnpack_execution_provider.h']
+OBJC_PRIVATE = ['error_utils.mm', 'ort_session.mm', 'ort_coreml_execution_provider.mm', 'ort_env.mm', 'cxx_utils.mm',
+                'ort_env_internal.h', 'ort_enums_internal.h', 'ort_value_internal.h', 'cxx_utils.h',
+                'ort_session_internal.h', 'assert_arc_enabled.mm', 'cxx_api.h', 'ort_xnnpack_execution_provider.mm',
+                'ort_value.mm', 'error_utils.h', 'ort_enums.mm']
+
+
+def ios_objc_pod(dst):
+    """Pod local `onnxruntime-objc` 1.20.0, como el de CocoaPods (mismas fuentes y opciones)."""
+    shutil.rmtree(dst, ignore_errors=True)
+    os.makedirs(os.path.join(dst, 'objectivec', 'include'))
+    files = ['objectivec/include/' + f for f in OBJC_PUBLIC] + ['objectivec/' + f for f in OBJC_PRIVATE]
+    for rel in files + ['LICENSE']:
+        with open(os.path.join(dst, rel), 'wb') as f:
+            f.write(get(OBJC_SRC + rel))
+    spec = {
+        'name': 'onnxruntime-objc', 'version': '1.20.0',
+        'summary': 'ONNX Runtime Objective-C Pod',
+        'homepage': 'https://github.com/microsoft/onnxruntime',
+        'license': {'type': 'MIT', 'file': 'LICENSE'},
+        'authors': {'ONNX Runtime': 'onnxruntime@microsoft.com'},
+        'source': {'http': 'https://download.onnxruntime.ai/pod-archive-onnxruntime-objc-1.20.0.zip'},
+        'platforms': {'ios': '13.0'},
+        'preserve_paths': ['LICENSE'],
+        'default_subspecs': 'Core',
+        'static_framework': True,
+        'subspecs': [{
+            'name': 'Core',
+            'dependencies': {'onnxruntime-c': ['1.20.0']},
+            'requires_arc': True,
+            'compiler_flags': ['-std=c++17', '-fobjc-arc-exceptions', '-Wall', '-Wextra', '-Werror'],
+            'pod_target_xcconfig': {
+                'HEADER_SEARCH_PATHS': '"${PODS_TARGET_SRCROOT}/objectivec"',
+                'OTHER_CPLUSPLUSFLAGS': '-fvisibility=hidden -fvisibility-inlines-hidden',
+            },
+            'public_header_files': ['objectivec/include/' + f for f in OBJC_PUBLIC],
+            'source_files': files,
+        }],
+    }
+    json.dump(spec, open(os.path.join(dst, 'onnxruntime-objc.podspec.json'), 'w'), indent=2)
+    print('  ->', dst, len(files), 'fuentes')
 
 
 UTF8_PATH = 'modelFile.path.toNativeUtf8().cast<ffi.Char>()'
@@ -231,6 +277,7 @@ def main(platform):
         open(spec, 'w', encoding='utf-8').write(new)
         print('  ->', spec, 'onnxruntime-objc 1.20.0')
         ios_c_pod(os.path.join('ios', 'onnxruntime-c-pod'))
+        ios_objc_pod(os.path.join('ios', 'onnxruntime-objc-pod'))
     else:
         raise SystemExit(__doc__)
 
