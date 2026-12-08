@@ -90,6 +90,34 @@ geometría, al despiece, a la cimentación y a los planos:
 En la ficha aparece la fila **Terreno y apoyo** (se puede corregir) y en los alzados se dibuja el
 perfil del terreno con sus cotas; en la planta de cimentación, la cota de cada zapata.
 
+### 1.1 Dibujar la estructura (editor gráfico, v4.3.0-m)
+
+En el inicio, **Dibujar la estructura (editor gráfico)**. Se dibuja en alzado y en metros reales:
+
+- **Qué se dibuja**: un pórtico (nave, marquesina, entreplanta, cercha…) que se repite en *N
+  pórticos cada S metros*, o, con 1 pórtico, el propio plano de una barandilla, valla, cancela o
+  cartel. Arriba a la derecha, **Empezar desde…** carga una plantilla.
+- **Herramientas** (a la izquierda): *Mover / elegir*, *Barra*, *Apoyo* y *Borrar*.
+  - *Barra*: arrastra de un punto a otro, o toca el inicio y después el final. Se ajusta a la
+    rejilla (abajo a la derecha, de 1 cm a 1 m), a los nudos existentes y, con **Orto**, en
+    horizontal o vertical. Si empiezas en mitad de otra barra, se parte y quedan unidas.
+  - *Apoyo*: toca un nudo para pasar de empotrado a articulado y a libre. Los nudos que dibujas en el
+    suelo nacen empotrados.
+  - *Mover / elegir*: arrastra un nudo para moverlo; toca una barra o un nudo para ver sus datos.
+- **Datos de una barra**: función (pilar, viga, dintel, cordón, diagonal, pasamanos, barrote…),
+  perfil (*Automático* o uno del catálogo, con búsqueda: «SHS 100x4», «IPE 200»…), longitud exacta
+  y si va articulada (solo axil, como las diagonales). **Datos de un nudo**: coordenadas exactas y
+  apoyo.
+- **Ratón**: rueda para ampliar, botón derecho o central para desplazar; Ctrl+Z / Ctrl+Y, Supr y Esc.
+  **Táctil**: un dedo dibuja o mueve, dos dedos desplazan y amplían.
+- **Calcular**: la app hace un análisis del pórtico, elige los perfiles que faltan y abre la ficha
+  completa (despiece, soldadura, planos, montaje, render, foto IA y presupuesto). Si el dibujo se
+  puede mover sin deformar las barras (falta un apoyo o una diagonal), lo avisa.
+- **Desde una ficha** (también de una estructura descrita con texto o voz): el botón del **compás**
+  abre su primer pórtico (o su alzado) en el editor con los perfiles calculados fijados; cambia lo
+  que quieras y pulsa **Aplicar**. El dibujo se guarda con el proyecto; las cargas, el acero y la
+  tipología se siguen cambiando en *Ajustar parámetros*.
+
 ## 2. Guardar y gestionar proyectos
 
 - En el proyecto, pulsa el **disquete** (arriba). Escribe nombre, cliente, obra, estado y notas.
