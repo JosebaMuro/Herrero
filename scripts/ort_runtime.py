@@ -11,8 +11,11 @@ Uso (después de `flutter pub get`):
 
 En Linux se toma la biblioteca de la arquitectura que compila (x64 o arm64).
 
-En iOS no hay biblioteca que copiar: el paquete enlaza el pod
-`onnxruntime-objc` (estático) y aquí se cambia su versión en el podspec.
+En iOS el paquete enlaza el pod `onnxruntime-objc` (estático) y aquí se cambia
+su versión en el podspec. Su dependencia `onnxruntime-c` se descargaba de
+download.onnxruntime.ai, que desde diciembre de 2026 sirve un certificado de
+otro dominio y rompe `pod install`; se monta como pod local en
+ios/onnxruntime-c-pod con el mismo xcframework 1.20.0 del NuGet oficial.
 """
 import hashlib, io, json, os, platform as platform_mod, shutil, sys, tarfile, time, urllib.error, urllib.request, zipfile
 
@@ -25,6 +28,8 @@ DIRECTML = ('https://api.nuget.org/v3-flatcontainer/microsoft.ai.directml/1.15.2
             'microsoft.ai.directml.1.15.2.nupkg',
             '9f07482559087088a4dba4ae76eeeee1fad3f7077a92ccfbdb439c6bc2964c09')
 # la release de GitHub v1.20.1 ya no tiene los binarios (404): NuGet oficial
+IOS = ('https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.20.0/microsoft.ml.onnxruntime.1.20.0.nupkg',
+       '36dbafacb1bc532e92d02371bd70582a61105872561fc9982314854d1c7ebf72')
 LINUX = 'https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.20.1/microsoft.ml.onnxruntime.1.20.1.nupkg'
 
 
@@ -64,6 +69,49 @@ def get(url, sha256=None):
     if sha256 and hashlib.sha256(data).hexdigest() != sha256:
         raise SystemExit('SHA-256 incorrecto: ' + url)
     return data
+
+
+def ios_c_pod(dst):
+    """Pod local `onnxruntime-c` 1.20.0 (lo usa ios/Podfile si existe)."""
+    shutil.rmtree(dst, ignore_errors=True)
+    os.makedirs(os.path.join(dst, 'Headers'))
+    nupkg = zipfile.ZipFile(io.BytesIO(get(*IOS)))
+    xc = zipfile.ZipFile(io.BytesIO(nupkg.read('runtimes/ios/native/onnxruntime.xcframework.zip')))
+    xc.extractall(dst)
+    # los enlaces simbólicos de maccatalyst no sobreviven a extractall: no se usa
+    shutil.rmtree(os.path.join(dst, 'onnxruntime.xcframework', 'ios-arm64_x86_64-maccatalyst'), ignore_errors=True)
+    plist = os.path.join(dst, 'onnxruntime.xcframework', 'Info.plist')
+    if os.path.exists(plist):
+        import plistlib
+        info = plistlib.load(open(plist, 'rb'))
+        info['AvailableLibraries'] = [l for l in info.get('AvailableLibraries', [])
+                                      if l.get('SupportedPlatformVariant') != 'maccatalyst']
+        plistlib.dump(info, open(plist, 'wb'))
+    hdr = 'onnxruntime.xcframework/ios-arm64/onnxruntime.framework/Headers/'
+    for name in xc.namelist():
+        if name.startswith(hdr) and name.endswith('.h'):
+            with open(os.path.join(dst, 'Headers', os.path.basename(name)), 'wb') as f:
+                f.write(xc.read(name))
+    with open(os.path.join(dst, 'LICENSE'), 'wb') as f:
+        f.write(nupkg.read('LICENSE'))
+    spec = {
+        'name': 'onnxruntime-c', 'version': '1.20.0',
+        'authors': {'ONNX Runtime': 'onnxruntime@microsoft.com'},
+        'license': {'type': 'MIT', 'file': 'LICENSE'},
+        'homepage': 'https://github.com/microsoft/onnxruntime',
+        'source': {'http': 'https://download.onnxruntime.ai/pod-archive-onnxruntime-c-1.20.0.zip'},
+        'summary': 'ONNX Runtime C/C++ Pod',
+        'platforms': {'ios': '13.0'},
+        'vendored_frameworks': 'onnxruntime.xcframework',
+        'static_framework': True,
+        'weak_frameworks': ['CoreML'],
+        'source_files': 'Headers/*.h',
+        'preserve_paths': ['LICENSE'],
+        'libraries': 'c++',
+        'pod_target_xcconfig': {'OTHER_CPLUSPLUSFLAGS': '-fvisibility=hidden -fvisibility-inlines-hidden'},
+    }
+    json.dump(spec, open(os.path.join(dst, 'onnxruntime-c.podspec.json'), 'w'), indent=2)
+    print('  ->', dst, sorted(os.listdir(os.path.join(dst, 'Headers'))))
 
 
 UTF8_PATH = 'modelFile.path.toNativeUtf8().cast<ffi.Char>()'
@@ -182,6 +230,7 @@ def main(platform):
             raise SystemExit('podspec de onnxruntime inesperado: ' + spec)
         open(spec, 'w', encoding='utf-8').write(new)
         print('  ->', spec, 'onnxruntime-objc 1.20.0')
+        ios_c_pod(os.path.join('ios', 'onnxruntime-c-pod'))
     else:
         raise SystemExit(__doc__)
 
