@@ -102,25 +102,50 @@ Future<Uint8List> remoteImage(RemoteLlmSettings s, String prompt,
             headers: remoteHeaders(s),
             body: jsonEncode({'prompt': prompt, 'n': 1, 'size': size, 'response_format': 'b64_json'}))
         .timeout(Duration(seconds: math.max(s.timeoutS, 180)));
-    if (r.statusCode != 200) throw Exception(remoteHttpError(r.statusCode, utf8.decode(r.bodyBytes)));
-    final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
-    final first = ((j['data'] as List?) ?? const []).cast<Map>().firstOrNull;
-    if (first == null) throw Exception('El endpoint no ha devuelto ninguna imagen.');
-    final b64 = first['b64_json'];
-    if (b64 is String && b64.isNotEmpty) return base64Decode(b64);
-    final url = first['url'];
-    if (url is String && url.startsWith('data:')) return base64Decode(url.substring(url.indexOf(',') + 1));
-    if (url is String && url.isNotEmpty) {
-      final img = await c.get(Uri.parse(url)).timeout(const Duration(seconds: 120));
-      if (img.statusCode != 200) throw Exception('No se pudo descargar la imagen (HTTP ${img.statusCode}).');
-      return img.bodyBytes;
-    }
-    throw Exception('El endpoint no ha devuelto ninguna imagen.');
+    return await _imageFrom(c, r);
   } on Exception catch (e) {
     throw Exception(remoteError(e, s));
   } finally {
     if (client == null) c.close();
   }
+}
+
+/// Edita [image] (PNG) por `/v1/images/edits` con [mask] (PNG con alfa 0 donde
+/// se puede cambiar): para la foto fiel, el fondo es editable y la estructura no.
+Future<Uint8List> remoteImageEdit(RemoteLlmSettings s, Uint8List image, Uint8List mask, String prompt,
+    {String size = '512x512', http.Client? client}) async {
+  final c = client ?? http.Client();
+  try {
+    final req = http.MultipartRequest('POST', Uri.parse('${normalizeBaseUrl(s.baseUrl)}/images/edits'))
+      ..headers.addAll(Map.of(remoteHeaders(s))..remove('Content-Type')..remove('content-type'))
+      ..fields.addAll({'prompt': prompt, 'n': '1', 'size': size, 'response_format': 'b64_json'})
+      ..files.add(http.MultipartFile.fromBytes('image', image, filename: 'render.png'))
+      ..files.add(http.MultipartFile.fromBytes('mask', mask, filename: 'mask.png'));
+    final r = await http.Response.fromStream(
+        await c.send(req).timeout(Duration(seconds: math.max(s.timeoutS, 180))));
+    return await _imageFrom(c, r);
+  } on Exception catch (e) {
+    throw Exception(remoteError(e, s));
+  } finally {
+    if (client == null) c.close();
+  }
+}
+
+Future<Uint8List> _imageFrom(http.Client c, http.Response r) async {
+  if (r.statusCode != 200) throw Exception(remoteHttpError(r.statusCode, utf8.decode(r.bodyBytes)));
+  final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
+  final first = ((j['data'] as List?) ?? const []).cast<Map>().firstOrNull;
+  if (first == null) throw Exception('El endpoint no ha devuelto ninguna imagen.');
+  final b64 = first['b64_json'];
+  if (b64 is String && b64.isNotEmpty) return base64Decode(b64);
+  final url = first['url'];
+  if (url is String && url.startsWith('data:')) return base64Decode(url.substring(url.indexOf(',') + 1));
+  if (url is String && url.isNotEmpty) {
+    final img = await c.get(Uri.parse(url)).timeout(const Duration(seconds: 120));
+    if (img.statusCode != 200) throw Exception('No se pudo descargar la imagen (HTTP ${img.statusCode}).');
+    return img.bodyBytes;
+  }
+  throw Exception('El endpoint no ha devuelto ninguna imagen.');
 }
 
 /// Pregunta a un modelo con visión sobre una imagen ([image]: PNG, JPEG o WebP).

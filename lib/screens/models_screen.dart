@@ -650,7 +650,7 @@ class _SettingsCard extends StatelessWidget {
             child: Text('Recomendada para tu equipo: ${dev.recommendedSize} px', style: t.bodySmall),
           ),
           const SizedBox(height: 14),
-          Text('Fidelidad al render', style: t.labelLarge),
+          Text('Realismo del entorno de la foto', style: t.labelLarge),
           const SizedBox(height: 6),
           SegmentedButton<int>(
             segments: [for (var i = 0; i < 3; i++) ButtonSegment(value: i, label: Text(fidelityLabels[i]))],

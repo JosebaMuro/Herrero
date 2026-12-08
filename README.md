@@ -12,7 +12,7 @@ estructura según **CTE DB-SE-A / Eurocódigo 3** y genera:
   detalles de uniones con símbolos de soldadura ISO 2553 y despiece. Exportables a **PDF vectorial**
   (color o plotter) y **DXF**.
 - **Modelo 3D** exportable a **DXF** y a **SketchUp 2017** (COLLADA .dae: Archivo > Importar).
-- **Render 3D** con z-buffer y sombras, y **foto realista con IA local** (sin internet).
+- **Render 3D** con z-buffer y sombras, y **foto realista con IA local** (sin internet) siempre fiel al render: la IA pone entorno, luz y materiales; la estructura es la dibujada.
 - **Editor gráfico**: dibuja el pórtico o el alzado con ratón o con el dedo (barras, nudos, apoyos,
   cotas y perfiles) y la app calcula el resto; cualquier ficha se puede retocar dibujando.
 - **Importar plano**: PDF de CAD, PDF escaneado, foto o croquis a mano (OCR y visión IA locales).

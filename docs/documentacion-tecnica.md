@@ -276,6 +276,21 @@ no tener varios documentos en memoria. `buildPdf` (proyecto completo) usa todos 
   estructura (máscara a 1/8, máximo por celda para no perder barrotes) se mezcla con el render
   codificado más el mismo ruido al nivel siguiente (blended latent diffusion). Con un solo paso no
   actúa. SD-Turbo no usa guía libre (CFG), así que un prompt negativo no tendría efecto.
+- **Foto IA fiel al render** (v4.3.0-l, `lib/ai/photo_fidelity.dart` y modo fiel de `_run` en
+  `lib/ai/sd_pipeline.dart`, activo con `SdRequest.backgroundPrompt`): la IA ya no redibuja la
+  estructura. (1) `removeStructure` rellena la estructura del render sin sombras
+  (`ZBackdrop.withoutShadow`) con su entorno (push-pull), `seedTexture` le pone grano y manchas
+  suaves y la IA genera el entorno con `backgroundPrompt` (sin nombrar la estructura) por los pasos
+  `realismTimesteps[nivel]` ([499], [666, 332], [799, 499]). (2) `shadowBetween` (render con sombras
+  frente a sin ellas) devuelve las sombras exactas al fondo. (3) `composite` pega la estructura del
+  render con su alfa. (4) Un paso de armonizado (t = 249) y `guard`: cerca de la estructura queda la
+  baja frecuencia de la IA calculada a cada lado de la silueta y la alta del render, con el cambio de
+  luz limitado a ±40 niveles. (5) `checkFidelity`: en los píxeles de lleno estructura la foto debe
+  casar con el render salvo un ajuste lineal de luz (≥ 90 %) y el suelo pegado a la estructura no debe
+  moverse (contacto ≤ 45); si no, se queda la composición sin armonizar, y si el fondo movió el suelo
+  se rehace con [374]. El endpoint usa `POST {base}/images/edits` (render + máscara) y
+  `faithfulFromEdit`; si no edita o cambia el encuadre, se usa el modelo local. Pruebas:
+  `test/photo_fidelity_test.dart` (con `HERRERO_SD=<models-sdturbo-v1>` usa el modelo real).
 - Ficha: cliente OpenAI (`POST {base}/chat/completions`
   con `stream: true`, SSE y, si el servidor no hace streaming, JSON normal; `GET {base}/models`).
   Probado con la forma de FreeLLMAPI (`model: auto`, cabecera `X-Routed-Via`, `reasoning_content`).
