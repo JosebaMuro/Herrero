@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'bom.dart';
+import 'drawing.dart';
 import 'material_catalog.dart';
 import 'materials.dart';
 import 'model.dart';
@@ -10,6 +11,7 @@ import 'profiles.dart';
 import 'site.dart';
 import 'vocabulary.dart';
 
+part 'designer_drawing.dart';
 part 'designer_extra.dart';
 part 'designer_forms.dart';
 
@@ -232,6 +234,9 @@ Design designFromSpec(StructureSpec spec, String prompt) {
   _parts = spec.parts;
   _partsUsed.clear();
   final Design d;
+  if (spec.drawing != null && !spec.drawing!.isEmpty) {
+    d = _designDrawing(spec, prompt);
+  } else {
   switch (spec.type) {
     case StructureType.nave:
       d = _designNave(spec, prompt);
@@ -272,6 +277,7 @@ Design designFromSpec(StructureSpec spec, String prompt) {
     case StructureType.poste:
       d = _designPoste(spec, prompt);
       break;
+  }
   }
   applySite(d);
   _applyMaterial(d);

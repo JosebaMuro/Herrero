@@ -29,6 +29,8 @@ import '../services/project_store.dart';
 import 'ai_photo_screen.dart';
 import 'budget_tab.dart';
 import 'projects_screen.dart';
+import 'structure_editor_screen.dart';
+import '../engine/drawing.dart';
 import 'models_screen.dart';
 import '../ui/touch.dart';
 
@@ -268,6 +270,12 @@ class _ProjectScreenState extends State<ProjectScreen> with SingleTickerProvider
             icon: const Icon(Icons.tune),
             onPressed: () => _editSpec(context),
           ),
+          IconButton(
+            key: const ValueKey('editar-dibujo'),
+            tooltip: 'Editar la estructura dibujando',
+            icon: const Icon(Icons.architecture),
+            onPressed: _editDrawing,
+          ),
           if (touch)
             IconButton(
               tooltip: 'Gestos',
@@ -382,6 +390,16 @@ class _ProjectScreenState extends State<ProjectScreen> with SingleTickerProvider
           ),
         ];
 
+  /// Abre el editor gráfico con la estructura actual (pórtico o alzado).
+  Future<void> _editDrawing() async {
+    final res = await Navigator.of(context).push<StructureSpec>(MaterialPageRoute(
+      builder: (_) => StructureEditorScreen(spec: d.spec, drawing: StructureDrawing.fromDesign(d), returnSpec: true),
+    ));
+    if (res == null) return;
+    _recalc(res);
+    _rec?.log('Estructura editada en el editor gráfico');
+  }
+
   Future<void> _editSpec(BuildContext context) async {
     final s = d.spec;
     final res = await showModalBottomSheet<StructureSpec>(
@@ -475,12 +493,13 @@ class _SpecEditorState extends State<_SpecEditor> {
       _ => null,
     };
     final showLevels = type == StructureType.estanteria;
+    final drawn = widget.spec.drawing != null;
     final fields = <Widget>[
-      if (showL) _field(lLab, _len, 'm'),
-      if (showW) _field(wLab, _wid, 'm'),
-      _field(hLab, _hei, 'm'),
-      if (type.hasRoof) _field('Pendiente', _slope, '%'),
-      if (_bayTypes.contains(type)) _field('Separación entre pórticos / apoyos (vacío = auto)', _bay, 'm'),
+      if (showL && !drawn) _field(lLab, _len, 'm'),
+      if (showW && !drawn) _field(wLab, _wid, 'm'),
+      if (!drawn) _field(hLab, _hei, 'm'),
+      if (type.hasRoof && !drawn) _field('Pendiente', _slope, '%'),
+      if (_bayTypes.contains(type) && !drawn) _field('Separación entre pórticos / apoyos (vacío = auto)', _bay, 'm'),
       if (type.hasRoof) _field('Nieve sk', _snow, 'kN/m²'),
       _field('Viento qb', _wind, 'kN/m²'),
       if (liveLabel != null) _field(liveLabel.$1, _live, liveLabel.$2),
@@ -492,6 +511,11 @@ class _SpecEditorState extends State<_SpecEditor> {
       child: SingleChildScrollView(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text('Parámetros de cálculo', style: Theme.of(context).textTheme.titleLarge),
+          if (drawn)
+            const Padding(
+              padding: EdgeInsets.only(top: 4),
+              child: Text('Estructura dibujada: las medidas se cambian en el editor gráfico (botón del compás).'),
+            ),
           const SizedBox(height: 8),
           DropdownButtonFormField<StructureType>(
             initialValue: type,
@@ -540,6 +564,9 @@ class _SpecEditorState extends State<_SpecEditor> {
                 parts: Map.of(base.parts),
                 cladding: base.cladding,
                 notes: [],
+                fab: o.fab,
+                site: o.site,
+                drawing: o.drawing?.copy(),
               );
               Navigator.pop(context, s);
             },

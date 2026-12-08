@@ -333,6 +333,34 @@ no tener varios documentos en memoria. `buildPdf` (proyecto completo) usa todos 
   proyectos (borrado diferido con *Deshacer*; lo pendiente se borra al salir) y recientes.
 - Pruebas: `test/touch_test.dart`.
 
+### Editor gráfico de la estructura (`engine/drawing.dart`, `engine/designer_drawing.dart`, `screens/structure_editor_screen.dart`, v4.3.0-m)
+
+- `StructureDrawing`: nudos `DrawNode(u, v, support)` (u horizontal, v altura, m; apoyo libre,
+  articulado o empotrado) y barras `DrawBar(a, b, role, profile, hinged)`; `frames` y `spacing`
+  (repetición a lo largo de x), `link` (correas/atados) y `bracing` (cruces en vanos extremos).
+  `addBar` reutiliza nudos y parte las barras que atraviesa; `fromDesign(Design)` toma el primer
+  pórtico (plano y-z) o, si no hay, el alzado x-z más poblado, y `connectLoose()` une los extremos
+  que en el diseño se dibujan por las caras. Se guarda en `StructureSpec.drawing` (`spec_json`).
+- `designFromSpec` llama a `_designDrawing` si hay dibujo. Análisis matricial 2D de primer orden
+  (3 GDL por nudo; barras articuladas solo con rigidez axil y un muelle de giro de 1e-7 para que no
+  sea singular; un pivote < 1e-10 marca mecanismo). Cargas: cubierta y suelo por metro de
+  proyección horizontal × ancho tributario (separación o 1 m), peso propio, viento 0,8/0,5·qe en
+  los pilares extremos, empuje en pasamanos y carga puntual en la barra cargada más larga.
+  Combinaciones 1,35G+1,5Q+0,9W, 1,35G+0,75Q+1,5W, 0,8G+1,5W y ELS G+Q. Esfuerzos a 11 puntos por
+  barra; comprobaciones (`_drawChecks`): Nb,Rd con Lk = L (2L en ménsula) y radio mínimo,
+  interacción lineal N/Nb + M/Mc, tracción, cortante, esbeltez 200/300 y flecha (biapoyada con
+  momentos de extremo, o desplome relativo en ménsula). Iteración: cada barra automática pide el
+  perfil más ligero de su lista que cumple con η ≤ 0,90 y se unifica por función (el más pesado);
+  se reanaliza hasta que no cambia (máx. 14 vueltas). Correas `_beamFor`, atados `_columnFor`,
+  cruces `_tieFor` (redondos), placa base `_basePlate` con la reacción pésima.
+- Pantalla: `CustomPainter` con rejilla, cotas, apoyos y barras coloreadas por función;
+  `GestureDetector.onScale*` (un puntero dibuja/mueve; dos, desplazan y amplían), `Listener` para
+  rueda y botón derecho/central, y para el punto de apoyo real (antes del umbral de arrastre).
+  Deshacer con copias del dibujo (100 pasos). Panel lateral (≥ 900 px) o inferior.
+- Pruebas: `test/drawing_test.dart` (pórtico, qL²/8 del análisis, cercha, barandilla, mecanismo,
+  guardado y diseño → dibujo) y `test/structure_editor_test.dart` (dibujar con ratón y toques,
+  apoyos, borrar, perfil y longitud, ida y vuelta desde la ficha).
+
 ## 10. Plataformas, compilación y publicación
 
 - `flutter pub get`, `python3 scripts/ort_runtime.py <android|windows|linux|ios>`, `flutter build …`.

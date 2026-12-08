@@ -1,5 +1,26 @@
 # Historial de versiones
 
+## 4.3.0-m (2026-12-08)
+
+Corrección de la 4.3.0:
+
+- **Editor gráfico de la estructura** («Dibujar la estructura» en el inicio y el botón del compás en
+  la ficha): se dibuja el pórtico, o el alzado de una barandilla, valla o cancela, con barras y nudos
+  en metros reales, con ratón (arrastrar, rueda para ampliar, botón derecho para desplazar) o con el
+  dedo (un dedo dibuja o mueve, dos desplazan y amplían). Rejilla de 1 cm a 1 m, ajuste a nudos y en
+  horizontal/vertical, cotas de cada barra y generales, apoyos empotrados o articulados, barras
+  articuladas, deshacer/rehacer y plantillas (nave a dos aguas, marquesina, entreplanta, cercha,
+  barandilla). Cada barra lleva su función (pilar, viga, dintel, cordón, diagonal, pasamanos…) y
+  un perfil automático o fijado a mano; la longitud y la posición de los nudos se escriben con
+  precisión. El dibujo se repite en N pórticos cada S metros, con correas, vigas de atado y cruces.
+- **Cálculo de lo dibujado**: análisis matricial elástico del plano (nudos rígidos o articulados) con
+  tres combinaciones ELU y una ELS; la app elige el perfil más ligero de cada grupo de barras que
+  cumple pandeo, flexocompresión, cortante, esbeltez y flecha, y avisa si el dibujo es un mecanismo o
+  si un perfil fijado no cumple. Con eso salen como siempre el despiece, el plan de corte, las
+  soldaduras, las placas y anclajes, los planos, el montaje, el presupuesto, el render y la foto IA.
+- **De la ficha al dibujo**: cualquier estructura calculada por descripción se abre en el editor (su
+  primer pórtico o su alzado) para retocarla a mano. El dibujo se guarda con el proyecto.
+
 ## 4.3.0-k (2026-12-07)
 
 Corrección de la 4.3.0:

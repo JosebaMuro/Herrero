@@ -1,3 +1,4 @@
+import 'drawing.dart';
 import 'model.dart';
 import 'profiles.dart';
 
@@ -27,6 +28,7 @@ Map<String, Object?> specToJson(StructureSpec s) => {
       'cladding': s.cladding,
       'notes': s.notes,
       if (!s.fab.isEmpty || s.fab.notes.isNotEmpty) 'fab': fabToJson(s.fab),
+      if (s.drawing != null) 'drawing': s.drawing!.toJson(),
     };
 
 double _d(Object? v, double def) => v is num ? v.toDouble() : def;
@@ -58,6 +60,7 @@ StructureSpec specFromJson(Map<String, Object?> j) {
     cladding: j['cladding'] as String? ?? '',
     notes: [for (final n in (j['notes'] as List?) ?? const []) '$n'],
     fab: j['fab'] is Map ? fabFromJson((j['fab'] as Map).cast<String, Object?>()) : const Fabrication(),
+    drawing: j['drawing'] is Map ? StructureDrawing.fromJson((j['drawing'] as Map).cast<String, Object?>()) : null,
   );
 }
 

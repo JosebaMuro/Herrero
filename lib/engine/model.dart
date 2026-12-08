@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'cutting.dart';
+import 'drawing.dart';
 import 'normativa.dart';
 import 'profiles.dart';
 import 'site.dart';
@@ -422,6 +423,9 @@ class StructureSpec {
   /// Terreno y superficie de instalación (pendiente, desnivel, soporte, obstáculos).
   SiteConditions site;
 
+  /// Estructura dibujada a mano en el editor gráfico (null = la genera la tipología).
+  StructureDrawing? drawing;
+
   StructureSpec({
     required this.type,
     required this.length,
@@ -445,6 +449,7 @@ class StructureSpec {
     List<String>? notes,
     this.fab = const Fabrication(),
     this.site = SiteConditions.flat,
+    this.drawing,
   })  : parts = parts ?? {},
         notes = notes ?? [];
 }

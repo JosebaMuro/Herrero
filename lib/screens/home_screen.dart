@@ -18,6 +18,7 @@ import 'prices_screen.dart';
 import 'projects_screen.dart';
 import 'settings_screen.dart';
 import 'sketch_screen.dart';
+import 'structure_editor_screen.dart';
 import 'understand_screen.dart';
 import '../ui/touch.dart';
 
@@ -389,6 +390,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   onPressed: _busy ? null : () => _go(SketchScreen(text: _ctrl.text.trim())),
                   icon: const Icon(Icons.draw_outlined),
                   label: const Text('Voz y croquis a mano'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  key: const ValueKey('editor-grafico'),
+                  onPressed: _busy ? null : () => _go(const StructureEditorScreen()),
+                  icon: const Icon(Icons.architecture),
+                  label: const Text('Dibujar la estructura (editor gráfico)'),
                 ),
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
