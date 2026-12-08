@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -7,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../ai/model_gate.dart';
 import '../ai/model_manager.dart';
+import '../ai/photo_fidelity.dart';
 import '../ai/photo_prompt.dart';
 import '../ai/remote_steps.dart';
 import '../ai/sd_pipeline.dart';
@@ -69,6 +71,7 @@ class _AiPhotoScreenState extends State<AiPhotoScreen> {
   Uint8List? _renderPng;
   Uint8List? _renderRgba;
   Uint8List? _renderMask;
+  Uint8List? _renderFlat; // el render sin sombras proyectadas
   PhotoScene? _renderScene; // ambiente con el que se pintó el fondo del render
   Uint8List? _photoPng;
   SdJob? _job;
@@ -108,13 +111,13 @@ class _AiPhotoScreenState extends State<AiPhotoScreen> {
     // Fondo pensado para la IA (cielo, césped o grava, losa en contraste con el
     // acabado) y no el del visor: el gris con niebla se confundía con el acero.
     final sc = scene;
+    final bdrop = aiBackdrop(sc, widget.finish);
     final (rgba, img) = await renderHq(widget.d, widget.finish, cam,
-        width: size,
-        height: size,
-        ss: 2,
-        sun: widget.sun,
-        roof: widget.roof,
-        backdrop: aiBackdrop(sc, widget.finish));
+        width: size, height: size, ss: 2, sun: widget.sun, roof: widget.roof, backdrop: bdrop);
+    // el mismo encuadre sin sombras: la foto fiel mide con él cuánto oscurece cada sombra
+    final (flat, flatImg) = await renderHq(widget.d, widget.finish, cam,
+        width: size, height: size, ss: 2, sun: widget.sun, roof: widget.roof, backdrop: bdrop.withoutShadow());
+    flatImg.dispose();
     final bd = await img.toByteData(format: ui.ImageByteFormat.png);
     img.dispose();
     // el alfa es la máscara de la estructura; el generador recibe el RGB opaco
@@ -127,6 +130,7 @@ class _AiPhotoScreenState extends State<AiPhotoScreen> {
     setState(() {
       _renderRgba = rgba;
       _renderMask = mask;
+      _renderFlat = flat;
       _renderScene = sc;
       _renderPng = bd!.buffer.asUint8List();
     });
@@ -152,13 +156,12 @@ class _AiPhotoScreenState extends State<AiPhotoScreen> {
       try {
         final s = await remoteFor(AiStep.photo);
         if (mounted) setState(() => _progress = const SdProgress(0.1, 'Generando en el endpoint de IA…'));
-        final png =
-            await remoteImage(s!, photoPrompt(widget.d, widget.finish, scene, roof: widget.roof, textOnly: true));
+        final png = await _remoteFaithful(s!);
         if (!mounted) return;
         setState(() {
-          _photoPng = png;
-          _info = 'Endpoint de IA · ${(_clock.elapsedMilliseconds / 1000).toStringAsFixed(0)} s · '
-              'de texto a imagen: no copia el render exacto';
+          _photoPng = png.$1;
+          _info = 'Endpoint de IA · ${(_clock.elapsedMilliseconds / 1000).toStringAsFixed(0)} s\n'
+              '${fidelityNote(png.$2)}';
         });
         _tick?.cancel();
         _clock.stop();
@@ -184,6 +187,8 @@ class _AiPhotoScreenState extends State<AiPhotoScreen> {
         prompt: photoPrompt(widget.d, widget.finish, scene, roof: widget.roof),
         initRgba: _renderRgba!,
         initMask: _renderMask,
+        initUnshadowed: _renderFlat,
+        backgroundPrompt: backgroundPrompt(widget.finish, scene),
         seed: _seed,
       );
       final job = startGeneration(req, (p) {
@@ -199,6 +204,8 @@ class _AiPhotoScreenState extends State<AiPhotoScreen> {
         _photoPng = png;
         _info = '$remoteNote${res.size} px · ${(res.elapsed.inMilliseconds / 1000).toStringAsFixed(0)} s · ${res.engineUsed}'
             ' · ${mgr.active?.name ?? ''}'
+            '${res.fidelity == null ? '' : '\n${fidelityNote(res.fidelity!)}'}'
+            '${res.softened ? ' Fondo rehecho más cerca del render.' : ''}'
             '${res.breakdown.isEmpty ? '' : '\n${res.breakdown}'}';
       });
     } on SdCancelled {
@@ -211,6 +218,28 @@ class _AiPhotoScreenState extends State<AiPhotoScreen> {
       _job = null;
       if (mounted) setState(() => _progress = null);
     }
+  }
+
+  /// Foto por el endpoint con `/images/edits` (render + máscara) y la guarda de
+  /// fidelidad: la estructura sale la del render. Si el servicio no edita o cambia
+  /// el encuadre, falla y se usa el modelo local.
+  Future<(Uint8List, FidelityReport)> _remoteFaithful(RemoteLlmSettings s) async {
+    final size = mgr.size;
+    final render = _renderRgba!, mask = _renderMask!;
+    final maskRgba = Uint8List(size * size * 4);
+    for (var i = 0; i < mask.length; i++) {
+      maskRgba[i * 4 + 3] = mask[i] > 127 ? 255 : 0; // transparente = editable (fondo)
+    }
+    final edited = await remoteImageEdit(s, await _rgbaToPng(render, size), await _rgbaToPng(maskRgba, size),
+        photoPrompt(widget.d, widget.finish, scene, roof: widget.roof),
+        size: '${size}x$size');
+    final codec = await ui.instantiateImageCodec(edited, targetWidth: size, targetHeight: size);
+    final frame = await codec.getNextFrame();
+    final bd = await frame.image.toByteData(format: ui.ImageByteFormat.rawRgba);
+    frame.image.dispose();
+    final res = await Isolate.run(() => faithfulFromEdit(rgbOf(render), mask, rgbOf(bd!.buffer.asUint8List()), size));
+    if (res == null) throw Exception('el endpoint ha cambiado el encuadre del render');
+    return (await _rgbaToPng(rgbaOf(res.$1), size), res.$2);
   }
 
   Future<Uint8List> _rgbaToPng(Uint8List rgba, int size) async {
@@ -366,7 +395,7 @@ class _AiPhotoScreenState extends State<AiPhotoScreen> {
           ),
       ]),
       const SizedBox(height: 12),
-      Text('Fidelidad al render', style: t.labelLarge),
+      Text('Realismo del entorno', style: t.labelLarge),
       const SizedBox(height: 6),
       SegmentedButton<int>(
         segments: [for (var i = 0; i < 3; i++) ButtonSegment(value: i, label: Text(fidelityLabels[i]))],
@@ -433,20 +462,26 @@ class _AiPhotoScreenState extends State<AiPhotoScreen> {
       if (_info != null) Text(_info!, style: t.bodySmall),
       if (_remote)
         Text(
-          'Endpoint de IA activado para la foto (Ajustes): la imagen se genera fuera del dispositivo a partir '
-          'de la descripción de la estructura, sin copiar el render exacto.'
+          'Endpoint de IA activado para la foto (Ajustes): el fondo se edita fuera del dispositivo y la '
+          'estructura se queda la del render.'
           '${mgr.ready ? ' Si falla, se usa el modelo local.' : ''}',
           style: t.bodySmall,
         ),
       Text(
         'Modelo: ${m?.name ?? '—'} · ${mgr.size} px · ${mgr.decision(ModelTask.photo).runsOn}. '
-        'La imagen se genera en este dispositivo a partir del render 3D; es ilustrativa y puede '
-        'inventar detalles: las medidas y perfiles válidos son los de los planos.',
+        'La IA genera el entorno, la luz y los materiales; la estructura (geometría, piezas, medidas y '
+        'posición) es siempre la del render 3D y se comprueba al terminar. Las medidas y perfiles válidos '
+        'son los de los planos.',
         style: t.bodySmall,
       ),
     ]);
   }
 }
+
+/// Nota de fidelidad para el usuario.
+String fidelityNote(FidelityReport r) => r.ok
+    ? 'Estructura idéntica al render (bordes coincidentes al ${(r.structure * 100).toStringAsFixed(0)} %).'
+    : 'Aviso: la foto se aparta del render (${r.structure < 0.9 ? 'bordes al ${(r.structure * 100).toStringAsFixed(0)} %' : 'el suelo bajo la estructura ha cambiado'}).';
 
 class _SplitClipper extends CustomClipper<Rect> {
   final double f;

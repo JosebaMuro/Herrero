@@ -66,6 +66,11 @@ class ZBackdrop {
     this.shadow = 0.3,
     this.haze = 60,
   });
+
+  /// El mismo fondo sin sombras proyectadas: la foto fiel compara los dos
+  /// renders para saber cuánto oscurece la sombra cada píxel del suelo.
+  ZBackdrop withoutShadow() => ZBackdrop(
+      skyTop: skyTop, skyHorizon: skyHorizon, ground: ground, slab: slab, groundNoise: groundNoise, shadow: 0, haze: haze);
 }
 
 class ZView {

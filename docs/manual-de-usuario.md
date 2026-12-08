@@ -53,6 +53,15 @@ aluminio, pasa a galvanizado + lacado o aluminio lacado. Lo que digas en la desc
 se usan en el visor 3D, en el PDF, en los modelos 3D exportados y en la foto IA, que adapta el suelo al
 color (losa oscura con colores claros y grava en lugar de césped con los verdes).
 
+**Foto realista fiel al render.** En la pestaña Render, *Foto IA* convierte el render en una foto: la
+IA pone el entorno (suelo de hormigón, césped, cielo), la luz y el aspecto real de los materiales,
+pero la estructura es **siempre la del render**: mismas piezas, medidas, proporciones y posición. Las
+sombras son las que calcula el render. *Realismo del entorno* (Discreto, Equilibrado, Máximo) solo
+decide cuánto se reinventa el fondo. Al terminar, la app comprueba que la estructura casa con el
+render y lo dice debajo de la foto (*Estructura idéntica al render*); si una pasada la hubiera
+alterado, se queda la versión sin esa pasada. En PC tarda unos 40 s (antes unos 15 s): son tres
+pasadas en lugar de una.
+
 **Barandilla sobre el peto del balcón.** Escribe la altura exterior (lo que sobresale por fuera) e
 interior (lo que baja por dentro, donde se ancla), el vuelo hacia dentro, los listones y las llantas.
 Ejemplo: *«Barandilla de balcón de 5 listones de 20x50 mm horizontales, llanta de 30x5 vertical en
@@ -227,8 +236,8 @@ se genera un archivo para cada uno, listo para enviar solo su parte a cada perso
 - **En todos los pasos**: con el endpoint activado, en *Pasos que usan el endpoint* marca dónde se usa
   (de serie, en todos): comprensión de la petición (embeddings), razonar la ficha, foto realista,
   leer planos (textos y cotas), interpretar croquis y leer facturas y tarifas (modelos con visión).
-  Así no hace falta descargar ningún modelo local. La foto por el endpoint se hace a partir de la
-  descripción de la estructura: queda bonita pero no copia el render exacto como la foto local.
+  Así no hace falta descargar ningún modelo local. La foto por el endpoint edita solo el fondo del
+  render; si el servicio no sabe editar imágenes o cambia el encuadre, se usa el modelo local.
 - En los dos casos **Probar conexión** hace una ficha de prueba, mira si hay embeddings y carga la
   lista de modelos; si el endpoint falla en un paso y tienes su modelo local, sigue el local. La
   tipología y las medidas las siguen decidiendo las reglas: de la IA solo se aceptan los datos que

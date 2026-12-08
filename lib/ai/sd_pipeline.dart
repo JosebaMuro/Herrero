@@ -8,8 +8,10 @@ import 'package:onnxruntime/onnxruntime.dart';
 
 import 'ort_core.dart';
 import 'clip_tokenizer.dart';
+import 'photo_fidelity.dart';
 
 export 'accel.dart' show AiEngine, AiEngineLabel, enginesForPlatform;
+export 'photo_fidelity.dart' show FidelityReport;
 
 /// Petición de generación (se envía al isolate de trabajo).
 class SdRequest {
@@ -34,7 +36,21 @@ class SdRequest {
   /// aparecen piezas que no existen (otra barandilla, una puerta…). Con un solo
   /// paso no actúa.
   final Uint8List? initMask;
+
+  /// El mismo render sin sombras proyectadas (RGBA, opcional): base limpia para el
+  /// fondo de la foto fiel y medida exacta de las sombras, que se ponen después.
+  final Uint8List? initUnshadowed;
   final double keep;
+
+  /// Modo fiel (con [initRgba] e [initMask]): prompt del entorno SIN la
+  /// estructura. La IA genera el fondo a partir del render sin la estructura, se
+  /// pega encima la estructura exacta del render y un paso suave unifica la luz;
+  /// la guarda de fidelidad devuelve los bordes del render (ver photo_fidelity.dart).
+  final String? backgroundPrompt;
+
+  /// Pasos del fondo (más altos, más fotográfico) y del armonizado final.
+  final List<int> backgroundTimesteps;
+  final List<int> harmonizeTimesteps;
   final int seed;
   final int threads;
   final AiEngine engine;
@@ -53,7 +69,11 @@ class SdRequest {
     this.timesteps,
     this.initRgba,
     this.initMask,
+    this.initUnshadowed,
     this.keep = 0.6,
+    this.backgroundPrompt,
+    this.backgroundTimesteps = const [666, 332],
+    this.harmonizeTimesteps = const [249],
     this.seed = 0,
     this.threads = 4,
     this.engine = AiEngine.auto,
@@ -74,7 +94,14 @@ class SdResult {
 
   /// Tiempo y motor de cada paso, p. ej. «Generar 31,2 s CPU · Revelar 0,6 s NNAPI».
   final String breakdown;
-  SdResult(this.rgba, this.size, this.elapsed, this.engineUsed, [this.breakdown = '']);
+
+  /// Comprobación de fidelidad al render (solo en el modo fiel).
+  final FidelityReport? fidelity;
+
+  /// El fondo de la IA se apartaba del render y se ha rehecho más suave.
+  final bool softened;
+  SdResult(this.rgba, this.size, this.elapsed, this.engineUsed,
+      [this.breakdown = '', this.fidelity, this.softened = false]);
 }
 
 class SdCancelled implements Exception {
@@ -282,7 +309,6 @@ Future<SdResult> _run(SdRequest req, void Function(double, String) progress) asy
   final used = <String>{};
   final ro = OrtRunOptions();
 
-  // 1) Texto -> embeddings
   final steps = <String>[];
   var lap = sw.elapsedMilliseconds;
   void mark(String what, [OrtEp? ep]) {
@@ -292,13 +318,22 @@ Future<SdResult> _run(SdRequest req, void Function(double, String) progress) asy
     lap = now;
   }
 
+  final faithful = req.backgroundPrompt != null && req.initRgba != null && req.initMask != null;
+
+  // 1) Texto -> embeddings
   progress(0.03, 'Interpretando la descripción…');
   final tok = await ClipTokenizer.fromDir(req.modelDir);
-  final ids = tok.encode(req.prompt);
   final te = _Model(_p(req.modelDir, req.textEncoderFile), req, quantized: true);
-  final idsT = OrtValueTensor.createTensorWithDataList(Int64List.fromList(ids), [1, 77]);
-  final emb = te.run(ro, {'input_ids': idsT});
-  idsT.release();
+  Float32List encodeText(String prompt) {
+    final ids = tok.encode(prompt);
+    final idsT = OrtValueTensor.createTensorWithDataList(Int64List.fromList(ids), [1, 77]);
+    final emb = te.run(ro, {'input_ids': idsT});
+    idsT.release();
+    return emb;
+  }
+
+  final emb = encodeText(req.prompt);
+  final embBg = faithful ? encodeText(req.backgroundPrompt!) : null;
   used.add(te.ep.label);
   mark('Texto', te.ep);
   te.release();
@@ -306,122 +341,180 @@ Future<SdResult> _run(SdRequest req, void Function(double, String) progress) asy
   final size = req.size;
   final h = size ~/ 8, w = size ~/ 8;
   final n = 4 * h * w;
+  final plane = size * size;
   final sig = sigmasTable();
-  var ts = timestepsFor(req.steps);
   final g = _Gauss(req.seed);
-  var lat = Float32List(n);
-  Float32List? init, noise, lmask;
 
-  // 2) Latentes iniciales
-  if (req.initRgba != null) {
-    final k = math.max(1, math.min((req.steps * req.strength).floor(), req.steps));
-    ts = req.timesteps ?? ts.sublist(req.steps - k);
-    progress(0.12, 'Codificando el render 3D…');
-    final img = Float32List(3 * size * size);
-    final px = req.initRgba!;
-    final plane = size * size;
+  final enc = _Model(_p(req.modelDir, req.vaeEncoderFile), req, quantized: false);
+  final dec = _Model(_p(req.modelDir, req.vaeDecoderFile), req, quantized: false);
+  final unet = _Model(_p(req.modelDir, req.unetFile), req, quantized: true);
+
+  /// RGB 0..255 entrelazado → latente escalado.
+  Float32List encode(Float32List rgb) {
+    final img = Float32List(3 * plane);
     for (var o = 0; o < plane; o++) {
-      final i = o * 4;
-      img[o] = px[i] / 127.5 - 1;
-      img[plane + o] = px[i + 1] / 127.5 - 1;
-      img[2 * plane + o] = px[i + 2] / 127.5 - 1;
+      img[o] = rgb[o * 3] / 127.5 - 1;
+      img[plane + o] = rgb[o * 3 + 1] / 127.5 - 1;
+      img[2 * plane + o] = rgb[o * 3 + 2] / 127.5 - 1;
     }
-    final enc = _Model(_p(req.modelDir, req.vaeEncoderFile), req, quantized: false);
     final t = OrtValueTensor.createTensorWithDataList(img, [1, 3, size, size]);
     final e = enc.run(ro, {'sample': t});
     t.release();
     used.add(enc.ep.label);
-    mark('Render', enc.ep);
-    enc.release();
-    final s0 = sig[ts.first];
     for (var i = 0; i < n; i++) {
-      lat[i] = e[i] * req.vaeScale + g.next() * s0;
+      e[i] *= req.vaeScale;
     }
-    if (req.initMask != null && req.keep > 0 && ts.length > 1) {
-      // se guardan el render codificado y el ruido para devolver la estructura a su sitio
-      init = Float32List(n);
+    return e;
+  }
+
+  /// Latente → RGB 0..255 entrelazado.
+  Float32List decode(Float32List lat) {
+    final z = Float32List(n);
+    for (var j = 0; j < n; j++) {
+      z[j] = lat[j] / req.vaeScale;
+    }
+    final zT = OrtValueTensor.createTensorWithDataList(z, [1, 4, h, w]);
+    final out = dec.run(ro, {'latent_sample': zT});
+    zT.release();
+    used.add(dec.ep.label);
+    final rgb = Float32List(plane * 3);
+    for (var o = 0; o < plane; o++) {
+      rgb[o * 3] = ((out[o] + 1) * 127.5).clamp(0, 255);
+      rgb[o * 3 + 1] = ((out[plane + o] + 1) * 127.5).clamp(0, 255);
+      rgb[o * 3 + 2] = ((out[2 * plane + o] + 1) * 127.5).clamp(0, 255);
+    }
+    return rgb;
+  }
+
+  /// Difusión img2img desde [init] (o ruido puro) por los pasos [ts]. Con
+  /// [lmask] la estructura vuelve al render entre pasos (blended latent diffusion).
+  Float32List denoise(Float32List? init, List<int> ts, Float32List embedding,
+      {Float32List? lmask, double keep = 0, double p0 = 0.35, double p1 = 0.75}) {
+    final s0 = sig[ts.first];
+    var lat = Float32List(n);
+    Float32List? noise;
+    if (init != null) {
       noise = Float32List(n);
       for (var i = 0; i < n; i++) {
-        init[i] = e[i] * req.vaeScale;
-        noise[i] = (lat[i] - init[i]) / s0;
+        noise[i] = g.next();
+        lat[i] = init[i] + noise[i] * s0;
       }
-      lmask = latentMask(req.initMask!, size);
+    } else {
+      final k = math.sqrt(s0 * s0 + 1);
+      for (var i = 0; i < n; i++) {
+        lat[i] = g.next() * k;
+      }
     }
-  } else {
-    final s0 = math.sqrt(sig[ts.first] * sig[ts.first] + 1);
-    for (var i = 0; i < n; i++) {
-      lat[i] = g.next() * s0;
-    }
-  }
-
-  // 3) Difusión (UNet)
-  progress(0.22, 'Cargando el modelo de imagen…');
-  final unet = _Model(_p(req.modelDir, req.unetFile), req, quantized: true);
-  unet.session; // carga explícita (lo más lento la primera vez)
-  mark('Cargar generador');
-  final embT = OrtValueTensor.createTensorWithDataList(emb, [1, 77, emb.length ~/ 77]);
-  for (var i = 0; i < ts.length; i++) {
-    progress(0.35 + 0.4 * i / ts.length, 'Generando (paso ${i + 1} de ${ts.length})…');
-    final t = ts[i];
-    final sc = sig[t];
-    final nx = i + 1 < ts.length ? sig[ts[i + 1]] : 0.0;
-    final inp = Float32List(n);
-    final k = 1 / math.sqrt(sc * sc + 1);
-    for (var j = 0; j < n; j++) {
-      inp[j] = lat[j] * k;
-    }
-    final xT = OrtValueTensor.createTensorWithDataList(inp, [1, 4, h, w]);
-    final tT = OrtValueTensor.createTensorWithDataList(Float32List.fromList([t.toDouble()]), [1]);
-    final eps = unet.run(ro, {'sample': xT, 'timestep': tT, 'encoder_hidden_states': embT});
-    xT.release();
-    tT.release();
-    final dt = nx - sc;
-    final nl = Float32List(n);
-    for (var j = 0; j < n; j++) {
-      nl[j] = lat[j] + eps[j] * dt;
-    }
-    if (lmask != null && i + 1 < ts.length) {
-      // blended latent diffusion: estructura = render codificado + el mismo ruido al nivel siguiente
-      final plane = h * w;
+    final embT = OrtValueTensor.createTensorWithDataList(embedding, [1, 77, embedding.length ~/ 77]);
+    for (var i = 0; i < ts.length; i++) {
+      progress(p0 + (p1 - p0) * i / ts.length, 'Generando (paso ${i + 1} de ${ts.length})…');
+      final t = ts[i];
+      final sc = sig[t];
+      final nx = i + 1 < ts.length ? sig[ts[i + 1]] : 0.0;
+      final inp = Float32List(n);
+      final k = 1 / math.sqrt(sc * sc + 1);
       for (var j = 0; j < n; j++) {
-        final m = lmask[j % plane] * req.keep;
-        if (m > 0) nl[j] = nl[j] * (1 - m) + (init![j] + noise![j] * nx) * m;
+        inp[j] = lat[j] * k;
       }
+      final xT = OrtValueTensor.createTensorWithDataList(inp, [1, 4, h, w]);
+      final tT = OrtValueTensor.createTensorWithDataList(Float32List.fromList([t.toDouble()]), [1]);
+      final eps = unet.run(ro, {'sample': xT, 'timestep': tT, 'encoder_hidden_states': embT});
+      xT.release();
+      tT.release();
+      final dt = nx - sc;
+      final nl = Float32List(n);
+      for (var j = 0; j < n; j++) {
+        nl[j] = lat[j] + eps[j] * dt;
+      }
+      if (lmask != null && keep > 0 && init != null && i + 1 < ts.length) {
+        // estructura = render codificado + el mismo ruido al nivel siguiente
+        final pl = h * w;
+        for (var j = 0; j < n; j++) {
+          final m = lmask[j % pl] * keep;
+          if (m > 0) nl[j] = nl[j] * (1 - m) + (init[j] + noise![j] * nx) * m;
+        }
+      }
+      lat = nl;
     }
-    lat = nl;
+    embT.release();
+    used.add(unet.ep.label);
+    return lat;
   }
-  embT.release();
-  used.add(unet.ep.label);
-  mark('Generar', unet.ep);
-  unet.release();
 
-  // 4) Decodificar
-  progress(0.8, 'Revelando la imagen…');
-  final dec = _Model(_p(req.modelDir, req.vaeDecoderFile), req, quantized: false);
-  final z = Float32List(n);
-  for (var j = 0; j < n; j++) {
-    z[j] = lat[j] / req.vaeScale;
+  Float32List rgb;
+  FidelityReport? report;
+  var softened = false;
+  if (faithful) {
+    final render = rgbOf(req.initRgba!);
+    final mask = req.initMask!;
+    // 2) Fondo: el render sin la estructura → entorno fotográfico
+    progress(0.1, 'Preparando el fondo sin la estructura…');
+    final lit = removeStructure(render, mask, size);
+    final Float32List empty, shadow;
+    if (req.initUnshadowed != null) {
+      empty = removeStructure(rgbOf(req.initUnshadowed!), mask, size);
+      shadow = shadowBetween(lit, empty);
+    } else {
+      empty = lit;
+      shadow = shadowRatio(lit, size);
+    }
+    final eEmpty = encode(seedTexture(empty, size, seed: req.seed));
+    mark('Render', enc.ep);
+    progress(0.2, 'Cargando el modelo de imagen…');
+    unet.session;
+    mark('Cargar generador');
+    var bg = decode(denoise(eEmpty, req.backgroundTimesteps, embBg!, p0: 0.25, p1: 0.5));
+    var comp = composite(render, mask, bg, shadow);
+    // si el suelo de debajo se ha movido, el fondo se rehace más cerca del render
+    if (checkFidelity(render, mask, comp, size).contact > 45 && req.backgroundTimesteps.first > 374) {
+      softened = true;
+      progress(0.5, 'Ajustando el fondo al render…');
+      bg = decode(denoise(eEmpty, const [374], embBg, p0: 0.5, p1: 0.6));
+      comp = composite(render, mask, bg, shadow);
+    }
+    mark('Fondo', unet.ep);
+    // 3) Armonizado suave de luz y color sobre la composición
+    progress(0.62, 'Integrando la estructura en la foto…');
+    final eComp = encode(comp);
+    final harm = decode(denoise(eComp, req.harmonizeTimesteps, emb,
+        lmask: latentMask(mask, size), keep: req.keep, p0: 0.65, p1: 0.85));
+    mark('Integrar', unet.ep);
+    // 4) Guarda: la forma del render, la luz de la IA
+    progress(0.9, 'Comprobando la fidelidad al render…');
+    final (fin, rep) = finishFaithful(render, mask, comp, harm, size);
+    rgb = fin;
+    report = rep;
+    mark('Comprobar');
+  } else {
+    var ts = timestepsFor(req.steps);
+    Float32List? init;
+    Float32List? lmask;
+    if (req.initRgba != null) {
+      final k = math.max(1, math.min((req.steps * req.strength).floor(), req.steps));
+      ts = req.timesteps ?? ts.sublist(req.steps - k);
+      progress(0.12, 'Codificando el render 3D…');
+      init = encode(rgbOf(req.initRgba!));
+      mark('Render', enc.ep);
+      if (req.initMask != null) lmask = latentMask(req.initMask!, size);
+    }
+    progress(0.22, 'Cargando el modelo de imagen…');
+    unet.session; // carga explícita (lo más lento la primera vez)
+    mark('Cargar generador');
+    final lat = denoise(init, ts, emb, lmask: lmask, keep: req.keep);
+    mark('Generar', unet.ep);
+    progress(0.8, 'Revelando la imagen…');
+    rgb = decode(lat);
+    mark('Revelar', dec.ep);
   }
-  final zT = OrtValueTensor.createTensorWithDataList(z, [1, 4, h, w]);
-  final out = dec.run(ro, {'latent_sample': zT});
-  zT.release();
-  used.add(dec.ep.label);
-  mark('Revelar', dec.ep);
+  unet.release();
+  enc.release();
   dec.release();
   ro.release();
   OrtEnv.instance.release();
 
-  final rgba = Uint8List(size * size * 4);
-  final plane = size * size;
-  int c(double v) => ((v + 1) * 127.5).round().clamp(0, 255);
-  for (var o = 0; o < plane; o++) {
-    rgba[o * 4] = c(out[o]);
-    rgba[o * 4 + 1] = c(out[plane + o]);
-    rgba[o * 4 + 2] = c(out[2 * plane + o]);
-    rgba[o * 4 + 3] = 255;
-  }
+  final rgba = rgbaOf(rgb);
   progress(1, 'Listo');
   final accel = used.where((u) => u != 'CPU').toList();
   final engine = accel.isEmpty ? 'CPU (${req.threads} hilos)' : '${accel.join(' + ')} + CPU (${req.threads} hilos)';
-  return SdResult(rgba, size, sw.elapsed, engine, steps.join(' · '));
+  return SdResult(rgba, size, sw.elapsed, engine, steps.join(' · '), report, softened);
 }

@@ -1,5 +1,23 @@
 # Historial de versiones
 
+## 4.3.0-l (2026-12-08)
+
+Corrección de la 4.3.0:
+
+- **Foto IA fotorrealista y siempre fiel al render**: la IA ya no redibuja la estructura. Genera el
+  entorno a partir del render sin la estructura (suelo de hormigón con textura, césped, cielo), le
+  devuelve las sombras exactas del render, pega encima la estructura del render píxel a píxel y una
+  pasada suave unifica la luz. Una guarda deja de esa pasada solo la luz y el color; los bordes,
+  piezas, medidas y posición son los del render.
+- **Comprobación al terminar**: la foto dice si la estructura casa con el render; si una pasada la
+  alterara, se queda la versión sin ella, y si el fondo moviera el suelo bajo la estructura, se
+  rehace más suave.
+- *Fidelidad al render* pasa a ser **Realismo del entorno** (Discreto, Equilibrado, Máximo): la
+  estructura ya no cambia en ningún nivel.
+- **Endpoint de IA**: la foto se pide como edición del fondo (`/images/edits` con la máscara de la
+  estructura) y pasa por la misma guarda; si el servicio no edita imágenes o cambia el encuadre, se
+  usa el modelo local.
+
 ## 4.3.0-k (2026-12-07)
 
 Corrección de la 4.3.0:
