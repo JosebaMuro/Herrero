@@ -461,7 +461,7 @@ class ModelManager extends ChangeNotifier {
   String? activeId;
   int size = 512;
   AiEngine engine = AiEngine.auto;
-  int fidelity = 1; // 0 fiel al render, 1 equilibrada, 2 más realista
+  int fidelity = 1; // realismo del entorno: 0 discreto, 1 equilibrado, 2 máximo (la estructura, siempre la del render)
   DeviceProfile? device;
   HardwareInfo? hardware;
 
@@ -1002,7 +1002,12 @@ class ModelManager extends ChangeNotifier {
 
   /// Prepara la petición de generación con la configuración actual.
   Future<SdRequest> buildRequest(
-      {required String prompt, required Uint8List initRgba, Uint8List? initMask, int seed = 0}) async {
+      {required String prompt,
+      required Uint8List initRgba,
+      Uint8List? initMask,
+      Uint8List? initUnshadowed,
+      String? backgroundPrompt,
+      int seed = 0}) async {
     final m = active!;
     final d = await dir();
     return SdRequest(
@@ -1019,6 +1024,9 @@ class ModelManager extends ChangeNotifier {
       timesteps: fidelityTimesteps[fidelity],
       initRgba: initRgba,
       initMask: initMask,
+      initUnshadowed: initUnshadowed,
+      backgroundPrompt: backgroundPrompt,
+      backgroundTimesteps: realismTimesteps[fidelity],
       seed: seed,
       threads: device?.recommendedThreads ?? 4,
       engine: engineFor(ModelTask.photo),
@@ -1066,18 +1074,23 @@ class ModelManager extends ChangeNotifier {
 class _Cancelled implements Exception {}
 
 /// (pasos del planificador, fuerza img2img) → pasos UNet efectivos 1, 1 y 2.
+/// Solo para la generación libre (sin máscara); la foto usa el modo fiel.
 const fidelitySteps = <(int, double)>[(4, 0.25), (2, 0.5), (3, 0.67)];
 
-/// Paso de partida de cada nivel. «Equilibrada» empieza en t = 374 y no en 499:
-/// con 499 las piezas finas (barrotes, pasamanos, celosías) se deformaban y una
-/// barandilla podía acabar pareciendo un puente. Un solo paso UNet, igual de rápido.
+/// Paso de partida de cada nivel en la generación libre. «Equilibrada» empieza
+/// en t = 374 y no en 499: con 499 las piezas finas se deformaban.
 const fidelityTimesteps = <List<int>>[[249], [374], [666, 332]];
-const fidelityLabels = ['Fiel al render', 'Equilibrada', 'Más realista'];
+
+/// Pasos con los que la IA genera el FONDO de la foto fiel en cada nivel. La
+/// estructura no pasa por aquí (se pega la del render), así que subir el
+/// realismo ya no deforma piezas: solo cambia cuánto se reinventa el entorno.
+const realismTimesteps = <List<int>>[[499], [666, 332], [799, 499]];
+const fidelityLabels = ['Discreto', 'Equilibrado', 'Máximo'];
 const fidelityHelp = [
-  'Respeta la geometría y los colores del render; solo añade texturas y luz.',
-  'Equilibrio entre la estructura calculada y el realismo fotográfico.',
-  'Más libertad para el entorno y los materiales (puede alterar detalles).',
-]; 
+  'La estructura es siempre la del render. Entorno con pocos cambios: texturas y luz reales.',
+  'La estructura es siempre la del render. Entorno fotográfico (suelo, césped, cielo) sin perder el encuadre.',
+  'La estructura es siempre la del render. Entorno más fotográfico; puede añadir detalles al fondo, nunca a la estructura.',
+];
 
 String fmtBytes(int b) {
   if (b <= 0) return '—';

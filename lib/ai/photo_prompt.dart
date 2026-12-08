@@ -163,6 +163,22 @@ String photoPrompt(Design d, Finish f, PhotoScene scene, {bool roof = true, bool
   return parts.join(', ');
 }
 
+/// Prompt del entorno sin la estructura, para generar el fondo de la foto fiel:
+/// si el prompt no nombra la estructura, la IA no puede inventar otra ni copiar
+/// la del render deformada. La estructura se pega luego tal cual del render.
+String backgroundPrompt(Finish f, PhotoScene scene) {
+  // textura real en la losa: si no, la IA la deja lisa como en el render
+  final setting = photoSetting(scene, f)
+      .replaceFirst('standing on a ', '')
+      .replaceFirst('concrete slab', 'concrete slab with rough weathered concrete texture');
+  return [
+    'professional architectural photograph of an empty $setting',
+    // sin «steel erection»: el fondo no debe sugerir otra estructura de acero
+    scene == PhotoScene.construction ? 'construction site, mobile crane in the distance' : scene.english,
+    'natural textures, realistic materials, photorealistic, sharp focus, 35mm lens',
+  ].join(', ');
+}
+
 /// Terreno y superficie de instalación que se ven en la foto (uno como mucho).
 List<String> siteDetails(StructureSpec s) {
   final site = s.site;
