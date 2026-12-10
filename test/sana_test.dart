@@ -149,7 +149,9 @@ void main() {
                 initMask: mask,
                 initUnshadowed: flat,
                 backgroundPrompt: backgroundPrompt(f, sc),
-                backgroundTimesteps: const [666, 332],
+                backgroundTimesteps: Platform.environment['HERRERO_BG'] == null
+                    ? sanaRealismTimesteps[1]
+                    : [for (final v in Platform.environment['HERRERO_BG']!.split(',')) int.parse(v)],
                 seed: 7,
                 engine: AiEngine.cpu,
               ),
@@ -161,7 +163,7 @@ void main() {
           expect(res.rgba.length, px * px * 4);
           expect(rep.ok, isTrue, reason: '$rep');
           if (out != null) {
-            File('$out/sana_fiel_$px.rgba').writeAsBytesSync(res.rgba);
+            File('$out/sana_fiel_${px}_${Platform.environment['HERRERO_BG'] ?? 'std'}.rgba').writeAsBytesSync(res.rgba);
             File('$out/sana_render_$px.rgba').writeAsBytesSync(rgba);
           }
         });

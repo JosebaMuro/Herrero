@@ -1120,7 +1120,7 @@ class ModelManager extends ChangeNotifier {
       initMask: initMask,
       initUnshadowed: initUnshadowed,
       backgroundPrompt: backgroundPrompt,
-      backgroundTimesteps: realismTimesteps[fidelity],
+      backgroundTimesteps: (m.isSana ? sanaRealismTimesteps : realismTimesteps)[fidelity],
       seed: seed,
       threads: device?.recommendedThreads ?? 4,
       engine: engineFor(ModelTask.photo),
@@ -1179,6 +1179,11 @@ const fidelityTimesteps = <List<int>>[[249], [374], [666, 332]];
 /// estructura no pasa por aquí (se pega la del render), así que subir el
 /// realismo ya no deforma piezas: solo cambia cuánto se reinventa el entorno.
 const realismTimesteps = <List<int>>[[499], [666, 332], [799, 499]];
+
+/// Lo mismo para SANA-Sprint: el DiT destilado necesita algo más de ruido para dar
+/// textura fotográfica (hormigón, césped); con los niveles de SD-Turbo el fondo
+/// salía liso. Probado a 768 y 1024 px con la guarda (estructura 99-100 %).
+const sanaRealismTimesteps = <List<int>>[[750, 450], [850, 550], [950, 700]];
 const fidelityLabels = ['Discreto', 'Equilibrado', 'Máximo'];
 const fidelityHelp = [
   'La estructura es siempre la del render. Entorno con pocos cambios: texturas y luz reales.',
