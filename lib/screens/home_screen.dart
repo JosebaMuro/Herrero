@@ -12,6 +12,7 @@ import '../services/price_store.dart';
 import '../services/project_store.dart';
 import '../system/boot_mode.dart';
 import 'catalog_screen.dart';
+import 'knowledge_screen.dart';
 import 'models_screen.dart';
 import 'plan_import_screen.dart';
 import 'prices_screen.dart';
@@ -203,6 +204,7 @@ class _HomeScreenState extends State<HomeScreen> {
         TouchAction(Icons.euro, 'Precios, facturas y proveedores', () => _go(const PricesScreen())),
         TouchAction(Icons.upload_file, 'Importar plano (PDF o imagen)', () => _go(const PlanImportScreen())),
         TouchAction(Icons.menu_book, 'Estructuras, materiales y vocabulario', () => _go(const CatalogScreen())),
+        TouchAction(Icons.auto_stories, 'Conocimientos: leer libro y copias', () => _go(const KnowledgeScreen())),
         TouchAction(Icons.download_for_offline_outlined, 'Modelos de IA locales', () => _go(const ModelsScreen())),
         TouchAction(Icons.touch_app_outlined, 'Gestos de la pantalla táctil', () => showGestureHelp(context)),
         if (bootModeSupported && File('/usr/local/bin/herrero-tui').existsSync())
@@ -288,10 +290,18 @@ class _HomeScreenState extends State<HomeScreen> {
             icon: const Icon(Icons.upload_file),
             onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PlanImportScreen())),
           ),
-          IconButton(
-            tooltip: 'Estructuras, materiales y vocabulario',
+          PopupMenuButton<int>(
+            key: const ValueKey('books-menu'),
+            tooltip: 'Estructuras, materiales y vocabulario · Conocimientos (leer libro)',
             icon: const Icon(Icons.menu_book),
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CatalogScreen())),
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 0, child: ListTile(leading: Icon(Icons.menu_book), title: Text('Estructuras, materiales y vocabulario'))),
+              PopupMenuItem(
+                  value: 1,
+                  child: ListTile(leading: Icon(Icons.auto_stories), title: Text('Conocimientos: leer libro, autoaprendizaje y copias'))),
+            ],
+            onSelected: (v) => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => v == 0 ? const CatalogScreen() : const KnowledgeScreen())),
           ),
           IconButton(
             tooltip: 'Modelos de IA locales',

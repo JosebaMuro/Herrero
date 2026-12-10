@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'composition.dart';
 import 'comprehension_aids.dart';
 import 'domain_embedding.dart';
+import 'knowledge.dart';
 import 'material_catalog.dart';
 import 'model.dart';
 import 'parser.dart';
@@ -76,7 +77,17 @@ final llmExamples = llmExamplePool.take(2).toList();
 /// (extracción en dos pasos) y el glosario de los términos que usa.
 String llmUser(String prompt) =>
     'Petición: ${prompt.trim()}${factsForLlm(readFacts(prompt))}${decompose(prompt).forLlm}${preReading(prompt)}'
-    '${glossaryForLlm(prompt)}${materialsForLlm(prompt, max: 3)}';
+    '${glossaryForLlm(prompt)}${materialsForLlm(prompt, max: 3)}${knowledgeForLlm(prompt, type: ruleType(prompt).$1)}';
+
+/// Tipología de una frase de un libro si se reconoce con seguridad (la nombra
+/// o dice su finalidad) y trae al menos dos medidas: así se aprende de las
+/// descripciones de estructuras que traen los libros.
+StructureType? describeType(String sentence) {
+  final text = spellNumbers(sentence);
+  final (t, w) = ruleType(text);
+  if (t == null || w <= 1) return null;
+  return mentionedLengths(text).length >= 2 ? t : null;
+}
 
 /// Pasos 1 a 4 del flujo de lectura hechos por la app (contradicciones,
 /// autocorrecciones, unidades, regionalismos y cifras sin sentido claro).
@@ -304,9 +315,22 @@ Understanding understand(String prompt,
 
   StructureType type;
   DataSource typeSource;
+  // un término aprendido de tus libros que es el núcleo de la frase (va antes
+  // que la palabra clave y no hay finalidad que diga otra cosa) decide
+  final learnedTerm = KnowledgeBase.active.typeFromTerms(text);
+  final bookHead = learnedTerm != null && purposeType(text) == null && () {
+    final t = canonicalize(normalize(text));
+    final at = keywordType(t).$3;
+    final m = RegExp('(?<![a-z])${RegExp.escape(normalize(learnedTerm.$1.term))}').firstMatch(t);
+    return rType == null || (m != null && m.start < at && keywordType(normalize(learnedTerm.$1.term)).$1 == null);
+  }();
   if (forceType != null) {
     type = forceType;
     typeSource = DataSource.user;
+  } else if (bookHead) {
+    type = learnedTerm.$2;
+    typeSource = DataSource.deduced;
+    notes.add('«${learnedTerm.$1.term}» es ${type.label.toLowerCase()} según lo aprendido de «${learnedTerm.$1.source}».');
   } else if (rType != null && (rWeight > 1 || eType == null || eType == rType || eMargin < 0.01)) {
     type = rType;
     typeSource = DataSource.text;
@@ -600,7 +624,9 @@ ReadingFlow _readingFlow(
       add(FlowStep.tipologia,
           '«${type.label}» por el significado de la petición${rType == null ? ' (no nombras la estructura)' : ''}.');
     case DataSource.deduced:
-      add(FlowStep.tipologia, '«${type.label}» como en una corrección tuya parecida.');
+      add(FlowStep.tipologia, notes.any((n) => n.contains('según lo aprendido'))
+          ? '«${type.label}» por un término aprendido de tus libros.'
+          : '«${type.label}» como en una corrección tuya parecida.');
     case DataSource.assumed:
       add(FlowStep.tipologia, 'No se reconoce la tipología: se toma «${type.label}». Cámbiala si no es.', FlowLevel.doubt);
   }
@@ -626,6 +652,11 @@ ReadingFlow _readingFlow(
   if (assumed.isNotEmpty) add(FlowStep.datos, 'Supuesto (valor habitual): ${assumed.join(', ')}.');
   final fixes = spanishNote(normalize(text));
   if (fixes != null) add(FlowStep.datos, fixes);
+  final learnedTerms = KnowledgeBase.active.termsIn(text);
+  if (learnedTerms.isNotEmpty) {
+    add(FlowStep.datos,
+        'Aprendido de tus libros: ${learnedTerms.take(3).map((t) => '«${t.term}» (${t.source})').join(', ')}.');
+  }
   final vocab = vocabularyHits(normalize(text));
   if (vocab.isNotEmpty) add(FlowStep.datos, 'Se entiende ${vocab.map((v) => '«${v.$1}» como ${v.$2}').join(', ')}.');
   // 4. ambigüedades y contradicciones

@@ -66,6 +66,7 @@ dependencies:
   ffi: $(ver ffi)
   http: $(ver http)
   crypto: $(ver crypto)
+  archive: $(ver archive)
 EOF
 cat "$W/pubspec.yaml"
 ( cd "$W" && dart pub get >/dev/null )

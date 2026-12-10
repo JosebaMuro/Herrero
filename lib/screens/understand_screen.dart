@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../ai/remote_settings.dart';
 import '../ai/comprehension.dart';
+import '../ai/knowledge_store.dart';
 import '../ai/learned_examples.dart';
 import '../ai/local_text.dart';
 import '../ai/model_gate.dart';
@@ -166,7 +167,14 @@ class _UnderstandScreenState extends State<UnderstandScreen> {
   /// Si el usuario ha corregido la ficha, la guarda como ejemplo para el LLM
   /// (con lo que dice el texto y lo cambiado; no los valores de serie).
   void _learn() {
+    // autoaprendizaje: lo que se calcula queda como ficha confirmada (sin los valores de serie)
+    KnowledgeStore.instance.confirm(widget.prompt, fichaJson(u.type, _ficha(const {DataSource.text, DataSource.user, DataSource.deduced, DataSource.ai}))).ignore();
     if (_overrides.isEmpty && _forced == null) return;
+    LearnedExamples.instance.add(widget.prompt, fichaJson(u.type, _ficha(const {DataSource.user, DataSource.text}))).ignore();
+  }
+
+  /// Datos de la ficha cuyo origen está en [keepFrom].
+  Map<String, Object> _ficha(Set<DataSource> keepFrom) {
     final s = u.spec;
     final all = <String, Object>{
       'length': s.length,
@@ -180,11 +188,10 @@ class _UnderstandScreenState extends State<UnderstandScreen> {
       'levels': s.levels,
       'variant': s.variant.split(' · ').first.trim(),
     };
-    final keep = <String, Object>{
+    return <String, Object>{
       for (final e in all.entries)
-        if (u.sources[e.key] == DataSource.user || u.sources[e.key] == DataSource.text) e.key: e.value
+        if (keepFrom.contains(u.sources[e.key])) e.key: e.value
     };
-    LearnedExamples.instance.add(widget.prompt, fichaJson(u.type, keep)).ignore();
   }
 
   // --- edición de la ficha ----------------------------------------------------
