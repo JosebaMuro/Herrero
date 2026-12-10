@@ -955,7 +955,10 @@ class _ProfileField extends StatelessWidget {
       optionsBuilder: (t) {
         final q = t.text.toUpperCase().replaceAll(' ', '');
         if (q.isEmpty || q == 'AUTOMÁTICO') return ['Automático', ...names.take(40)];
-        return ['Automático', ...names.where((n) => n.toUpperCase().replaceAll(' ', '').contains(q)).take(40)];
+        // primero los que empiezan así («HEA2» → HEA 200… antes que «Inox…»), luego los que lo contienen
+        final hit = names.where((n) => n.toUpperCase().replaceAll(' ', '').contains(q)).toList();
+        final first = hit.where((n) => n.toUpperCase().replaceAll(' ', '').startsWith(q));
+        return ['Automático', ...{...first, ...hit}.take(40)];
       },
       onSelected: (v) => onChanged(v == 'Automático' ? '' : v),
       fieldViewBuilder: (context, c, f, submit) => TextField(
