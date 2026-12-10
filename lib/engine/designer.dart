@@ -9,6 +9,7 @@ import 'normativa.dart';
 import 'parser.dart';
 import 'profiles.dart';
 import 'site.dart';
+import 'steel_sections.dart';
 import 'vocabulary.dart';
 
 part 'designer_drawing.dart';
@@ -66,7 +67,9 @@ List<SteelProfile> _prefCands(String pref, List<SteelProfile> cands) {
     'flat' => [ProfileFamily.flat],
     _ => <ProfileFamily>[],
   };
-  final list = [for (final f in fams) ...tableFor(f)];
+  // series del prontuario que la app no elige sola (HEA, HEM, IPN, UPE, C, Z…)
+  final series = fams.isEmpty ? seriesById(pref) : null;
+  final list = series != null ? series.profiles : [for (final f in fams) ...tableFor(f)];
   // se respetan los tamaños mínimos del diseño cuando la familia coincide
   final minH = cands.isEmpty ? 0.0 : cands.map((p) => p.h).reduce(math.min);
   final filtered = list.where((p) => p.h >= minH * 0.8).toList();

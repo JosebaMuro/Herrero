@@ -213,6 +213,33 @@ no tener varios documentos en memoria. `buildPdf` (proyecto completo) usa todos 
   invertida (altura exterior, vuelo y cara interior anclada al peto), listones horizontales y, si se
   piden tiestos, vuelo intermedio con dos redondos. Variante `sobre peto` (· tiestos).
 
+### 9.2 bis Prontuario, diccionario y embedding del oficio (v4.3.0-n)
+
+- `engine/steel_sections.dart`: `sectionSeries` (19 series: IPE, IPN, HEA, HEB, HEM, UPN, UPE, L,
+  L desigual, T, SHS, RHS, CHS, redondo, cuadradillo, llanta, C, Z, omega) y `commercialProfiles`
+  (más de 500 perfiles). Las series nuevas calculan A, Iy, Iz, Wpl,y y kg/m con la geometría del
+  prontuario (rectángulos + acuerdos de laminación; conformados por la línea media); la prueba
+  `steel_sections_test.dart` las contrasta con los valores tabulados (< 3 %). Se mapean a las
+  familias de siempre (`ProfileFamily`) para el dibujo y las curvas de pandeo. `tableFor` no
+  cambia: la app sigue eligiendo sola entre las series de cálculo; las demás se usan cuando el
+  usuario las pide (`_profileIn` en parser.dart, `_prefCands` en designer.dart con `seriesById`).
+  `allProfiles`/`profileByName` buscan en todo el prontuario.
+- `profiles.dart`: 33 grados (`allGrades`) y `gradeFromText` con S235J0/J2, S275N, S355N/M, S420M,
+  S460M, S355J0W, S235JRH/S275J0H/S355J2H, S280GD/S350GD, inox 304L/316L/430/dúplex y aluminios
+  6063/6061/6005A/5083. Corregido: St 37 es S235 (antes S275).
+- Diccionario: unas 250 palabras más en `tradeWords`, 30 términos de glosario y nombres antiguos
+  (IPB/IPBl/IPBv, doble te). `commonSpanishGuard` regenerada (1283 palabras) uniendo la anterior con
+  las de es_50k que cambiaría el corrector.
+- `engine/domain_embedding.dart`: embedding del oficio sin modelos. 66 conceptos (qué se construye,
+  para qué, qué protege, piezas, perfiles, materiales) reconocidos tras `canonicalize`, más raíces de
+  palabra por hash (512 dimensiones). Lo nombrado primero (antes de con/sin/para/sobre/en…) pesa
+  ×1,8. Prototipos por tipología a partir de `typeIntents`, palabras clave, descripción y ejemplo de
+  `typologies` (+ `_extraProtos`); peso de concepto por en cuántas tipologías aparece. `domainRank`
+  da el ranking cuando no hay modelo (`understand` lo usa si `ranking` viene vacío);
+  `fuseRankings` suma 0,06 × parecido del oficio al de jina/e5 o el endpoint;
+  `nearestExamples` suma 0,3 × `domainSimilarity`. Banco: 193 / 193 tipologías solo con este
+  embedding (e5-small solo daba 106 / 155).
+
 ### 9.3 Emplazamiento: terreno y superficie (`engine/site.dart`, v4.3.0-h)
 
 - `readSite(t, type:)` lee de la petición (normalizada y canonicalizada) un `SiteConditions`:

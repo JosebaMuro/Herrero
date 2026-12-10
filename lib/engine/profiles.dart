@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'steel_sections.dart';
+
 /// Familia de perfil comercial.
 enum ProfileFamily { ipe, heb, shs, angle, upn, rhs, round, chs, flat }
 
@@ -373,17 +375,17 @@ final List<SteelProfile> flatTable = [
     _flat(w, t),
 ];
 
-/// Todos los perfiles del catálogo.
-List<SteelProfile> get allProfiles => [for (final f in ProfileFamily.values) ...tableFor(f)];
+/// Todos los perfiles del catálogo: las series de cálculo y el prontuario
+/// completo (HEA, HEM, IPN, UPE, angulares desiguales, T, conformados…).
+List<SteelProfile> get allProfiles => commercialProfiles;
+
+Map<String, SteelProfile>? _byName;
+String _nameKey(String s) => s.toUpperCase().replaceAll(RegExp(r'[\s.]'), '').replaceAll(',', '.');
 
 /// Busca un perfil por su designación ("HEB 220", "SHS 100x4", "IPE300").
 SteelProfile? profileByName(String n) {
-  String k(String s) => s.toUpperCase().replaceAll(RegExp(r'[\s.]'), '').replaceAll(',', '.');
-  final key = k(n);
-  for (final p in allProfiles) {
-    if (k(p.name) == key) return p;
-  }
-  return null;
+  final m = _byName ??= {for (final p in allProfiles.reversed) _nameKey(p.name): p};
+  return m[_nameKey(n)];
 }
 
 /// Tipo de material estructural.
@@ -473,24 +475,154 @@ const alu6082 = SteelGrade('Aluminio EN AW-6082 T6', 250, 290, 1.0,
         'desmontables.',
     weld: '131 (MIG) hilo AlMg5 (ER5356), gas Ar; resistencia en zona afectada ≈ 50 % (EN 1999-1-1)');
 
-const allGrades = [s235, s275, s275j0, s275j2, s355jr, s355j0, s355, s355w, inox304, inox316, alu6060, alu6082];
+// --- Más aceros de construcción (EN 10025-2/-3/-4/-5) ---------------------
+const s235j0 = SteelGrade('S235J0', 235, 360, 0.80, description: 'S235 con tenacidad garantizada a 0 °C.');
+const s235j2 = SteelGrade('S235J2', 235, 360, 0.80, description: 'S235 con tenacidad a −20 °C.');
+const s275n = SteelGrade('S275N/NL', 275, 370, 0.85,
+    norm: 'EN 10025-3', description: 'Acero normalizado de grano fino: muy buena tenacidad y soldabilidad (NL a −50 °C).');
+const s355n = SteelGrade('S355N/NL', 355, 470, 0.90,
+    norm: 'EN 10025-3',
+    description: 'Acero normalizado de grano fino de alta resistencia: puentes, grúas y estructuras a baja temperatura.',
+    weld: '135 (MAG) hilo G 46 4 M21 4Si1 / 111 electrodo E 46 4 B');
+const s355m = SteelGrade('S355M/ML', 355, 470, 0.90,
+    norm: 'EN 10025-4',
+    description: 'Acero termomecánico de grano fino: poco carbono equivalente, se suelda con poco o ningún precalentamiento.',
+    weld: '135 (MAG) hilo G 46 4 M21 4Si1 / 111 electrodo E 46 4 B');
+const s420m = SteelGrade('S420M/ML', 420, 520, 1.0,
+    norm: 'EN 10025-4',
+    description: 'Acero termomecánico de muy alta resistencia: grandes luces y pilares esbeltos con menos peso.',
+    weld: '135 (MAG) hilo G 50 4 M21 Mn3Ni1 / 111 electrodo E 50 4 B; precalentar según EN 1011-2');
+const s460m = SteelGrade('S460M/ML', 460, 540, 1.0,
+    norm: 'EN 10025-4',
+    description: 'Acero termomecánico de altísima resistencia (pilares de edificios altos, puentes, grúas).',
+    weld: '135 (MAG) hilo G 55 4 M21 Mn3Ni1Mo / 111 electrodo E 55 4 B; precalentar y controlar el aporte de calor');
+const s355j0w = SteelGrade('S355J0W (corten)', 355, 490, 0.90,
+    kind: MaterialKind.weathering,
+    norm: 'EN 10025-5',
+    description: 'Acero autopatinable con tenacidad a 0 °C: fachadas, celosías y mobiliario urbano de corten.',
+    weld: '135 (MAG) hilo patinable G 46 4 M21 Z (ER80S-Ni1 / ER80S-W)');
+// --- Tubos estructurales (EN 10219 en frío / EN 10210 en caliente) ----------
+const s235jrh = SteelGrade('S235JRH', 235, 360, 0.80,
+    norm: 'EN 10219 / EN 10210', description: 'Acero de tubo estructural de uso general (cerrajería, barandillas).');
+const s275j0h = SteelGrade('S275J0H', 275, 430, 0.85,
+    norm: 'EN 10219 / EN 10210', description: 'Acero de tubo estructural más habitual en pilares y vigas de tubo.');
+const s355j2h = SteelGrade('S355J2H', 355, 490, 0.90,
+    norm: 'EN 10219 / EN 10210',
+    description: 'Tubo estructural de alta resistencia con tenacidad a −20 °C: celosías y pórticos de tubo.',
+    weld: '135 (MAG) hilo G 46 4 M21 4Si1 / 111 electrodo E 46 4 B');
+// --- Chapa galvanizada para perfiles conformados (EN 10346) -----------------
+const s280gd = SteelGrade('S280GD+Z275', 280, 360, 0.85,
+    norm: 'EN 10346 / EN 1993-1-3',
+    description: 'Chapa galvanizada en continuo para correas C/Z, omegas y chapa colaborante.',
+    weld: 'Mejor atornillado o remachado; si se suelda, 135 (MAG) con poco aporte y reparar el zinc con pintura rica en zinc');
+const s350gd = SteelGrade('S350GD+Z275', 350, 420, 0.90,
+    norm: 'EN 10346 / EN 1993-1-3',
+    description: 'Chapa galvanizada de alta resistencia para correas conformadas de nave.',
+    weld: 'Mejor atornillado; si se suelda, 135 (MAG) con poco aporte y reparar el zinc');
+// --- Más inoxidables (EN 10088-4 / EN 1993-1-4) -----------------------------
+const inox304l = SteelGrade('Inox 1.4307 (AISI 304L)', 200, 500, 1.0,
+    e: 200000,
+    density: 7900,
+    kind: MaterialKind.stainless,
+    norm: 'EN 10088-4 / EN 1993-1-4',
+    description: 'Inoxidable austenítico de bajo carbono: no se sensibiliza al soldar piezas gruesas.',
+    weld: '141 (TIG) o 131 (MIG) varilla/hilo 19 9 L Si (ER308LSi), gas Ar; decapado y pasivado');
+const inox316l = SteelGrade('Inox 1.4404 (AISI 316L)', 220, 520, 1.0,
+    e: 200000,
+    density: 8000,
+    kind: MaterialKind.stainless,
+    norm: 'EN 10088-4 / EN 1993-1-4',
+    description: 'Inoxidable con molibdeno y bajo carbono: ambiente marino y piscinas con mucha soldadura.',
+    weld: '141 (TIG) o 131 (MIG) varilla/hilo 19 12 3 L Si (ER316LSi), gas Ar; decapado y pasivado');
+const inox430 = SteelGrade('Inox 1.4016 (AISI 430)', 260, 450, 1.0,
+    e: 220000,
+    density: 7700,
+    kind: MaterialKind.stainless,
+    norm: 'EN 10088-4 / EN 1993-1-4',
+    description: 'Inoxidable ferrítico (magnético), más barato: interiores y decoración; no apto para exteriores agresivos.',
+    weld: '141 (TIG) varilla 19 9 L o 18 L Nb, poco aporte de calor (crece el grano)');
+const duplex = SteelGrade('Inox dúplex 1.4462 (2205)', 460, 640, 1.0,
+    e: 200000,
+    density: 7800,
+    kind: MaterialKind.stainless,
+    norm: 'EN 10088-4 / EN 1993-1-4',
+    description: 'Inoxidable dúplex: el doble de resistente que el 304 y muy resistente a cloruros (puertos, depuradoras).',
+    weld: '141 (TIG) o 131 (MIG) hilo 22 9 3 N L (ER2209), gas Ar + N2; controlar el aporte de calor');
+// --- Más aluminios (EN 755-2 / EN 485-2 / EN 1999-1-1) ----------------------
+const alu6063 = SteelGrade('Aluminio EN AW-6063 T6', 160, 195, 1.0,
+    e: 70000,
+    density: 2700,
+    kind: MaterialKind.aluminium,
+    norm: 'EN 755-2 / EN 1999-1-1',
+    description: 'Aleación de extrusión de buen acabado (anodizado y lacado): carpintería, barandillas y pérgolas.',
+    weld: '131 (MIG) hilo AlSi5 (ER4043) o AlMg5 (ER5356), gas Ar');
+const alu6061 = SteelGrade('Aluminio EN AW-6061 T6', 240, 260, 1.0,
+    e: 70000,
+    density: 2700,
+    kind: MaterialKind.aluminium,
+    norm: 'EN 755-2 / EN 1999-1-1',
+    description: 'Aleación estructural de extrusión y mecanizado: plataformas, pasarelas y bastidores.',
+    weld: '131 (MIG) hilo AlMg5 (ER5356), gas Ar; resistencia en zona afectada ≈ 50 %');
+const alu6005 = SteelGrade('Aluminio EN AW-6005A T6', 225, 270, 1.0,
+    e: 70000,
+    density: 2700,
+    kind: MaterialKind.aluminium,
+    norm: 'EN 755-2 / EN 1999-1-1',
+    description: 'Aleación para perfiles huecos estructurales de extrusión (tubos y perfiles de pasarela).',
+    weld: '131 (MIG) hilo AlMg5 (ER5356), gas Ar');
+const alu5083 = SteelGrade('Aluminio EN AW-5083 H111', 125, 275, 1.0,
+    e: 70000,
+    density: 2660,
+    kind: MaterialKind.aluminium,
+    norm: 'EN 485-2 / EN 1999-1-1',
+    description: 'Aleación naval de chapa: no pierde resistencia al soldar; ambiente marino.',
+    weld: '131 (MIG) hilo AlMg4,5Mn (ER5183), gas Ar');
+
+const allGrades = [
+  s235, s235j0, s235j2, s275, s275j0, s275j2, s275n, s355jr, s355j0, s355, s355n, s355m, s420m, s460m, //
+  s235jrh, s275j0h, s355j2h, s280gd, s350gd, s355w, s355j0w, //
+  inox304, inox304l, inox316, inox316l, inox430, duplex, //
+  alu6060, alu6063, alu6061, alu6005, alu6082, alu5083,
+];
 
 /// Material indicado en un texto normalizado (minúsculas, sin tildes). Null si no se indica.
 SteelGrade? gradeFromText(String t) {
   bool h(String re) => RegExp(re).hasMatch(t);
-  if (h(r'aluminio|(?<![a-z])alu(?![a-z])|6082|6061|6060|6063')) {
-    return h(r'6082|6061|estructural') ? alu6082 : alu6060;
+  if (h(r'aluminio|(?<![a-z])alu(?![a-z])|(?<![0-9])(?:6082|6061|6060|6063|6005a?|5083)(?![0-9])')) {
+    if (h(r'5083|naval')) return alu5083;
+    if (h(r'6063')) return alu6063;
+    if (h(r'6061')) return alu6061;
+    if (h(r'6005')) return alu6005;
+    return h(r'6082|estructural') ? alu6082 : alu6060;
   }
-  if (h(r'inox|1\.4401|1\.4404|aisi ?316|(?<![0-9])316l?(?![0-9])')) {
-    return h(r'316|1\.440|marin|piscina|costa') ? inox316 : inox304;
+  if (h(r'duplex|(?<![0-9])2205(?![0-9])|1\.4462')) return duplex;
+  if (h(r'inox|1\.4[0-9]{3}|aisi ?(?:304|316|430)|(?<![0-9])316l?(?![0-9])|(?<![0-9])304l(?![0-9])')) {
+    if (h(r'(?<![0-9])430(?![0-9])|1\.4016|ferritic')) return inox430;
+    if (h(r'316 ?l|1\.4404')) return inox316l;
+    if (h(r'316|1\.4401|marin|piscina|costa')) return inox316;
+    if (h(r'304 ?l|1\.4307')) return inox304l;
+    return inox304;
   }
-  if (h(r'corten|patinable|s355j2w|s355j0w')) return s355w;
+  if (h(r's355\s*j0\s*w')) return s355j0w;
+  if (h(r'corten|patinable|s355\s*j2\s*w|cor-ten')) return s355w;
+  if (h(r's280\s*gd')) return s280gd;
+  if (h(r's350\s*gd|s320\s*gd|galvanizada en continuo')) return s350gd;
+  if (h(r's460')) return s460m;
+  if (h(r's420')) return s420m;
+  if (h(r's355\s*j2\s*h')) return s355j2h;
+  if (h(r's355\s*(?:nl?)(?![a-z])')) return s355n;
+  if (h(r's355\s*(?:ml?)(?![a-z])')) return s355m;
   if (h(r's355\s*jr')) return s355jr;
   if (h(r's355\s*j0')) return s355j0;
   if (h(r's355')) return s355;
+  if (h(r's275\s*j0\s*h')) return s275j0h;
+  if (h(r's275\s*(?:nl?)(?![a-z])')) return s275n;
   if (h(r's275\s*j2')) return s275j2;
   if (h(r's275\s*j0')) return s275j0;
   if (h(r's275')) return s275;
+  if (h(r's235\s*jrh')) return s235jrh;
+  if (h(r's235\s*j2')) return s235j2;
+  if (h(r's235\s*j0')) return s235j0;
   if (h(r's235')) return s235;
   return null;
 }

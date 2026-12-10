@@ -9,6 +9,7 @@ import '../engine/model.dart';
 import '../engine/normativa.dart';
 import '../engine/parser.dart';
 import '../engine/profiles.dart';
+import '../engine/steel_sections.dart';
 import '../engine/vocabulary.dart';
 
 /// Consulta de lo que la app entiende: tipologías, materiales y vocabulario.
@@ -19,19 +20,20 @@ class CatalogScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 5,
+      length: 6,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Qué entiende Herrero'),
           bottom: const TabBar(isScrollable: true, tabAlignment: TabAlignment.center, tabs: [
             Tab(text: 'Estructuras', icon: Icon(Icons.foundation)),
             Tab(text: 'Materiales', icon: Icon(Icons.layers)),
+            Tab(text: 'Perfiles', icon: Icon(Icons.view_column)),
             Tab(text: 'Vocabulario', icon: Icon(Icons.menu_book)),
             Tab(text: 'Normativa', icon: Icon(Icons.gavel)),
             Tab(text: 'Formación', icon: Icon(Icons.school)),
           ]),
         ),
-        body: const TabBarView(children: [_Typologies(), _Materials(), _Glossary(), _Norms(), _Training()]),
+        body: const TabBarView(children: [_Typologies(), _Materials(), _Sections(), _Glossary(), _Norms(), _Training()]),
       ),
     );
   }
@@ -164,6 +166,70 @@ class _MaterialsState extends State<_Materials> {
                   ),
                 ),
             ],
+        ]),
+      ),
+    ]);
+  }
+}
+
+/// Prontuario: todas las series de perfiles con sus propiedades.
+class _Sections extends StatefulWidget {
+  const _Sections();
+  @override
+  State<_Sections> createState() => _SectionsState();
+}
+
+class _SectionsState extends State<_Sections> {
+  String _q = '';
+  static String _f(double v, [int d = 1]) => v.toStringAsFixed(v >= 1000 ? 0 : d).replaceAll('.', ',');
+
+  bool _hit(SectionSeries s, String q) =>
+      q.isEmpty ||
+      normalize(s.title).contains(q) ||
+      s.aka.any((a) => a.contains(q)) ||
+      s.profiles.any((p) => normalize(p.name).replaceAll(' ', '').contains(q.replaceAll(' ', '')));
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final q = normalize(_q.trim());
+    final list = sectionSeries.where((s) => _hit(s, q)).toList();
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+        child: TextField(
+          decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.search), hintText: 'Buscar perfil (HEA 200, UPE, correa Z, 80x40…)'),
+          onChanged: (v) => setState(() => _q = v),
+        ),
+      ),
+      Expanded(
+        child: ListView(padding: const EdgeInsets.all(12), children: [
+          if (q.isEmpty)
+            Text('${allProfiles.length} perfiles. Pídelos por su nombre en la descripción («pilares HEA 240», '
+                '«correas Z 200x70x20x2,5», «zancas UPE 200») y la app los calcula. '
+                'A cm² · Iy, Iz cm⁴ · Wpl,y cm³ · peso kg/m.',
+                style: TextStyle(color: cs.onSurfaceVariant)),
+          for (final s in list)
+            Card(
+              child: ExpansionTile(
+                title: Text(s.title, style: const TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text('${s.norm} · ${s.range}', maxLines: 2, overflow: TextOverflow.ellipsis),
+                childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(s.description),
+                  Text('Usos: ${s.uses.join(', ')}.'),
+                  Text('También se entiende: ${s.aka.join(', ')}.', style: TextStyle(color: cs.onSurfaceVariant)),
+                  const SizedBox(height: 6),
+                  for (final p in s.profiles)
+                    if (q.isEmpty || _hit(SectionSeries(s.id, s.name, s.title, s.shape, s.norm, '', const [], const [], [p]), q) ||
+                        normalize(s.title).contains(q) || s.aka.any((a) => a.contains(q)))
+                      Text('${p.name}  ·  ${_f(p.kgm)} kg/m · A ${_f(p.area)} · Iy ${_f(p.iy)} · Iz ${_f(p.iz)} · Wpl ${_f(p.wply)}',
+                          style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()], fontSize: 12.5)),
+                ],
+              ),
+            ),
         ]),
       ),
     ]);

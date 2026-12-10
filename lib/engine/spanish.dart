@@ -68,6 +68,35 @@ const List<String> tradeWords = [
   'regulable', 'regulables', 'nivelable', 'nivelables', 'nivelacion', 'irregular', 'bajante', 'bajantes',
   'arqueta', 'arquetas', 'alcorque', 'alcorques', 'canalon', 'canalones', 'sumidero', 'imbornal', 'claraboya',
   'lucernario', 'bordillo', 'bordillos', 'dilatacion', 'adosado', 'adosada', 'adosados', 'adosadas',
+  // prontuario: series de perfiles, barras y chapas
+  'angulares', 'cantonera', 'cantoneras', 'platabanda', 'platabandas', 'fleje', 'flejes', 'llanta', 'llantas',
+  'redondos', 'varilla', 'varillas', 'corrugado', 'corrugados', 'roscada', 'roscadas', 'esparrago', 'esparragos',
+  'omega', 'omegas', 'zeta', 'zetas', 'conformado', 'conformados', 'conformada', 'laminado', 'laminados', 'laminada',
+  'perfileria', 'tuberia', 'ovalado', 'eliptico', 'macizo', 'maciza', 'macizos', 'chapon', 'palastro', 'plancha',
+  'damero', 'deploye', 'desplegado', 'prelacada', 'prelacado', 'cuadradillos', 'pletinas', 'rectangular',
+  'rectangulares', 'cuadrado', 'cuadrados', 'circular', 'ovalados', 'redondo', 'extrusion', 'extruido', 'extruidos',
+  'alveolar', 'alveolada', 'armada', 'armadas', 'empresillado', 'empresillados', 'cajon', 'presillas', 'castellada',
+  // aceros y aleaciones
+  'duplex', 'ferritico', 'austenitico', 'patinable', 'autopatinable', 'termomecanico', 'normalizado', 'aleacion',
+  'aleaciones', 'anodizado', 'anodizada', 'zincado', 'tenacidad', 'soldabilidad', 'limite', 'elastico',
+  // elementos y piezas de estructura
+  'jacena', 'jacenas', 'cumbrera', 'alero', 'aleros', 'hastial', 'hastiales', 'faldon', 'faldones', 'limatesa',
+  'limahoya', 'canalon', 'celosia', 'celosias', 'montantes', 'diagonal', 'diagonales', 'riostra', 'riostras',
+  'arriostrado', 'arriostrada', 'contraviento', 'contravientos', 'tornapuntas', 'jabalcones', 'cartela', 'cartelas',
+  'rigidizador', 'rigidizadores', 'casquillo', 'casquillos', 'orejeta', 'orejetas', 'cubrejuntas', 'empotramiento',
+  'empotrado', 'empotrada', 'articulado', 'articulada', 'articulacion', 'mensula', 'mensulas', 'pilarillo',
+  'pilarillos', 'puntal', 'puntales', 'apeo', 'apeos', 'pedestal', 'cimentacion', 'perno', 'pernos', 'arandela',
+  'arandelas', 'tuerca', 'tuercas', 'carrilera', 'rodadura', 'larguero', 'largueros', 'travesano', 'travesanos',
+  'vierendeel', 'warren', 'pratt', 'cordones', 'nudo', 'nudos', 'pilarete', 'pilaretes', 'durmiente', 'durmientes',
+  'entramado', 'pescante', 'pescantes', 'bastidores', 'cercos', 'premarco', 'premarcos', 'cerchas',
+  // uniones, mecanizado y montaje
+  'atornillado', 'atornillada', 'atornillados', 'remachado', 'remache', 'remaches', 'pasante', 'pasantes',
+  'avellanado', 'taladro', 'taladros', 'taladrado', 'coliso', 'colisos', 'solape', 'solapado', 'tope', 'angulo',
+  'cizalla', 'plasma', 'oxicorte', 'granallado', 'granallada', 'chorreado', 'decapado', 'pasivado', 'montaje',
+  'izado', 'grua', 'andamio', 'nivelado', 'aplomado',
+  // cálculo
+  'flecha', 'pandeo', 'flexion', 'cortante', 'axil', 'momento', 'esbeltez', 'inercia', 'resistente', 'traccion',
+  'compresion', 'sobrecarga', 'prontuario', 'predimensionado', 'dimensionado', 'aprovechamiento',
 ];
 
 /// Palabras corrientes del castellano que se parecen a palabras del oficio y
