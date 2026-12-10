@@ -13,6 +13,7 @@ import 'steel_sections.dart';
 import 'vocabulary.dart';
 
 part 'designer_drawing.dart';
+part 'designer_drawing3d.dart';
 part 'designer_extra.dart';
 part 'designer_forms.dart';
 
