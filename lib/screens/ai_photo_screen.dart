@@ -103,7 +103,7 @@ class _AiPhotoScreenState extends State<AiPhotoScreen> {
   }
 
   Future<void> _prepare() async {
-    final size = mgr.size;
+    final size = mgr.effectiveSize;
     // Encuadre más cerrado que en el visor: cuanto más grande sale la estructura,
     // mejor conserva la IA los perfiles finos (a 384 px cada barrote son 1–2 píxeles).
     final c = widget.cam;
@@ -224,7 +224,7 @@ class _AiPhotoScreenState extends State<AiPhotoScreen> {
   /// fidelidad: la estructura sale la del render. Si el servicio no edita o cambia
   /// el encuadre, falla y se usa el modelo local.
   Future<(Uint8List, FidelityReport)> _remoteFaithful(RemoteLlmSettings s) async {
-    final size = mgr.size;
+    final size = mgr.effectiveSize;
     final render = _renderRgba!, mask = _renderMask!;
     final maskRgba = Uint8List(size * size * 4);
     for (var i = 0; i < mask.length; i++) {
@@ -468,7 +468,7 @@ class _AiPhotoScreenState extends State<AiPhotoScreen> {
           style: t.bodySmall,
         ),
       Text(
-        'Modelo: ${m?.name ?? '—'} · ${mgr.size} px · ${mgr.decision(ModelTask.photo).runsOn}. '
+        'Modelo: ${m?.name ?? '—'} · ${mgr.effectiveSize} px · ${mgr.decision(ModelTask.photo).runsOn}. '
         'La IA genera el entorno, la luz y los materiales; la estructura (geometría, piezas, medidas y '
         'posición) es siempre la del render 3D y se comprueba al terminar. Las medidas y perfiles válidos '
         'son los de los planos.',

@@ -438,7 +438,7 @@ class _DeviceCard extends StatelessWidget {
           const SizedBox(height: 10),
           Text.rich(TextSpan(children: [
             const TextSpan(text: 'Recomendado: ', style: TextStyle(fontWeight: FontWeight.bold)),
-            TextSpan(text: '${rec.name} a ${dev.recommendedSize} px. '),
+            TextSpan(text: '${rec.name} a ${dev.recommendedSizeFor(rec)} px. '),
             TextSpan(
                 text: rec.tinyVae
                     ? 'Es el más equilibrado en memoria y velocidad para este dispositivo.'
@@ -634,21 +634,33 @@ class _SettingsCard extends StatelessWidget {
           const SizedBox(height: 12),
           Text('Resolución', style: t.labelLarge),
           const SizedBox(height: 6),
-          SegmentedButton<int>(
-            segments: const [
-              ButtonSegment(value: 384, label: Text('384 px · rápida')),
-              ButtonSegment(value: 512, label: Text('512 px · detalle')),
-            ],
-            selected: {mgr.size},
-            onSelectionChanged: (v) {
-              mgr.size = v.first;
-              mgr.savePrefs();
-            },
-          ),
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text('Recomendada para tu equipo: ${dev.recommendedSize} px', style: t.bodySmall),
-          ),
+          Builder(builder: (_) {
+            final m = mgr.active ?? dev.recommended(ModelTask.photo);
+            String label(int px) => switch (px) {
+                  384 => '384 px · rápida',
+                  512 => '512 px · detalle',
+                  768 => '768 px · rápida',
+                  _ => '$px px · máximo detalle',
+                };
+            final cur = m.isSana ? mgr.sanaSize : mgr.size;
+            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SegmentedButton<int>(
+                segments: [for (final px in m.sizes) ButtonSegment(value: px, label: Text(label(px)))],
+                selected: {m.sizes.contains(cur) ? cur : m.sizes.last},
+                onSelectionChanged: (v) {
+                  mgr.setSize(v.first, m);
+                  mgr.savePrefs();
+                },
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                    'Recomendada para tu equipo con «${m.name}»: ${dev.recommendedSizeFor(m)} px'
+                    '${m.isSana ? '' : ' (para más de 512 px usa el modelo de alta resolución, SANA-Sprint)'}',
+                    style: t.bodySmall),
+              ),
+            ]);
+          }),
           const SizedBox(height: 14),
           Text('Realismo del entorno de la foto', style: t.labelLarge),
           const SizedBox(height: 6),

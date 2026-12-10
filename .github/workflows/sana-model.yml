@@ -1,0 +1,68 @@
+name: Convertir modelo IA (SANA-Sprint DiT 1024 px → ONNX)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - scripts/convert_sana_sprint.py
+      - .github/workflows/sana-model.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sana-model
+  cancel-in-progress: false
+
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - name: Liberar disco y añadir memoria de intercambio
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift /usr/local/.ghcup
+          sudo docker image prune -af || true
+          df -h / /mnt
+          free -g
+          # Gemma-2-2B en fp32 ocupa ~10,5 GB: con 16 GB de RAM hace falta intercambio
+          sudo swapoff -a || true
+          FREE_MNT=$(df --output=avail -BG /mnt | tail -1 | tr -dc 0-9)
+          if [ "${FREE_MNT:-0}" -gt 30 ]; then SW=/mnt/swapfile; else SW=/swapfile; fi
+          sudo fallocate -l 24G $SW && sudo chmod 600 $SW && sudo mkswap $SW && sudo swapon $SW
+          free -g
+          df -h / /mnt
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Dependencias
+        run: |
+          # torch 2.5 no exporta modelos de más de 2 GB sin plegar constantes: se usa el actual (CPU)
+          pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
+          pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu torch accelerate "diffusers==0.35.2" "transformers==4.46.3" "onnx==1.17.0" "onnxruntime==1.20.1" "numpy<2.2" pillow safetensors huggingface_hub sentencepiece protobuf
+      - name: Convertir, cuantizar y comprobar con ONNX Runtime 1.20.1
+        run: python scripts/convert_sana_sprint.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: muestras-sana
+          path: out_sana/sample_*.png
+      - name: Publicar en release de modelos
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: models-sana-v1
+          name: Modelos IA – SANA-Sprint 0.6B 1024 px (DiT) v1
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          make_latest: false
+          body: |
+            Generador de alta resolución (hasta 1024 x 1024 px) para la "Foto IA" local de Herrero (Ajustes → Modelos IA).
+            SANA-Sprint 0.6B de NVIDIA (transformador de difusión DiT con atención lineal, 1-2 pasos, licencia Apache-2.0),
+            con el codificador de texto Gemma-2-2B-IT (condiciones de uso de Gemma) y el autoencoder DC-AE f32c32 (MIT).
+            Convertidos a ONNX por `scripts/convert_sana_sprint.py`: texto en int4 por bloques, generador con pesos int8
+            por canal y cálculo en fp32. Comprobados con ONNX Runtime 1.20.1 contra PyTorch (ver manifest.json).
+          files: |
+            out_sana/*.onnx
+            out_sana/sana_tokenizer.json
+            out_sana/manifest.json
