@@ -398,7 +398,9 @@ FidelityReport checkFidelity(Float32List render, Uint8List mask, Float32List pho
 /// devuelve la composición sin armonizar, que tiene la estructura exacta.
 (Float32List, FidelityReport) finishFaithful(
     Float32List render, Uint8List mask, Float32List comp, Float32List harmonized, int size) {
-  final out = guard(comp, harmonized, mask, size);
+  // los radios están pensados para 512 px: a 768–1024 px (SANA) crecen con la imagen
+  final k = size / 512;
+  final out = k <= 1 ? guard(comp, harmonized, mask, size) : guard(comp, harmonized, mask, size, radius: (2 * k).round(), reach: (6 * k).round());
   final rep = checkFidelity(render, mask, out, size);
   if (rep.ok) return (out, rep);
   return (comp, checkFidelity(render, mask, comp, size));

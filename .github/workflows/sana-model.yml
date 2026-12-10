@@ -39,7 +39,7 @@ jobs:
       - name: Dependencias
         run: |
           pip install --no-cache-dir torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
-          pip install --no-cache-dir "diffusers==0.35.2" "transformers==4.46.3" "onnx==1.17.0" "onnxruntime==1.20.1" "numpy<2.2" pillow accelerate safetensors huggingface_hub sentencepiece protobuf
+          pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu torch==2.5.1 "accelerate==1.1.1" "diffusers==0.35.2" "transformers==4.46.3" "onnx==1.17.0" "onnxruntime==1.20.1" "numpy<2.2" pillow safetensors huggingface_hub sentencepiece protobuf
       - name: Convertir, cuantizar y comprobar con ONNX Runtime 1.20.1
         run: python scripts/convert_sana_sprint.py
       - uses: actions/upload-artifact@v4

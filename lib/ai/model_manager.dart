@@ -27,6 +27,7 @@ const modelsRelease = 'https://github.com/JosebaMuro/Herrero/releases/download/m
 const ocrRelease = 'https://github.com/JosebaMuro/Herrero/releases/download/models-ocr-v1';
 const vlmRelease = 'https://github.com/JosebaMuro/Herrero/releases/download/models-vlm-v1';
 const reasonRelease = 'https://github.com/JosebaMuro/Herrero/releases/download/models-reason-v1';
+const sanaRelease = 'https://github.com/JosebaMuro/Herrero/releases/download/models-sana-v1';
 const reasonEsRelease = 'https://github.com/JosebaMuro/Herrero/releases/download/models-reason-es-v1';
 
 /// Paso de la app que usa un modelo de IA.
@@ -88,6 +89,11 @@ class ModelVariant {
   final String subdir; // carpeta local
   final List<String>? fileList;
   final List<(String, String)>? partList;
+
+  /// Familia del generador de la foto: 'sdturbo' (UNet, hasta 512 px) o 'sana'
+  /// (DiT SANA-Sprint, hasta 1024 px).
+  final String family;
+  final String tokenizerFile;
   const ModelVariant({
     required this.id,
     required this.task,
@@ -108,7 +114,14 @@ class ModelVariant {
     this.subdir = 'sdturbo',
     this.fileList,
     this.partList,
+    this.family = 'sdturbo',
+    this.tokenizerFile = '',
   });
+
+  bool get isSana => family == 'sana';
+
+  /// Resoluciones que admite (lado en px).
+  List<int> get sizes => isSana ? const [768, 1024] : const [384, 512];
 
   List<String> get files =>
       fileList ?? [textEncoderFile, unetFile, vaeEncoderFile, vaeDecoderFile, 'vocab.json', 'merges.txt'];
@@ -153,6 +166,43 @@ const catalog = <ModelVariant>[
     quality: 'Muy buena',
     speed: 'Rápida',
     approxBytes: 1600000000,
+  ),
+  ModelVariant(
+    id: 'sana-sprint',
+    task: ModelTask.photo,
+    name: 'Alta resolución · SANA-Sprint (DiT)',
+    summary:
+        'SANA-Sprint 0.6B de NVIDIA (Apache-2.0): transformador de difusión (DiT) que genera fotos de hasta '
+        '1024 x 1024 px en 1-2 pasos, con más detalle en el acero, las juntas y el entorno. Texto con Gemma-2-2B '
+        '(int4). Para PC con 16 GB de RAM o con 12 GB y tarjeta gráfica.',
+    textEncoderFile: 'sana_text_encoder_int4.onnx',
+    unetFile: 'sana_transformer_int8.onnx',
+    vaeEncoderFile: 'dcae_encoder.onnx',
+    vaeDecoderFile: 'dcae_decoder.onnx',
+    tokenizerFile: 'sana_tokenizer.json',
+    family: 'sana',
+    minRamGb: 12,
+    recRamGb: 16,
+    pcOnly: true,
+    quality: 'Excelente · hasta 1024 px',
+    speed: 'Media (1-2 min en CPU, segundos con GPU)',
+    approxBytes: 2900000000,
+    release: sanaRelease,
+    subdir: 'sana',
+    fileList: [
+      'sana_text_encoder_int4.onnx',
+      'sana_transformer_int8.onnx',
+      'dcae_encoder.onnx',
+      'dcae_decoder.onnx',
+      'sana_tokenizer.json',
+    ],
+    partList: [
+      ('Codificador de texto (Gemma-2-2B int4)', 'sana_text_encoder_int4.onnx'),
+      ('Generador de imagen (DiT SANA-Sprint int8)', 'sana_transformer_int8.onnx'),
+      ('Codificador de imagen (DC-AE)', 'dcae_encoder.onnx'),
+      ('Decodificador de imagen (DC-AE)', 'dcae_decoder.onnx'),
+      ('Tokenizador', 'sana_tokenizer.json'),
+    ],
   ),
   ModelVariant(
     id: 'ppocr-v4',
@@ -341,7 +391,24 @@ class DeviceProfile {
   final double ramGb;
   final int cores;
   final double freeDiskGb;
-  DeviceProfile(this.platform, this.isMobile, this.ramGb, this.cores, this.freeDiskGb);
+
+  /// Tarjetas gráficas detectadas (nombres); vacío si no se sabe.
+  List<String> gpus;
+  DeviceProfile(this.platform, this.isMobile, this.ramGb, this.cores, this.freeDiskGb, [this.gpus = const []]);
+
+  /// Hay gráfica dedicada (NVIDIA o AMD) que acelera el DiT.
+  bool get dedicatedGpu => gpus.any((g) {
+        final u = g.toUpperCase();
+        return u.contains('NVIDIA') || u.contains('GEFORCE') || u.contains('RTX') || u.contains('RADEON') || u.contains('AMD');
+      });
+
+  /// El equipo aguanta SANA-Sprint (DiT a 1024 px): PC con 16 GB de RAM, o 12 GB con
+  /// gráfica dedicada, y unos 4 GB libres en disco (si se sabe).
+  bool get fitsSana {
+    if (isMobile || ramGb <= 0) return false;
+    if (freeDiskGb >= 0 && freeDiskGb < 4) return false;
+    return ramGb >= 15 || (ramGb >= 11.5 && dedicatedGpu);
+  }
 
   static Future<DeviceProfile> detect() async {
     final cores = Platform.numberOfProcessors;
@@ -413,6 +480,7 @@ class DeviceProfile {
       return (!isMobile && (ramGb <= 0 || ramGb >= 6)) || ramGb >= 8 ? byId('smolvlm-500m') : byId('smolvlm-256m');
     }
     final known = ramGb > 0;
+    if (fitsSana) return byId('sana-sprint');
     if (isMobile) {
       // En móvil la memoria manda: el VAE completo a 512 px pide más de 2 GB libres.
       return known && ramGb >= 11 ? byId('sdturbo-int8') : byId('sdturbo-lite');
@@ -429,8 +497,12 @@ class DeviceProfile {
     return '$platform · $mem · $cores núcleos → ${r.name}';
   }
 
-  /// Resolución recomendada.
+  /// Resolución recomendada para SD-Turbo.
   int get recommendedSize => isMobile && (ramGb <= 0 || ramGb < 8) ? 384 : 512;
+
+  /// Resolución recomendada para [m]: SANA a 1024 px con gráfica o 24 GB de RAM, si no a 768.
+  int recommendedSizeFor(ModelVariant m) =>
+      m.isSana ? (dedicatedGpu || ramGb >= 23 ? 1024 : 768) : recommendedSize;
 
   /// Motor recomendado.
   AiEngine get recommendedEngine => AiEngine.auto;
@@ -459,7 +531,8 @@ class ModelManager extends ChangeNotifier {
   final Map<String, ModelStatus> status = {};
   final Map<String, bool> _cancel = {};
   String? activeId;
-  int size = 512;
+  int size = 512; // SD-Turbo
+  int sanaSize = 1024; // SANA-Sprint
   AiEngine engine = AiEngine.auto;
   int fidelity = 1; // realismo del entorno: 0 discreto, 1 equilibrado, 2 máximo (la estructura, siempre la del render)
   DeviceProfile? device;
@@ -513,6 +586,10 @@ class ModelManager extends ChangeNotifier {
       final sp = await SharedPreferences.getInstance();
       activeId = sp.getString('ai.active');
       size = sp.getInt('ai.size') ?? device!.recommendedSize;
+      if (size > 512) size = 512;
+      final sana = catalog.firstWhere((m) => m.id == 'sana-sprint');
+      sanaSize = sp.getInt('ai.size.sana') ?? device!.recommendedSizeFor(sana);
+      if (!sana.sizes.contains(sanaSize)) sanaSize = device!.recommendedSizeFor(sana);
       // 'ai.accel' desde v3.5; antes 'ai.engine' (en PC siempre era CPU: se pasa a Automático)
       final saved = sp.getInt('ai.accel') ?? (Platform.isAndroid ? sp.getInt('ai.engine') : null);
       engine = saved != null && saved >= 0 && saved < AiEngine.values.length
@@ -535,6 +612,7 @@ class ModelManager extends ChangeNotifier {
       GpuPacks.instance.syncRuntime(engine);
     }
     hardware = await HardwareInfo.detect(device: device);
+    if (hardware!.gpus.isNotEmpty) device!.gpus = hardware!.gpus;
     for (final (rel, sub) in _releases) {
       final d = await dir(sub);
       final mf = File('${d.path}${Platform.pathSeparator}manifest.json');
@@ -568,6 +646,7 @@ class ModelManager extends ChangeNotifier {
       final sp = await SharedPreferences.getInstance();
       if (activeId != null) await sp.setString('ai.active', activeId!);
       await sp.setInt('ai.size', size);
+      await sp.setInt('ai.size.sana', sanaSize);
       await sp.setInt('ai.accel', engine.index);
       await sp.setInt('ai.fidelity', fidelity);
       if (activeSketchId != null) await sp.setString('ai.active.sketch', activeSketchId!);
@@ -997,8 +1076,20 @@ class ModelManager extends ChangeNotifier {
   ModelVariant? get active => activeId == null ? null : catalog.where((m) => m.id == activeId).firstOrNull;
 
   double vaeScaleFor(ModelVariant m) => m.tinyVae
-      ? (manifest?['taesd_scaling_factor'] as num?)?.toDouble() ?? 1.0
-      : (manifest?['vae_scaling_factor'] as num?)?.toDouble() ?? 0.18215;
+      ? (manifests[m.release]?['taesd_scaling_factor'] as num?)?.toDouble() ?? 1.0
+      : (manifests[m.release]?['vae_scaling_factor'] as num?)?.toDouble() ?? (m.isSana ? 0.41407 : 0.18215);
+
+  /// Resolución con la que se genera ahora (la del modelo en uso).
+  int get effectiveSize => active?.isSana == true ? sanaSize : size;
+
+  /// Cambia la resolución del modelo en uso (o la de [m]).
+  void setSize(int v, [ModelVariant? m]) {
+    if ((m ?? active)?.isSana == true) {
+      sanaSize = v;
+    } else {
+      size = v;
+    }
+  }
 
   /// Prepara la petición de generación con la configuración actual.
   Future<SdRequest> buildRequest(
@@ -1009,7 +1100,7 @@ class ModelManager extends ChangeNotifier {
       String? backgroundPrompt,
       int seed = 0}) async {
     final m = active!;
-    final d = await dir();
+    final d = await dir(m.subdir);
     return SdRequest(
       modelDir: d.path,
       textEncoderFile: m.textEncoderFile,
@@ -1018,7 +1109,10 @@ class ModelManager extends ChangeNotifier {
       vaeDecoderFile: m.vaeDecoderFile,
       vaeScale: vaeScaleFor(m),
       prompt: prompt,
-      size: size,
+      size: effectiveSize,
+      family: m.family,
+      tokenizerFile: m.isSana ? m.tokenizerFile : 'sana_tokenizer.json',
+      guidance: (manifests[m.release]?['guidance'] as num?)?.toDouble() ?? 4.5,
       steps: fidelitySteps[fidelity].$1,
       strength: fidelitySteps[fidelity].$2,
       timesteps: fidelityTimesteps[fidelity],

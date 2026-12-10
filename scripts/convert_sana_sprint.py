@@ -184,6 +184,15 @@ def int8_embedding(model):
 
 
 def save_single(model, path):
+    # algunos exportadores dejan permutaciones negativas en Transpose (ONNX no las admite)
+    for n in model.graph.node:
+        if n.op_type == "Transpose":
+            for a in n.attribute:
+                if a.name == "perm" and any(v < 0 for v in a.ints):
+                    r = len(a.ints)
+                    fixed = [v % r for v in a.ints]
+                    del a.ints[:]
+                    a.ints.extend(fixed)
     model.ir_version = min(model.ir_version, 9)
     onnx.save_model(model, path)
     log(f"{path}: {os.path.getsize(path) / 1e6:.0f} MB")
@@ -293,31 +302,54 @@ def export_text(tok, manifest):
     gc.collect()
 
     from onnxruntime.quantization.matmul_4bits_quantizer import MatMul4BitsQuantizer
-    model = onnx.load(path, load_external_data=True)
-    t0 = time.time()
-    q = MatMul4BitsQuantizer(model, block_size=32, is_symmetric=True, accuracy_level=4)
-    q.process()
-    model = q.model.model
-    log(f"int4 en {time.time() - t0:.0f} s")
-    shutil.rmtree(os.path.dirname(path))
-    gc.collect()
-    model = int8_embedding(model)
-    dst = f"{OUT}/sana_text_encoder_int4.onnx"
-    save_single(model, dst)
-    del model, q
-    gc.collect()
+    import base64
+    # el estado oculto de <bos> (posición 0) es el mismo para cualquier prompt (Gemma es
+    # causal): se guarda exacto en fp32 y la app lo pone en lugar del cuantizado
+    bos = next(iter(refs.values()))[1][0].astype("<f4")
+    manifest["bos_hidden_b64"] = base64.b64encode(bos.tobytes()).decode()
 
-    s = sess(dst)
-    res = {}
-    for p, (ids, ref) in refs.items():
+    def evaluate(path):
+        s = sess(path)
+        res = {}
+        for p, (ids, ref) in refs.items():
+            t0 = time.time()
+            out = s.run(None, {"input_ids": np.array([ids], np.int64)})[0][0]
+            dt = time.time() - t0
+            out[0] = ref[0]
+            res[p] = {"tokens": len(ids), "cos_min": round(min(cos(out[i], ref[i]) for i in range(1, len(ids))), 5),
+                      "cos_all": round(cos(out[1:], ref[1:]), 6), "s": round(dt, 1)}
+        del s
+        return res
+
+    cands = []
+    for block, acc in ((32, None), (32, 4), (16, None)):
+        model = onnx.load(path, load_external_data=True)
         t0 = time.time()
-        out = s.run(None, {"input_ids": np.array([ids], np.int64)})[0][0]
-        dt = time.time() - t0
-        c = min(cos(out[i], ref[i]) for i in range(len(ids)))
-        res[p] = {"tokens": len(ids), "cos_min": round(c, 5), "cos_all": round(cos(out, ref), 6), "s": round(dt, 1)}
-        log("Gemma ONNX vs PyTorch:", res[p])
-    manifest["check_text"] = res
-    assert all(r["cos_all"] > 0.98 for r in res.values()), "el codificador de texto int4 se aparta demasiado"
+        q = MatMul4BitsQuantizer(model, block_size=block, is_symmetric=True, accuracy_level=acc)
+        q.process()
+        model = int8_embedding(q.model.model)
+        tmp = f"{RAW}/te_b{block}_a{acc}.onnx"
+        save_single(model, tmp)
+        del model, q
+        gc.collect()
+        res = evaluate(tmp)
+        score = min(r["cos_all"] for r in res.values())
+        log(f"Gemma int4 bloque {block} precisión {acc} ({time.time() - t0:.0f} s):", res)
+        cands.append((score, block, acc, tmp, res))
+    top = max(c[0] for c in cands)
+    # el cálculo int8 (precisión 4) es más rápido: se queda si apenas pierde
+    fast = [c for c in cands if c[2] == 4 and c[0] >= top - 0.002]
+    best = fast[0] if fast else max(cands, key=lambda c: c[0])
+    for c in cands:
+        if c is not best:
+            os.remove(c[3])
+    shutil.rmtree(os.path.dirname(path))
+    dst = f"{OUT}/sana_text_encoder_int4.onnx"
+    shutil.move(best[3], dst)
+    log(f"elegido: bloque {best[1]}, precisión {best[2]} (coseno {best[0]})")
+    manifest["check_text"] = best[4]
+    manifest["text_int4"] = {"block_size": best[1], "accuracy_level": best[2]}
+    assert best[0] > 0.98, "el codificador de texto int4 se aparta demasiado"
     return refs
 
 

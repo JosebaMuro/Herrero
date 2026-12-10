@@ -33,6 +33,9 @@ class ImportTarget {
 /// fichero importado sirva en ese paso).
 List<String> expectedInputs(String file) {
   final f = file.toLowerCase();
+  if (f.startsWith('sana_transformer')) return const ['x', 's', 'emb', 'mask', 'guidance'];
+  if (f.startsWith('dcae_encoder')) return const ['sample'];
+  if (f.startsWith('dcae_decoder')) return const ['latent_sample'];
   if (f.contains('text_encoder')) return const ['input_ids'];
   if (f.contains('unet')) return const ['sample', 'timestep', 'encoder_hidden_states'];
   if (f.contains('vae_encoder') || f == 'taesd_encoder.onnx') return const ['sample'];
@@ -110,6 +113,10 @@ List<String> _nameHints(String file) {
   if (f.startsWith('smolvlm500')) return const ['500'];
   if (f.startsWith('smolvlm')) return const ['smolvlm', '256'];
   if (f.startsWith('ppocr')) return [if (f.contains('det')) 'det', if (f.contains('rec')) 'rec'];
+  if (f.startsWith('sana_text_encoder')) return const ['gemma', 'sana'];
+  if (f.startsWith('sana_tokenizer')) return const ['gemma', 'sana'];
+  if (f.startsWith('sana')) return const ['sana', 'transformer', 'dit'];
+  if (f.startsWith('dcae')) return const ['dcae', 'dc-ae', 'dc_ae'];
   if (f.contains('taesd')) return const ['taesd', 'tiny'];
   if (f.contains('unet')) return const ['unet'];
   if (f.contains('text_encoder')) return const ['text_encoder', 'clip'];

@@ -7,11 +7,14 @@ import 'dart:typed_data';
 import 'package:onnxruntime/onnxruntime.dart';
 
 import 'ort_core.dart';
+import 'ort_util.dart';
 import 'clip_tokenizer.dart';
 import 'photo_fidelity.dart';
+import 'sana_pipeline.dart';
 
 export 'accel.dart' show AiEngine, AiEngineLabel, enginesForPlatform;
 export 'photo_fidelity.dart' show FidelityReport;
+export 'sana_pipeline.dart' show SanaGen;
 
 /// Petición de generación (se envía al isolate de trabajo).
 class SdRequest {
@@ -55,6 +58,13 @@ class SdRequest {
   final int threads;
   final AiEngine engine;
 
+  /// Familia del generador: 'sdturbo' (UNet, 512 px) o 'sana' (DiT, hasta 1024 px).
+  final String family;
+
+  /// Tokenizador (SANA: tokenizer.json de Gemma) y escala de guía destilada.
+  final String tokenizerFile;
+  final double guidance;
+
   const SdRequest({
     required this.modelDir,
     this.textEncoderFile = 'sdturbo_text_encoder_int8.onnx',
@@ -77,6 +87,9 @@ class SdRequest {
     this.seed = 0,
     this.threads = 4,
     this.engine = AiEngine.auto,
+    this.family = 'sdturbo',
+    this.tokenizerFile = 'sana_tokenizer.json',
+    this.guidance = 4.5,
   });
 }
 
@@ -177,7 +190,7 @@ Future<void> _entry(List<dynamic> args) async {
 String _friendly(Object e) {
   final s = '$e';
   if (s.contains('bad_alloc') || s.toLowerCase().contains('out of memory') || s.contains('Failed to allocate')) {
-    return 'Memoria insuficiente para generar la imagen. Prueba la resolución 384 o el modelo "Ligero".';
+    return 'Memoria insuficiente para generar la imagen. Prueba una resolución menor o un modelo más ligero (SD-Turbo "Ligero").';
   }
   if (s.contains('NO_SUCHFILE') || s.contains('PathNotFoundException') || s.contains('No such file')) {
     return 'Faltan ficheros del modelo. Vuelve a descargarlo desde el gestor de modelos.';
@@ -185,16 +198,17 @@ String _friendly(Object e) {
   return s;
 }
 
-/// Máscara de la estructura a la resolución latente (1/8): cada celda toma el máximo
-/// de sus 8 x 8 píxeles, para que los barrotes de 1–2 píxeles no se pierdan.
-Float32List latentMask(Uint8List mask, int size) {
-  final s = size ~/ 8;
+/// Máscara de la estructura a la resolución latente (1/[factor]: 8 en SD-Turbo, 32
+/// en SANA): cada celda toma el máximo de sus píxeles, para que los barrotes de 1–2
+/// píxeles no se pierdan.
+Float32List latentMask(Uint8List mask, int size, [int factor = 8]) {
+  final s = size ~/ factor;
   final out = Float32List(s * s);
   for (var y = 0; y < size; y++) {
-    final row = (y ~/ 8) * s;
+    final row = (y ~/ factor) * s;
     for (var x = 0; x < size; x++) {
       final v = mask[y * size + x] / 255;
-      final k = row + x ~/ 8;
+      final k = row + x ~/ factor;
       if (v > out[k]) out[k] = v;
     }
   }
@@ -219,10 +233,10 @@ List<double> sigmasTable() {
 
 List<int> timestepsFor(int n) => [for (var i = 0; i < n; i++) (1000 - i * 1000 / n).round() - 1];
 
-class _Gauss {
+class Gauss {
   final math.Random r;
   double? _spare;
-  _Gauss(int seed) : r = math.Random(seed);
+  Gauss(int seed) : r = math.Random(seed);
   double next() {
     if (_spare != null) {
       final s = _spare!;
@@ -257,17 +271,17 @@ Float32List _flat(dynamic v) {
   return Float32List.fromList(out);
 }
 
-String _p(String dir, String f) => '$dir${Platform.pathSeparator}$f';
+String pathIn(String dir, String f) => '$dir${Platform.pathSeparator}$f';
 
 /// Modelo ONNX con selección de motor y vuelta a CPU si la aceleración falla.
-class _Model {
+class OrtModel {
   final String path;
   final SdRequest req;
   final bool quantized;
   AiEngine engine;
   OrtEp ep = OrtEp.cpu;
   OrtSession? _s;
-  _Model(this.path, this.req, {required this.quantized}) : engine = req.engine;
+  OrtModel(this.path, this.req, {required this.quantized}) : engine = req.engine;
 
   OrtSession get session {
     if (_s != null) return _s!;
@@ -294,62 +308,107 @@ class _Model {
     return r;
   }
 
+  /// Como [run] pero lee la salida directamente ([count] floats), sin listas anidadas:
+  /// para salidas grandes (Gemma, DC-AE a 1024 px).
+  Float32List runN(OrtRunOptions ro, Map<String, OrtValue> inputs, int count) {
+    List<OrtValue?> outs;
+    try {
+      outs = session.run(ro, inputs);
+    } catch (e) {
+      if (ep == OrtEp.cpu) rethrow;
+      release();
+      engine = AiEngine.cpu;
+      outs = session.run(ro, inputs);
+    }
+    final r = ortFloats(outs[0]!, count);
+    for (final o in outs) {
+      o?.release();
+    }
+    return r;
+  }
+
   void release() {
     _s?.release();
     _s = null;
   }
 }
 
-Future<SdResult> _run(SdRequest req, void Function(double, String) progress) async {
-  final sw = Stopwatch()..start();
-  OrtEnv.instance.init();
-  // Política de motor (accelChain): los modelos int8 dinámicos (texto, UNet) no los
-  // admite NNAPI, así que en Android "Automático" solo acelera el VAE (fp32). En PC la
-  // GPU (DirectML, CUDA u OpenVINO) se usa para todos.
-  final used = <String>{};
-  final ro = OrtRunOptions();
+/// Generador latente: SD-Turbo (UNet, latente 1/8) o SANA-Sprint (DiT, latente 1/32).
+/// El flujo de la foto (fiel o img2img) es el mismo para los dos.
+abstract class LatentGen {
+  /// Lado de una celda del latente en píxeles (8 o 32).
+  int get factor;
 
-  final steps = <String>[];
-  var lap = sw.elapsedMilliseconds;
-  void mark(String what, [OrtEp? ep]) {
-    final now = sw.elapsedMilliseconds;
-    final secs = ((now - lap) / 1000).toStringAsFixed(1).replaceAll('.', ',');
-    steps.add('$what $secs s${ep == null ? '' : ' ${ep.label}'}');
-    lap = now;
-  }
+  /// Etiquetas del motor usado en cada parte (para el desglose).
+  OrtEp get textEp;
+  OrtEp get encEp;
+  OrtEp get decEp;
+  OrtEp get genEp;
 
-  final faithful = req.backgroundPrompt != null && req.initRgba != null && req.initMask != null;
+  /// Condición de texto (embeddings) para [prompt].
+  Future<Object> text(String prompt);
 
-  // 1) Texto -> embeddings
-  progress(0.03, 'Interpretando la descripción…');
-  final tok = await ClipTokenizer.fromDir(req.modelDir);
-  final te = _Model(_p(req.modelDir, req.textEncoderFile), req, quantized: true);
-  Float32List encodeText(String prompt) {
+  /// Suelta el codificador de texto (deja memoria para el generador).
+  void releaseText();
+  Float32List encode(Float32List rgb);
+  Float32List decode(Float32List lat);
+
+  /// Carga explícita del generador (lo más lento la primera vez).
+  void load();
+
+  /// Difusión desde [init] (o ruido) por los niveles [ts] (pasos de SD 0..999).
+  Float32List denoise(Float32List? init, List<int> ts, Object cond,
+      {Float32List? lmask, double keep = 0, double p0 = 0.35, double p1 = 0.75});
+  void release();
+}
+
+/// SD-Turbo: CLIP + UNet + VAE/TAESD con el planificador Euler de diffusers.
+class _SdGen implements LatentGen {
+  final SdRequest req;
+  final OrtRunOptions ro;
+  final void Function(double, String) progress;
+  final Set<String> used;
+  late final OrtModel te = OrtModel(pathIn(req.modelDir, req.textEncoderFile), req, quantized: true);
+  late final OrtModel enc = OrtModel(pathIn(req.modelDir, req.vaeEncoderFile), req, quantized: false);
+  late final OrtModel dec = OrtModel(pathIn(req.modelDir, req.vaeDecoderFile), req, quantized: false);
+  late final OrtModel unet = OrtModel(pathIn(req.modelDir, req.unetFile), req, quantized: true);
+  final sig = sigmasTable();
+  late final Gauss g = Gauss(req.seed);
+  ClipTokenizer? _tok;
+  _SdGen(this.req, this.ro, this.progress, this.used);
+
+  @override
+  int get factor => 8;
+  @override
+  OrtEp get textEp => te.ep;
+  @override
+  OrtEp get encEp => enc.ep;
+  @override
+  OrtEp get decEp => dec.ep;
+  @override
+  OrtEp get genEp => unet.ep;
+
+  int get size => req.size;
+  int get h => size ~/ 8;
+  int get w => size ~/ 8;
+  int get n => 4 * h * w;
+  int get plane => size * size;
+
+  @override
+  Future<Object> text(String prompt) async {
+    final tok = _tok ??= await ClipTokenizer.fromDir(req.modelDir);
     final ids = tok.encode(prompt);
     final idsT = OrtValueTensor.createTensorWithDataList(Int64List.fromList(ids), [1, 77]);
     final emb = te.run(ro, {'input_ids': idsT});
     idsT.release();
+    used.add(te.ep.label);
     return emb;
   }
 
-  final emb = encodeText(req.prompt);
-  final embBg = faithful ? encodeText(req.backgroundPrompt!) : null;
-  used.add(te.ep.label);
-  mark('Texto', te.ep);
-  te.release();
+  @override
+  void releaseText() => te.release();
 
-  final size = req.size;
-  final h = size ~/ 8, w = size ~/ 8;
-  final n = 4 * h * w;
-  final plane = size * size;
-  final sig = sigmasTable();
-  final g = _Gauss(req.seed);
-
-  final enc = _Model(_p(req.modelDir, req.vaeEncoderFile), req, quantized: false);
-  final dec = _Model(_p(req.modelDir, req.vaeDecoderFile), req, quantized: false);
-  final unet = _Model(_p(req.modelDir, req.unetFile), req, quantized: true);
-
-  /// RGB 0..255 entrelazado → latente escalado.
+  @override
   Float32List encode(Float32List rgb) {
     final img = Float32List(3 * plane);
     for (var o = 0; o < plane; o++) {
@@ -367,7 +426,7 @@ Future<SdResult> _run(SdRequest req, void Function(double, String) progress) asy
     return e;
   }
 
-  /// Latente → RGB 0..255 entrelazado.
+  @override
   Float32List decode(Float32List lat) {
     final z = Float32List(n);
     for (var j = 0; j < n; j++) {
@@ -377,19 +436,16 @@ Future<SdResult> _run(SdRequest req, void Function(double, String) progress) asy
     final out = dec.run(ro, {'latent_sample': zT});
     zT.release();
     used.add(dec.ep.label);
-    final rgb = Float32List(plane * 3);
-    for (var o = 0; o < plane; o++) {
-      rgb[o * 3] = ((out[o] + 1) * 127.5).clamp(0, 255);
-      rgb[o * 3 + 1] = ((out[plane + o] + 1) * 127.5).clamp(0, 255);
-      rgb[o * 3 + 2] = ((out[2 * plane + o] + 1) * 127.5).clamp(0, 255);
-    }
-    return rgb;
+    return planarToRgb(out, plane);
   }
 
-  /// Difusión img2img desde [init] (o ruido puro) por los pasos [ts]. Con
-  /// [lmask] la estructura vuelve al render entre pasos (blended latent diffusion).
-  Float32List denoise(Float32List? init, List<int> ts, Float32List embedding,
+  @override
+  void load() => unet.session;
+
+  @override
+  Float32List denoise(Float32List? init, List<int> ts, Object cond,
       {Float32List? lmask, double keep = 0, double p0 = 0.35, double p1 = 0.75}) {
+    final embedding = cond as Float32List;
     final s0 = sig[ts.first];
     var lat = Float32List(n);
     Float32List? noise;
@@ -441,6 +497,55 @@ Future<SdResult> _run(SdRequest req, void Function(double, String) progress) asy
     return lat;
   }
 
+  @override
+  void release() {
+    te.release();
+    unet.release();
+    enc.release();
+    dec.release();
+  }
+}
+
+/// Imagen planar [-1, 1] (3 x plano) → RGB 0..255 entrelazado.
+Float32List planarToRgb(Float32List out, int plane) {
+  final rgb = Float32List(plane * 3);
+  for (var o = 0; o < plane; o++) {
+    rgb[o * 3] = ((out[o] + 1) * 127.5).clamp(0, 255);
+    rgb[o * 3 + 1] = ((out[plane + o] + 1) * 127.5).clamp(0, 255);
+    rgb[o * 3 + 2] = ((out[2 * plane + o] + 1) * 127.5).clamp(0, 255);
+  }
+  return rgb;
+}
+
+Future<SdResult> _run(SdRequest req, void Function(double, String) progress) async {
+  final sw = Stopwatch()..start();
+  OrtEnv.instance.init();
+  // Política de motor (accelChain): los modelos int8 dinámicos (texto, UNet) no los
+  // admite NNAPI, así que en Android "Automático" solo acelera el VAE (fp32). En PC la
+  // GPU (DirectML, CUDA u OpenVINO) se usa para todos.
+  final used = <String>{};
+  final ro = OrtRunOptions();
+
+  final steps = <String>[];
+  var lap = sw.elapsedMilliseconds;
+  void mark(String what, [OrtEp? ep]) {
+    final now = sw.elapsedMilliseconds;
+    final secs = ((now - lap) / 1000).toStringAsFixed(1).replaceAll('.', ',');
+    steps.add('$what $secs s${ep == null ? '' : ' ${ep.label}'}');
+    lap = now;
+  }
+
+  final faithful = req.backgroundPrompt != null && req.initRgba != null && req.initMask != null;
+  final LatentGen gen = req.family == 'sana' ? SanaGen(req, ro, progress, used) : _SdGen(req, ro, progress, used);
+  final size = req.size;
+
+  // 1) Texto -> embeddings
+  progress(0.03, 'Interpretando la descripción…');
+  final emb = await gen.text(req.prompt);
+  final embBg = faithful ? await gen.text(req.backgroundPrompt!) : null;
+  mark('Texto', gen.textEp);
+  gen.releaseText();
+
   Float32List rgb;
   FidelityReport? report;
   var softened = false;
@@ -458,27 +563,27 @@ Future<SdResult> _run(SdRequest req, void Function(double, String) progress) asy
       empty = lit;
       shadow = shadowRatio(lit, size);
     }
-    final eEmpty = encode(seedTexture(empty, size, seed: req.seed));
-    mark('Render', enc.ep);
+    final eEmpty = gen.encode(seedTexture(empty, size, seed: req.seed));
+    mark('Render', gen.encEp);
     progress(0.2, 'Cargando el modelo de imagen…');
-    unet.session;
+    gen.load();
     mark('Cargar generador');
-    var bg = decode(denoise(eEmpty, req.backgroundTimesteps, embBg!, p0: 0.25, p1: 0.5));
+    var bg = gen.decode(gen.denoise(eEmpty, req.backgroundTimesteps, embBg!, p0: 0.25, p1: 0.5));
     var comp = composite(render, mask, bg, shadow);
     // si el suelo de debajo se ha movido, el fondo se rehace más cerca del render
     if (checkFidelity(render, mask, comp, size).contact > 45 && req.backgroundTimesteps.first > 374) {
       softened = true;
       progress(0.5, 'Ajustando el fondo al render…');
-      bg = decode(denoise(eEmpty, const [374], embBg, p0: 0.5, p1: 0.6));
+      bg = gen.decode(gen.denoise(eEmpty, const [374], embBg, p0: 0.5, p1: 0.6));
       comp = composite(render, mask, bg, shadow);
     }
-    mark('Fondo', unet.ep);
+    mark('Fondo', gen.genEp);
     // 3) Armonizado suave de luz y color sobre la composición
     progress(0.62, 'Integrando la estructura en la foto…');
-    final eComp = encode(comp);
-    final harm = decode(denoise(eComp, req.harmonizeTimesteps, emb,
-        lmask: latentMask(mask, size), keep: req.keep, p0: 0.65, p1: 0.85));
-    mark('Integrar', unet.ep);
+    final eComp = gen.encode(comp);
+    final harm = gen.decode(gen.denoise(eComp, req.harmonizeTimesteps, emb,
+        lmask: latentMask(mask, size, gen.factor), keep: req.keep, p0: 0.65, p1: 0.85));
+    mark('Integrar', gen.genEp);
     // 4) Guarda: la forma del render, la luz de la IA
     progress(0.9, 'Comprobando la fidelidad al render…');
     final (fin, rep) = finishFaithful(render, mask, comp, harm, size);
@@ -493,22 +598,20 @@ Future<SdResult> _run(SdRequest req, void Function(double, String) progress) asy
       final k = math.max(1, math.min((req.steps * req.strength).floor(), req.steps));
       ts = req.timesteps ?? ts.sublist(req.steps - k);
       progress(0.12, 'Codificando el render 3D…');
-      init = encode(rgbOf(req.initRgba!));
-      mark('Render', enc.ep);
-      if (req.initMask != null) lmask = latentMask(req.initMask!, size);
+      init = gen.encode(rgbOf(req.initRgba!));
+      mark('Render', gen.encEp);
+      if (req.initMask != null) lmask = latentMask(req.initMask!, size, gen.factor);
     }
     progress(0.22, 'Cargando el modelo de imagen…');
-    unet.session; // carga explícita (lo más lento la primera vez)
+    gen.load();
     mark('Cargar generador');
-    final lat = denoise(init, ts, emb, lmask: lmask, keep: req.keep);
-    mark('Generar', unet.ep);
+    final lat = gen.denoise(init, ts, emb, lmask: lmask, keep: req.keep);
+    mark('Generar', gen.genEp);
     progress(0.8, 'Revelando la imagen…');
-    rgb = decode(lat);
-    mark('Revelar', dec.ep);
+    rgb = gen.decode(lat);
+    mark('Revelar', gen.decEp);
   }
-  unet.release();
-  enc.release();
-  dec.release();
+  gen.release();
   ro.release();
   OrtEnv.instance.release();
 
