@@ -240,6 +240,27 @@ no tener varios documentos en memoria. `buildPdf` (proyecto completo) usa todos 
   `nearestExamples` suma 0,3 × `domainSimilarity`. Banco: 193 / 193 tipologías solo con este
   embedding (e5-small solo daba 106 / 155).
 
+### 9.2 ter Prontuario ampliado (v4.3.0-o)
+
+- `engine/steel_sections_more.dart` (`part of steel_sections.dart`): 18 series más (`ipea`, `ipeo`,
+  `heaa`, `hd`, `uap`, `cerrajeria`, `gas`, `sigma`, `uplegada`, `lplegado`, `ub`, `uc`, `w`, `s`,
+  `inox`, `alu`, `carril`, `celosia`) y rejillas de medidas que completan las 19 de antes: 37 series
+  y 1.898 perfiles. Todo sale de la geometría nominal (`iSection`, `uSection`, `_angleProps`,
+  `sigmaSection`, `uFolded`, `lFolded`, `railSection`, `latticeJoist`). En UB, UC, HD, W, S e IPE 750
+  el peso calculado se comprueba contra el del nombre (< 2 %); los carriles usan un modelo de tres
+  rectángulos (< 8 %).
+- Angulares: `iy` es la inercia del eje paralelo al ala e `iz` la del eje principal menor (Iv), con
+  producto de inercia; la serie de cálculo (`angleTable`) usa ya la misma función.
+- `SectionSeries.group` y `sectionGroups` dan los filtros de *Catálogo → Perfiles*; `gratingTypes`
+  (`GratingType.kgM2`, `maxSpan(q)`) y `checkerPlateKgM2` el tramex y la chapa lagrimada;
+  `pipeSizes`/`pipeDiameter` la tubería de pulgadas.
+- `_profileIn` (parser.dart) reconoce las designaciones nuevas y `_termRules` (vocabulary.dart) los
+  regionalismos (IPR, PTR, montén, caño, platina, fierro, riel). El tubo redondo se lee antes que el
+  redondo macizo. En una pasarela «luz» es el largo.
+- `_choose` (designer.dart): si ningún candidato de la serie de cálculo cumple y el usuario no ha
+  impuesto perfil, prueba `_biggerThan` (misma familia, más peso, canto no menor) del prontuario.
+  `_prefCands` con comodín («tubo 40x40») descarta los tubos de menos de 1,5 mm.
+
 ### 9.3 Emplazamiento: terreno y superficie (`engine/site.dart`, v4.3.0-h)
 
 - `readSite(t, type:)` lee de la petición (normalizada y canonicalizada) un `SiteConditions`:
@@ -403,7 +424,7 @@ no tener varios documentos en memoria. `buildPdf` (proyecto completo) usa todos 
   guardado y diseño → dibujo) y `test/structure_editor_test.dart` (dibujar con ratón y toques,
   apoyos, borrar, perfil y longitud, ida y vuelta desde la ficha).
 
-### Editor 3D, copiar/pegar y cálculo de barras espaciales (`engine/designer_drawing3d.dart`, v4.3.0-o)
+### Editor 3D, copiar/pegar y cálculo de barras espaciales (`engine/designer_drawing3d.dart`, v4.3.0-p)
 
 - `DrawNode` lleva `w` (fondo, m; se guarda como `w` en el JSON solo si ≠ 0). `StructureDrawing.is3d`
   es cierto si hay nudos a distinto fondo: entonces el dibujo es la estructura entera y `frames`
