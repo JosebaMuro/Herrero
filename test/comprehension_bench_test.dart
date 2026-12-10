@@ -327,6 +327,38 @@ const cases = <Case>[
   Case('nave de 20 x 10 con pilares de IPB 200', StructureType.nave, length: 20, width: 10, parts: {'pilares': 'HEB 200'}),
   Case('altillo de 4 x 3 con vigas de doble te 160', StructureType.entreplanta,
       length: 4, width: 3, parts: {'vigas': 'IPE 160'}),
+  // --- Prontuario ampliado (v4.3.0-o): variantes, británicas, americanas, conformados y regionalismos
+  Case('pérgola de 5 x 4 m con vigas IPE A 200 y pilares HEAA 160', StructureType.marquesina,
+      length: 5, width: 4, parts: {'vigas': 'IPE A 200', 'pilares': 'HEAA 160'}),
+  Case('marquesina de 8 x 5 con pilares de tubo 80x80 y vigas IPE O 300', StructureType.marquesina,
+      length: 8, width: 5, parts: {'pilares': 'SHS 80x*', 'vigas': 'IPE O 300'}),
+  Case('nave de 40 x 20 m con pilares HD 400x216 y dinteles IPE 750x147', StructureType.nave,
+      length: 40, width: 20, parts: {'pilares': 'HD 400x216', 'vigas': 'IPE 750x147'}),
+  Case('nave de 30 x 15 m con pilares UC 203x203x46 y vigas UB 305x165x40', StructureType.nave,
+      length: 30, width: 15, parts: {'pilares': 'UC 203x203x46', 'vigas': 'UB 305x165x40'}),
+  Case('altillo de 6 x 4 con vigas IPR 10x22 y pilares W 8x31', StructureType.entreplanta,
+      length: 6, width: 4, parts: {'vigas': 'W 10x22', 'pilares': 'W 8x31'}),
+  Case('nave de 30 x 15 m con correas sigma 200x70x20x2', StructureType.nave,
+      length: 30, width: 15, parts: {'correas': 'Sigma 200x70x20x2'}),
+  Case('marquesina de 6 x 4 con correas de montén y pilares de PTR 100x100x4', StructureType.marquesina,
+      length: 6, width: 4, parts: {'correas': 'c', 'pilares': 'SHS 100x4'}),
+  Case('escalera de 3 m de alto con zancas UAP 200', StructureType.escalera, height: 3, parts: {'zancas': 'UAP 200'}),
+  Case('barandilla de 6 m con pasamanos de tubo de 1 1/2 pulgadas', StructureType.barandilla,
+      length: 6, parts: {'barandilla': 'CHS 48.3x3.25'}),
+  Case('valla de 20 m con postes de tubo redondo 48x3', StructureType.valla, length: 20, parts: {'pilares': 'CHS 48.3x3'}),
+  Case('estantería de 3 m con pilares de tubo 30x30x1,2', StructureType.estanteria, parts: {'pilares': 'SHS 30x1.2'}),
+  Case('pasarela de 6 m con vigas UPN 60 y pasamanos de caño de 2 pulgadas', StructureType.pasarela,
+      length: 6, parts: {'vigas': 'UPN 60', 'barandilla': 'CHS 60.3x3.65'}),
+  Case('nave de 20 x 10 con tirantes de fierro redondo 36 y pilares HEB 500', StructureType.nave,
+      length: 20, width: 10, parts: {'arriostramiento': 'R36', 'pilares': 'HEB 500'}),
+  Case('marquesina de 5 x 3 con vigas de U plegada 100x50x3', StructureType.marquesina,
+      length: 5, width: 3, parts: {'vigas': 'U plegada 100x50x3'}),
+  Case('nave de 20 x 10 m con arriostramiento de angular 150x100x10 y correas Z 250', StructureType.nave,
+      length: 20, width: 10, parts: {'arriostramiento': 'L 150x100x10', 'correas': 'Z 250x*'}),
+  // en una pasarela la «luz» es el largo que salva, no el ancho de paso
+  Case('pasarela de 25 m de luz', StructureType.pasarela, length: 25),
+  Case('pasarela de 12 m de luz y 1,5 de ancho', StructureType.pasarela, length: 12, width: 1.5),
+  Case('nave de 12 m de luz y 30 de largo', StructureType.nave, length: 30, width: 12),
   // --- Aceros y aleaciones ----------------------------------------------------------
   Case('nave de 40 x 20 m en S460', StructureType.nave, length: 40, width: 20, grade: 's460'),
   Case('pasarela de 15 m en acero S420M', StructureType.pasarela, length: 15, grade: 's420'),
@@ -421,9 +453,10 @@ void main() {
     // ignore: avoid_print
     print('Comprensión por reglas: ${cases.length} descripciones, $ok / $total datos '
         '(${(100 * ok / total).toStringAsFixed(1)} %)\n${fails.join('\n')}');
-    expect(cases.length, greaterThanOrEqualTo(190));
+    expect(cases.length, greaterThanOrEqualTo(205));
     // v4.3.0-c daba 92,8 % en este banco; con el catálogo y las secciones de perfil, 100 %.
     // v4.3.0-n: prontuario completo, aceros nuevos y descripciones sin nombre de estructura (embedding del oficio).
+    // v4.3.0-o: prontuario ampliado (variantes IPE/HE, UB/UC/W, sigma, pulgadas, regionalismos de América).
     expect(ok / total, greaterThanOrEqualTo(0.97));
   });
 }

@@ -240,6 +240,27 @@ no tener varios documentos en memoria. `buildPdf` (proyecto completo) usa todos 
   `nearestExamples` suma 0,3 × `domainSimilarity`. Banco: 193 / 193 tipologías solo con este
   embedding (e5-small solo daba 106 / 155).
 
+### 9.2 ter Prontuario ampliado (v4.3.0-o)
+
+- `engine/steel_sections_more.dart` (`part of steel_sections.dart`): 18 series más (`ipea`, `ipeo`,
+  `heaa`, `hd`, `uap`, `cerrajeria`, `gas`, `sigma`, `uplegada`, `lplegado`, `ub`, `uc`, `w`, `s`,
+  `inox`, `alu`, `carril`, `celosia`) y rejillas de medidas que completan las 19 de antes: 37 series
+  y 1.898 perfiles. Todo sale de la geometría nominal (`iSection`, `uSection`, `_angleProps`,
+  `sigmaSection`, `uFolded`, `lFolded`, `railSection`, `latticeJoist`). En UB, UC, HD, W, S e IPE 750
+  el peso calculado se comprueba contra el del nombre (< 2 %); los carriles usan un modelo de tres
+  rectángulos (< 8 %).
+- Angulares: `iy` es la inercia del eje paralelo al ala e `iz` la del eje principal menor (Iv), con
+  producto de inercia; la serie de cálculo (`angleTable`) usa ya la misma función.
+- `SectionSeries.group` y `sectionGroups` dan los filtros de *Catálogo → Perfiles*; `gratingTypes`
+  (`GratingType.kgM2`, `maxSpan(q)`) y `checkerPlateKgM2` el tramex y la chapa lagrimada;
+  `pipeSizes`/`pipeDiameter` la tubería de pulgadas.
+- `_profileIn` (parser.dart) reconoce las designaciones nuevas y `_termRules` (vocabulary.dart) los
+  regionalismos (IPR, PTR, montén, caño, platina, fierro, riel). El tubo redondo se lee antes que el
+  redondo macizo. En una pasarela «luz» es el largo.
+- `_choose` (designer.dart): si ningún candidato de la serie de cálculo cumple y el usuario no ha
+  impuesto perfil, prueba `_biggerThan` (misma familia, más peso, canto no menor) del prontuario.
+  `_prefCands` con comodín («tubo 40x40») descarta los tubos de menos de 1,5 mm.
+
 ### 9.3 Emplazamiento: terreno y superficie (`engine/site.dart`, v4.3.0-h)
 
 - `readSite(t, type:)` lee de la petición (normalizada y canonicalizada) un `SiteConditions`:
@@ -413,6 +434,39 @@ no tener varios documentos en memoria. `buildPdf` (proyecto completo) usa todos 
 - Pruebas: `test/drawing_test.dart` (pórtico, qL²/8 del análisis, cercha, barandilla, mecanismo,
   guardado y diseño → dibujo) y `test/structure_editor_test.dart` (dibujar con ratón y toques,
   apoyos, borrar, perfil y longitud, ida y vuelta desde la ficha).
+
+### Editor 3D, copiar/pegar y cálculo de barras espaciales (`engine/designer_drawing3d.dart`, v4.3.0-p)
+
+- `DrawNode` lleva `w` (fondo, m; se guarda como `w` en el JSON solo si ≠ 0). `StructureDrawing.is3d`
+  es cierto si hay nudos a distinto fondo: entonces el dibujo es la estructura entera y `frames`
+  no se repite (`repeated` = frames > 1 && !is3d). `expandTo3d()` convierte un pórtico repetido en
+  3D (copias del pórtico, correas en los nudos de faldón, vigas de atado en el resto y cruces
+  articuladas en los vanos extremos); `gable3d()` es la plantilla.
+- Portapapeles: `extract(selBars, selNodes)` (fragmento con funciones, perfiles, articulaciones y
+  apoyos), `anchorNode` (nudo más bajo, delante a la izquierda), `paste(frag, du, dv, dw:)` (nudos
+  que coinciden se reutilizan, barras que pasan por un nudo pegado se parten, los nudos nuevos
+  conservan el apoyo), `duplicate(... copies, join)` (con `join` une cada nudo no apoyado con su
+  copia: correa si toca un faldón, viga de atado si no), `removeSelection` y `where(predicado)`.
+- Editor: cámara ortográfica con guiñada y cabeceo (alzado 0/0, planta 0/90, lateral -90/0, 3D
+  libre); `project`/`toWorld` intersecan el rayo de la pantalla con el plano de trabajo (eje fijo
+  y valor). En vistas de eje solo se eligen/ajustan los nudos del plano. Rectángulo de selección
+  en pantalla; selección múltiple (`_mBars`, `_mNodes` solo con nudos sueltos); portapapeles
+  estático `StructureEditorScreenState.clipboard`; atajos con `Focus.onKeyEvent` que ignora las
+  teclas si el foco está en un `EditableText`.
+- Cálculo (`_designDrawing3d`): 6 GDL por nudo, rigidez local 12×12 (EA, GJ con J aproximado por
+  familia, EIy en el plano del alma y EIz), ejes locales con el alma en el plano vertical de la barra
+  (en barras verticales, según el ancho); nudos ordenados por Cuthill-McKee inverso y Cholesky en
+  banda, una factorización para todas las combinaciones. Mecanismo si un pivote < 1e-10·máx o un
+  desplazamiento > 5 m / giro > 1 rad (solo lo sujetan los muelles de giro). Cargas: superficie en
+  las correas/viguetas si existen o en la dirección de menor luz, con ancho de carga = mitad de la
+  distancia en planta a las paralelas vecinas que se solapan; viento 0,8/0,5·qe en los pilares de
+  fachada en u y en w (ancho entre pilares vecinos), seis combinaciones ELU + ELS. `_drawChecks`
+  suma Mz/Mc,z (módulo elástico débil) a la interacción. Geometría: x = w, y = u, z = v; paños de
+  cubierta/suelo entre barras paralelas desplazadas en horizontal (sin repetir el mismo paño).
+- Pruebas: `test/drawing3d_test.dart` (ménsula PL³/3EI en u y en w, eje débil, qL²/8, equilibrio
+  de un pórtico en L, mecanismo, JSON, pasar a 3D, pegar uniendo, duplicar con atado, nave 3D y
+  entreplanta 3D) y `test/structure_editor_test.dart` (copiar/pegar con teclado, duplicar,
+  rectángulo, vista 3D, órbita, barra entre fondos, plano de trabajo).
 
 ## 10. Plataformas, compilación y publicación
 

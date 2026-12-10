@@ -16,8 +16,10 @@ import 'dart:math' as math;
 
 import 'profiles.dart';
 
+part 'steel_sections_more.dart';
+
 /// Forma de la sección (para el dibujo y la descripción).
-enum SectionShape { i, h, u, l, t, shs, rhs, chs, round, square, flat, c, z, omega }
+enum SectionShape { i, h, u, l, t, shs, rhs, chs, round, square, flat, c, z, omega, rail, truss }
 
 /// Serie comercial de perfiles.
 class SectionSeries {
@@ -34,6 +36,9 @@ class SectionSeries {
   final List<SteelProfile> profiles;
   const SectionSeries(this.id, this.name, this.title, this.shape, this.norm, this.description, this.aka, this.uses,
       this.profiles);
+
+  /// Grupo para filtrar («vigas», «tubos», «conformados»…): ver [sectionGroups].
+  String get group => _groupOf[id] ?? 'otros';
 
   /// «IPE 80 … IPE 600 (6,0–122 kg/m)».
   String get range {
@@ -164,34 +169,46 @@ SteelProfile uSection(String name, double h, double b, double tw, double tf, dou
   ]));
 }
 
-/// Angular de alas desiguales h x b x t (ala larga vertical).
-SteelProfile lSection(double h, double b, double t) {
-  final r = t;
+/// Angular: propiedades respecto al eje paralelo al ala corta (Iy, para la
+/// flexión) y al eje principal de menor inercia (Iz = Iv, el que manda en el
+/// pandeo). [r] es el radio del acuerdo interior (0 en chapa plegada).
+(double, double, double, double, double) _angleProps(double h, double b, double t, double r) {
   final c = _fc(r);
-  return _mk('L ${_n(h)}x${_n(b)}x${_n(t)}', ProfileFamily.angle, h, b, t, t, _props([
-    _R(0, h, 0, t),
-    _R(0, t, t, b),
-  ], [
-    _P(_fillet * r * r, t + c, t + c),
-  ]));
+  final rs = [_R(0, h, 0, t), _R(0, t, t, b)];
+  final ps = [if (r > 0) _P(_fillet * r * r, t + c, t + c)];
+  final (a, iy, wpl, iz, kg) = _props(rs, ps);
+  // producto de inercia respecto al centro de gravedad
+  var area = 0.0, sy = 0.0, sz = 0.0;
+  for (final x in rs) {
+    area += x.a;
+    sy += x.a * x.yc;
+    sz += x.a * x.zc;
+  }
+  for (final x in ps) {
+    area += x.a;
+    sy += x.a * x.y;
+    sz += x.a * x.z;
+  }
+  final yc = sy / area, zc = sz / area;
+  var iyz = 0.0;
+  for (final x in rs) {
+    iyz += x.a * (x.yc - yc) * (x.zc - zc);
+  }
+  for (final x in ps) {
+    iyz += x.a * (x.y - yc) * (x.z - zc);
+  }
+  iyz /= 1e4;
+  final iv = (iy + iz) / 2 - math.sqrt(math.pow((iy - iz) / 2, 2) + iyz * iyz);
+  return (a, iy, wpl, iv, kg);
 }
 
+/// Angular de alas desiguales h x b x t (ala larga vertical).
+SteelProfile lSection(double h, double b, double t) =>
+    _mk('L ${_n(h)}x${_n(b)}x${_n(t)}', ProfileFamily.angle, h, b, t, t, _angleProps(h, b, t, t));
+
 /// Angular de alas iguales calculado por geometría (tamaños fuera de la serie de cálculo).
-SteelProfile lEqual(double b, double t) {
-  final p = lSection(b, b, t);
-  return SteelProfile(
-      name: 'L ${_n(b)}x${_n(t)}',
-      family: ProfileFamily.angle,
-      h: b,
-      b: b,
-      tw: t,
-      tf: t,
-      area: p.area,
-      iy: p.iy,
-      wply: p.wply,
-      iz: p.iz,
-      kgm: p.kgm);
-}
+SteelProfile lEqual(double b, double t) =>
+    _mk('L ${_n(b)}x${_n(t)}', ProfileFamily.angle, b, b, t, t, _angleProps(b, b, t, t));
 
 /// T laminada de alas iguales (EN 10055): canto = ala = b, espesor t.
 SteelProfile tSection(double b, double t) => _mk('T ${_n(b)}x${_n(t)}', ProfileFamily.angle, b, b, t, t, _props([
@@ -435,7 +452,7 @@ List<SectionSeries> _buildSeries() => [
       SectionSeries('ipe', 'IPE', 'IPE · doble T de alas paralelas', SectionShape.i, 'UNE-EN 10365 / EN 10034',
           'Perfil laminado en doble T de alas estrechas. El más usado en vigas, correas y dinteles.',
           ['ipe', 'viga doble t', 'doble t', 'doble te', 'viga en i', 'perfil i'],
-          ['vigas', 'correas', 'dinteles de pórtico', 'viguetas de altillo'], ipeTable),
+          ['vigas', 'correas', 'dinteles de pórtico', 'viguetas de altillo'], [...ipeTable, ..._moreIpe()]),
       SectionSeries('ipn', 'IPN', 'IPN · doble T normal de alas inclinadas', SectionShape.i, 'UNE 36521 / DIN 1025-1',
           'Serie antigua de doble T con alas de cara interior inclinada (14 %). Viga carril de polipasto y rehabilitación.',
           ['ipn', 'doble t normal', 'perfil normal', 'viga carril', 'viga de rodadura'],
@@ -461,22 +478,22 @@ List<SectionSeries> _buildSeries() => [
           'U laminada de alas inclinadas. Zancas, bastidores, cercos y pilares en cajón (2 UPN).',
           ['upn', 'perfil u', 'perfil en u', 'canal u', 'u de hierro', 'hierro en u'],
           ['zancas de escalera', 'bastidores', 'cercos de cancela', 'pilares en cajón'],
-          _merge(upnTable, [for (final (n, b, tw, tf, r) in _upnExtra) uSection('UPN $n', n.toDouble(), b, tw, tf, r)])),
+          _merge(upnTable, [for (final (n, b, tw, tf, r) in _upnExtra) uSection('UPN $n', n.toDouble(), b, tw, tf, r), ..._moreUpn()])),
       SectionSeries('upe', 'UPE', 'UPE · U de alas paralelas', SectionShape.u, 'UNE-EN 10365',
           'U de alas paralelas: más fácil de atornillar y unir que la UPN.',
-          ['upe', 'uap', 'u de alas paralelas'],
+          ['upe', 'u de alas paralelas', 'u europea'],
           ['zancas', 'vigas de borde', 'bastidores atornillados'],
           [for (final (n, b, tw, tf, r) in _upe) uSection('UPE $n', n.toDouble(), b, tw, tf, r)]),
       SectionSeries('l', 'L', 'Angular de alas iguales', SectionShape.l, 'UNE-EN 10056-1',
           'Perfil en L de alas iguales. Arriostramientos, casquillos, cercos y bastidores de tramex.',
           ['angular', 'angulo', 'perfil l', 'cantonera', 'ele de hierro', 'escuadra'],
           ['arriostramientos', 'casquillos', 'cercos', 'bastidor de tramex'],
-          _merge(angleTable, [for (final (b, t) in _lEqualExtra) lEqual(b, t)])),
+          _merge(angleTable, [for (final (b, t) in _lEqualExtra) lEqual(b, t), ..._moreLEqual()])),
       SectionSeries('ld', 'L desigual', 'Angular de alas desiguales', SectionShape.l, 'UNE-EN 10056-1',
           'Perfil en L con un ala más larga. Dinteles de fachada, apoyos de forjado y soportes de carril.',
           ['angular desigual', 'angulo desigual', 'l desigual', 'angular de alas desiguales'],
           ['dinteles de ladrillo', 'apoyos de forjado', 'soportes de remates'],
-          [for (final (h, b, t) in _lUnequal) lSection(h, b, t)]),
+          _merge(const [], [for (final (h, b, t) in _lUnequal) lSection(h, b, t), ..._moreLUnequal()])),
       SectionSeries('t', 'T', 'T laminada de alas iguales', SectionShape.t, 'UNE-EN 10055',
           'Perfil en T. Marcos de vidrio, claraboyas, soportes de peldaño y cerrajería.',
           ['perfil t', 'perfil en t', 'te de hierro', 'hierro en t'],
@@ -486,47 +503,48 @@ List<SectionSeries> _buildSeries() => [
           'Perfil hueco cuadrado conformado en frío (EN 10219) o en caliente (EN 10210).',
           ['tubo cuadrado', 'shs', 'cuadrado hueco', 'tubo de seccion cuadrada'],
           ['pilares', 'postes', 'montantes', 'bastidores', 'celosías'],
-          _merge(shsTable, [for (final (b, t) in _shsExtra) _shsOf(b, t)])),
+          _merge(shsTable, [for (final (b, t) in _shsExtra) _shsOf(b, t), ..._moreShs()])),
       SectionSeries('rhs', 'Tubo rectangular', 'Tubo rectangular (RHS)', SectionShape.rhs, 'UNE-EN 10219 / EN 10210',
           'Perfil hueco rectangular. Largueros, viguetas, correas ligeras y travesaños.',
           ['tubo rectangular', 'rhs', 'tubo estructural', 'tubo de seccion rectangular'],
           ['vigas ligeras', 'correas', 'largueros', 'bastidores'],
-          _merge(rhsTable, [for (final (h, b, t) in _rhsExtra) rhsOf(h, b, t)])),
+          _merge(rhsTable, [for (final (h, b, t) in _rhsExtra) rhsOf(h, b, t), ..._moreRhs()])),
       SectionSeries('chs', 'Tubo redondo', 'Tubo redondo (CHS)', SectionShape.chs, 'UNE-EN 10219 / EN 10210 / EN 10255',
           'Perfil hueco circular, en diámetros de tubería (21,3 = 1/2", 26,9 = 3/4", 33,7 = 1", 42,4 = 1 1/4", 48,3 = 1 1/2", 60,3 = 2").',
           ['tubo redondo', 'chs', 'tubo circular', 'tuberia estructural', 'tubo de pulgada'],
           ['pasamanos', 'mástiles', 'cordones de celosía', 'columnas vistas'],
-          _merge(chsTable, [for (final (d, t) in _chsExtra) _chsOf(d, t)])),
+          _merge(chsTable, [for (final (d, t) in _chsExtra) _chsOf(d, t), ..._moreChs()])),
       SectionSeries('r', 'Redondo', 'Redondo macizo', SectionShape.round, 'UNE-EN 10060',
           'Barra maciza circular. Tirantes, barrotes, pernos y aros de escala.',
           ['redondo', 'redondo macizo', 'varilla', 'barra redonda', 'tirante'],
           ['tirantes', 'barrotes', 'pernos de anclaje', 'aros de escala de gato'],
-          _merge(roundTable, [for (final d in _roundExtra) _roundOf(d)])),
+          _merge(roundTable, [for (final d in _roundExtra) _roundOf(d), ..._moreRound()])),
       SectionSeries('cuadradillo', 'Cuadradillo', 'Cuadradillo macizo', SectionShape.square, 'UNE-EN 10059',
           'Barra maciza cuadrada de cerrajería y forja.',
           ['cuadradillo', 'cuadradillo macizo', 'cuadrado macizo', 'barra cuadrada'],
           ['barrotes de reja y barandilla', 'forja', 'balaustres'],
-          [for (final a in _squares) squareBar(a)]),
+          _merge(const [], [for (final a in _squares) squareBar(a), ..._moreSquare()])),
       SectionSeries('llanta', 'Llanta', 'Llanta / pletina', SectionShape.flat, 'UNE-EN 10058',
           'Barra plana laminada. Cartelas, casquillos, rigidizadores, barrotes planos y zancas ligeras.',
           ['llanta', 'pletina', 'platabanda', 'fleje', 'barra plana', 'planchuela'],
           ['cartelas y rigidizadores', 'casquillos', 'barrotes planos', 'zancas ligeras'],
-          _merge(flatTable, [for (final (w, t) in _flatExtra) flatOf(w, t)])),
+          _merge(flatTable, [for (final (w, t) in _flatExtra) flatOf(w, t), ..._moreFlat()])),
       SectionSeries('c', 'C', 'Correa C de chapa plegada', SectionShape.c, 'UNE-EN 10162 / EN 1993-1-3',
           'Perfil C con labios de chapa galvanizada (S280GD/S350GD+Z275). Correas de cubierta y fachada.',
           ['perfil c', 'correa c', 'ce plegada', 'c plegado', 'perfil conformado c'],
           ['correas de cubierta', 'correas de fachada', 'cercos de puerta'],
-          [for (final (h, b, c, t) in _cSizes) cSection(h, b, c, t)]),
+          _merge(const [], [for (final (h, b, c, t) in _cSizes) cSection(h, b, c, t), ..._moreC()])),
       SectionSeries('z', 'Z', 'Correa Z de chapa plegada', SectionShape.z, 'UNE-EN 10162 / EN 1993-1-3',
           'Perfil Z con labios: se solapa en los apoyos para correas continuas.',
           ['perfil z', 'correa z', 'zeta', 'perfil conformado z'],
           ['correas continuas de cubierta', 'correas de fachada'],
-          [for (final (h, b, c, t) in _zSizes) zSection(h, b, c, t)]),
+          _merge(const [], [for (final (h, b, c, t) in _zSizes) zSection(h, b, c, t), ..._moreZ()])),
       SectionSeries('omega', 'Omega', 'Omega (sombrero) de chapa plegada', SectionShape.omega, 'UNE-EN 10162',
           'Perfil en sombrero: rastreles y correas ligeras bajo chapa o panel.',
           ['omega', 'perfil omega', 'sombrero', 'rastrel'],
           ['rastreles', 'correas ligeras', 'refuerzos de chapa'],
-          [for (final (h, b, f, t) in _omegaSizes) omegaSection(h, b, f, t)]),
+          _merge(const [], [for (final (h, b, f, t) in _omegaSizes) omegaSection(h, b, f, t), ..._moreOmega()])),
+      ..._moreSeries(),
     ];
 
 /// Todos los perfiles comerciales (series de cálculo y añadidas).

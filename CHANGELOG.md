@@ -1,5 +1,71 @@
 # Historial de versiones
 
+## 4.3.0-p (2026-12-10)
+
+Corrección de la 4.3.0:
+
+- **Editor gráfico en 3D**: los nudos tienen ancho, altura y fondo. Vistas de **alzado, planta,
+  lateral y 3D** (teclas 1-4); en la vista 3D se gira con la herramienta *Girar la vista 3D*, con el
+  botón central del ratón o con un dedo en vacío, y se amplía y desplaza como antes. Se dibuja sobre
+  un **plano de trabajo** (fondo, altura o ancho fijo, con ◀ ▶ para saltar de plano o escribiendo su
+  valor); en alzado, planta y lateral lo que queda fuera del plano se ve atenuado y no se toca. En 3D
+  se puede unir cualquier nudo con otro (correas, atados, cruces). **Pasar a 3D** convierte un
+  pórtico repetido en la estructura completa con correas, vigas de atado y cruces editables, y hay
+  plantilla de **nave completa en 3D**. Los dibujos planos de antes se abren y calculan igual.
+- **Cálculo en el espacio**: con nudos a distinto fondo, análisis matricial de barras espaciales
+  (6 grados de libertad por nudo, Cholesky en banda) con viento en las dos direcciones, cargas de
+  cubierta y forjado repartidas por ancho de carga en una dirección (correas o viguetas si las hay),
+  flexión esviada en las comprobaciones y aviso de mecanismo.
+- **Copiar, pegar y duplicar** en el editor (alzado, planta, lateral y 3D): elegir varios con
+  Mayús/Ctrl + clic, rectángulo con el ratón o el botón *Elegir varios*; **Copiar** (Ctrl+C),
+  **Cortar** (Ctrl+X), **Pegar** (Ctrl+V: la copia sigue al ratón o al dedo y se coloca al tocar,
+  unida a los nudos y barras que toque) y **Duplicar** (Ctrl+D) con desplazamiento en ancho, altura
+  y fondo, número de copias y opción de unir cada copia con la anterior (correas y vigas de atado).
+  Ctrl+A elige todo; borrar, cambiar la función de varias barras a la vez y deshacer funcionan con
+  la selección. Los atajos no actúan mientras se escribe en un campo.
+
+## 4.3.0-o (2026-12-10)
+
+Corrección de la 4.3.0:
+
+- **Prontuario ampliado: de 19 a 37 series y de unos 500 a casi 1.900 perfiles**, todos con peso,
+  área, inercias y módulo plástico calculados con la geometría nominal:
+  - Vigas: IPE hasta el 750, IPE A (aligerada) e IPE O (reforzada), HEAA, HD de pilar y, como
+    equivalencias, las británicas UB y UC y las americanas W (IPR) y S (IPS).
+  - U: UPN 30 a 400, UPE, UAP francesa y U de chapa plegada.
+  - Angulares de alas iguales (15 a 250) y desiguales completos, y angular de chapa plegada.
+  - Tubo cuadrado (hasta 400x400x20), rectangular (hasta 500x300x20) y redondo (hasta Ø 610) con todos
+    los espesores; tubo de cerrajería y mueble (1 a 1,5 mm) y tubería de pulgadas (3/8" a 6").
+  - Redondos Ø 5 a 120, cuadradillos 5 a 100 y llantas de 10x2 a 400x50.
+  - Correas C, Z, sigma y omegas; tubo de inoxidable y perfiles de aluminio con su peso propio;
+    carriles de grúa (A45 a A120) y de vía; celosías ligeras de angulares y redondo; tramex (peso y
+    luz máxima) y chapa lagrimada.
+- **Se piden por su nombre**: «pilares UC 203x203x46», «vigas IPE A 200», «correas sigma 200»,
+  «pasamanos de tubo de 1 1/2 pulgadas», «zancas UAP 200», «U plegada 100x50x3»… y por los nombres de
+  América: IPR, PTR, montén, polín, caño, platina, planchuela, fierro, riel.
+- **Catálogo → Perfiles**: filtros por grupo (vigas, U, angulares, tubos, macizos, chapa plegada,
+  británicas y americanas, inox y aluminio, carriles y celosías) y búsqueda por designación o medidas
+  («80x40», «ub 305x165») con las coincidencias a la vista.
+- **Cálculo**: si ningún perfil de la serie de siempre cumple, la app sigue con los tamaños mayores
+  del prontuario (una nave de 30 m de luz ya sale con IPE 750 en vez de quedarse en un IPE 600 que no
+  cumple). Los angulares se calculan con su eje de menor inercia, que es el que manda en el pandeo.
+  Sin espesor indicado no se elige tubo de cerrajería.
+- **Correcciones**: «tubo redondo 48x3» se leía como redondo macizo; en una pasarela, «25 m de luz»
+  se tomaba como ancho; el peldaño de tramex de las escaleras anchas o de uso público se quedaba corto
+  (ahora hay pletina 40x4 y 50x5); el buscador de perfil del editor gráfico pone primero los que
+  empiezan por lo escrito.
+- Banco de comprensión: 211 descripciones y 783 datos, 100 %.
+
+## 4.3.0-n (2026-12-10)
+
+Corrección de la 4.3.0:
+
+- **Prontuario de perfiles** (*Catálogo → Perfiles*): 19 series (IPE, IPN, HEA, HEB, HEM, UPN, UPE,
+  angulares, T, tubos, redondo, cuadradillo, llanta, correas C y Z, omegas) con más de 500 perfiles
+  que se pueden pedir por su nombre, y 33 aceros, inoxidables y aluminios.
+- Diccionario de castellano ampliado y embedding del oficio: la app reconoce la estructura aunque no
+  se nombre («algo para que no se mojen las motos»).
+
 ## 4.3.0-m (2026-12-08)
 
 Corrección de la 4.3.0:

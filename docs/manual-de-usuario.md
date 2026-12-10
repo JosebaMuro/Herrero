@@ -54,6 +54,17 @@ IPBv = HEM, *doble te* = IPE) y más aceros: S235/S275/S355 con su tenacidad, S4
 N y M, tubo estructural S275J0H/S355J2H, chapa galvanizada S280GD/S350GD, inox 304L, 316L,
 ferrítico 430 y dúplex, y aluminios 6060, 6063, 6061, 6005A, 6082 y 5083.
 
+**Prontuario ampliado (v4.3.0-o).** El catálogo pasa a 37 series y casi 1.900 perfiles: IPE hasta el
+750 con las variantes IPE A e IPE O, HEAA y HD, UPN 30 a 400, UAP, todos los angulares, tubos con
+todos sus espesores (cuadrado hasta 400, rectangular hasta 500x300, redondo hasta Ø 610), tubo de
+cerrajería (1 a 1,5 mm), tubería de pulgadas, redondos hasta Ø 120, llantas hasta 400x50, correas C,
+Z y sigma, U y angular de chapa plegada, tubo de inoxidable y perfiles de aluminio, carriles,
+celosías ligeras, tramex y, como equivalencias, las series británicas (UB, UC) y americanas (W, S).
+Arriba hay filtros por grupo y el buscador encuentra por medidas (*«80x40»*, *«ub 305x165»*).
+En la descripción valen también *«tubo de 1 1/2 pulgadas»*, *«IPR 10x22»*, *«PTR 100x100x4»*,
+*«correas de montén»*, *«caño»*, *«platina»* o *«fierro»*. Si la estructura es grande y la serie
+habitual no llega, la app sigue con los tamaños mayores (por ejemplo, IPE 750).
+
 **Comprensión sin modelos.** Aunque no tengas descargado ningún modelo de IA, la app entiende para
 qué es lo que pides aunque no nombres la estructura: *«algo para que no se mojen las motos»* es una
 marquesina, *«para que no se caigan los niños del balcón»* una barandilla y *«guardar palés en tres
@@ -124,11 +135,30 @@ En el inicio, **Dibujar la estructura (editor gráfico)**. Se dibuja en alzado y
   perfil (*Automático* o uno del catálogo, con búsqueda: «SHS 100x4», «IPE 200»…), longitud exacta
   y si va articulada (solo axil, como las diagonales). **Datos de un nudo**: coordenadas exactas y
   apoyo.
-- **Ratón**: rueda para ampliar, botón derecho o central para desplazar; Ctrl+Z / Ctrl+Y, Supr y Esc.
-  **Táctil**: un dedo dibuja o mueve, dos dedos desplazan y amplían.
+- **Ratón**: rueda para ampliar, botón derecho para desplazar y central para girar la vista 3D;
+  Ctrl+Z / Ctrl+Y, Supr y Esc. **Táctil**: un dedo dibuja o mueve (en 3D, en vacío gira la vista),
+  dos dedos desplazan y amplían.
 - **Calcular**: la app hace un análisis del pórtico, elige los perfiles que faltan y abre la ficha
   completa (despiece, soldadura, planos, montaje, render, foto IA y presupuesto). Si el dibujo se
   puede mover sin deformar las barras (falta un apoyo o una diagonal), lo avisa.
+- **En 3D (v4.3.0-p)**: arriba a la derecha se elige la vista (**Alzado, Planta, Lateral o 3D**,
+  teclas 1-4) y el **plano de trabajo** («fondo 0,00 m»: con ◀ ▶ se salta al plano anterior o
+  siguiente y tocando el valor se escribe). Se dibuja y se mueve sobre ese plano; en alzado, planta
+  y lateral lo que no está en el plano se ve atenuado. La vista 3D se gira con la herramienta
+  **Girar la vista 3D**, con el botón central del ratón o con un dedo en vacío; en 3D cualquier nudo
+  se une con otro de distinto fondo (correas, atados, cruces) y el icono de capas elige el plano
+  (alzado, planta o lateral). Con un pórtico repetido, **Pasar a 3D** crea la estructura entera
+  (pórticos, correas, vigas de atado y cruces) para editar cada barra; también hay plantilla *Nave
+  completa en 3D*. El cálculo en 3D es de barras espaciales con viento en las dos direcciones.
+- **Copiar, pegar y duplicar (v4.3.0-p)**: elige una barra, un nudo o varios (Mayús/Ctrl + clic,
+  arrastrar un rectángulo con el ratón o el botón **Elegir varios** en táctil). Arriba a la
+  derecha: **Copiar** (Ctrl+C), **Cortar** (Ctrl+X), **Pegar** (Ctrl+V) y **Duplicar** (Ctrl+D).
+  Al pegar, la copia sigue al ratón o al dedo sobre el plano de trabajo (su punto de referencia es
+  el pie más bajo) y se coloca al tocar; si toca nudos o barras existentes, queda unida a ellos.
+  *Duplicar* repite lo elegido con el desplazamiento del panel (ancho, altura y fondo) y el número
+  de copias, p. ej. un pilar cada 5 m o un pórtico cada 5 m de fondo, y con *Unir con la anterior*
+  pone correas (en faldones) y vigas de atado entre copias. Ctrl+A elige todo; con varias barras
+  elegidas se cambia su función a la vez o se borran juntas (Supr), y todo se deshace con Ctrl+Z.
 - **Desde una ficha** (también de una estructura descrita con texto o voz): el botón del **compás**
   abre su primer pórtico (o su alzado) en el editor con los perfiles calculados fijados; cambia lo
   que quieras y pulsa **Aplicar**. El dibujo se guarda con el proyecto; las cargas, el acero y la
