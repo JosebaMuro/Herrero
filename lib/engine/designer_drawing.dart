@@ -15,12 +15,14 @@ part of 'designer.dart';
 class _BarForces {
   double nComp = 0; // compresión máxima (kN, positiva)
   double nTens = 0; // tracción máxima (kN, positiva)
-  double m = 0; // momento máximo en valor absoluto (kN·m)
+  double m = 0; // momento máximo en valor absoluto, eje fuerte (kN·m)
+  double mz = 0; // momento máximo, eje débil (solo en 3D) (kN·m)
   double v = 0; // cortante máximo (kN)
   void envelope(_BarForces o) {
     nComp = math.max(nComp, o.nComp);
     nTens = math.max(nTens, o.nTens);
     m = math.max(m, o.m);
+    mz = math.max(mz, o.mz);
     v = math.max(v, o.v);
   }
 }
@@ -257,19 +259,23 @@ List<Check> _drawChecks(String what, SteelProfile p, _BarForces f, double lk, do
   final out = <Check>[];
   final rMin = math.min(p.ry, p.rz);
   final slender = lk * 100 / math.max(rMin, 1e-6);
+  final weak = f.mz > 0.01;
+  final mzTerm = weak ? f.mz / _mRdWeak(p, fy) : 0.0;
+  final mzTxt = weak ? ', Mz,Ed = ${_f(f.mz, 2)} kN·m' : '';
   if (f.nComp > 0.05) {
     final lb = _lambdaBar(lk * 1000, rMin, fy);
     final nb = _chi(lb, _alphaWeak(p)) * p.area * fy / gammaM1 / 10;
     final mc = _mRd(p, fy);
-    final u = f.nComp / nb + (f.m > 0.01 ? f.m / mc : 0);
-    out.add(Check('$what ${p.name}', f.m > 0.01 ? 'Flexocompresión N/Nb,Rd + M/Mc,Rd ≤ 1' : 'Pandeo N/Nb,Rd ≤ 1', u,
-        'NEd = ${_f(f.nComp)} kN${f.m > 0.01 ? ', MEd = ${_f(f.m, 2)} kN·m' : ''}, Lk = ${_f(lk, 2)} m, λrel = ${_f(lb, 2)}, Nb,Rd = ${_f(nb)} kN'));
+    final u = f.nComp / nb + (f.m > 0.01 ? f.m / mc : 0) + mzTerm;
+    out.add(Check('$what ${p.name}',
+        weak ? 'Flexocompresión esviada N/Nb,Rd + My/Mc,y + Mz/Mc,z ≤ 1' : (f.m > 0.01 ? 'Flexocompresión N/Nb,Rd + M/Mc,Rd ≤ 1' : 'Pandeo N/Nb,Rd ≤ 1'), u,
+        'NEd = ${_f(f.nComp)} kN${f.m > 0.01 ? ', MEd = ${_f(f.m, 2)} kN·m' : ''}$mzTxt, Lk = ${_f(lk, 2)} m, λrel = ${_f(lb, 2)}, Nb,Rd = ${_f(nb)} kN'));
     out.add(Check('$what ${p.name}', 'Esbeltez λ ≤ 200 (barra comprimida)', slender / 200, 'λ = ${_f(slender, 0)}'));
   } else {
-    final u = f.nTens / (_nPl(p, fy) * 0.85) + (f.m > 0.01 ? f.m / _mRd(p, fy) : 0);
-    if (f.nTens > 0.05 || f.m > 0.01) {
-      out.add(Check('$what ${p.name}', f.m > 0.01 ? (f.nTens > 0.05 ? 'Flexotracción N/Nt,Rd + M/Mc,Rd ≤ 1' : 'Flexión M/Mc,Rd ≤ 1') : 'Tracción (sección neta ≈ 85 %)', u,
-          '${f.nTens > 0.05 ? 'NEd = ${_f(f.nTens)} kN' : ''}${f.nTens > 0.05 && f.m > 0.01 ? ', ' : ''}${f.m > 0.01 ? 'MEd = ${_f(f.m, 2)} kN·m' : ''}'));
+    final u = f.nTens / (_nPl(p, fy) * 0.85) + (f.m > 0.01 ? f.m / _mRd(p, fy) : 0) + mzTerm;
+    if (f.nTens > 0.05 || f.m > 0.01 || weak) {
+      out.add(Check('$what ${p.name}', weak ? 'Flexión esviada N/Nt + My/Mc,y + Mz/Mc,z ≤ 1' : (f.m > 0.01 ? (f.nTens > 0.05 ? 'Flexotracción N/Nt,Rd + M/Mc,Rd ≤ 1' : 'Flexión M/Mc,Rd ≤ 1') : 'Tracción (sección neta ≈ 85 %)'), u,
+          '${f.nTens > 0.05 ? 'NEd = ${_f(f.nTens)} kN' : ''}${f.nTens > 0.05 && f.m > 0.01 ? ', ' : ''}${f.m > 0.01 ? 'MEd = ${_f(f.m, 2)} kN·m' : ''}$mzTxt'));
     }
     out.add(Check('$what ${p.name}', 'Esbeltez λ ≤ 300 (barra traccionada o secundaria)', slender / 300, 'λ = ${_f(slender, 0)}'));
   }
@@ -286,6 +292,7 @@ List<Check> _drawChecks(String what, SteelProfile p, _BarForces f, double lk, do
 
 Design _designDrawing(StructureSpec s, String prompt) {
   final dr = s.drawing!;
+  if (dr.is3d) return _designDrawing3d(s, prompt);
   final g = s.grade, fy = g.fy;
   final eKn = _youngE * 1000;
   final checks = <Check>[];
