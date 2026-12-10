@@ -1,5 +1,31 @@
 # Historial de versiones
 
+## 4.3.0-s (2026-12-10)
+
+Corrección de la 4.3.0:
+
+- **Herrero en la terminal para Windows** (Windows 10/11 y **Windows Server 2019, 2022 y 2025**,
+  también Server Core): `herrero-tui.exe` con la consola en modo VT (flechas, colores y UTF-8 en
+  Windows Terminal, PowerShell y cmd). Va dentro del portable y del instalador, y aparte en
+  `Herrero-windows-servidor.zip` con **`instalar-herrero-windows.ps1`**.
+- **Modo servidor** (`herrero-tui --servidor`): una página web y una API JSON para usar Herrero desde
+  otros equipos de la red, con clave opcional. En Windows se instala como **servicio** («Herrero»,
+  arranque automático y reinicio si falla) y en Linux con `herrero-servidor.service` (systemd).
+- **La TUI hace casi todo lo de la app** (tabla en `docs/paridad-gui-tui.md`), en Linux y Windows:
+  - Corregir la ficha (medidas, acero, acabado, cubierta, forma, ubicación, terreno, uso, tipología).
+  - Pestañas nuevas: **Soldadura**, **Corte** (optimizador de barras) y **Presupuesto** (con la base de
+    precios y las tarifas de la app; sin precio, «sin precio»).
+  - **Proyectos** (Ctrl+P, «w» para guardar): los mismos que la app. **Catálogo** de perfiles (Ctrl+T).
+  - **Exportar todo** («e» o `--exportar`): proyecto completo y apartados en PDF, planos CAD A3 y para
+    plotter, DXF 2D, modelo 3D en DXF y SketchUp (.dae), render 3D en PNG, isométrica con marcas en
+    SVG, despiece y presupuesto en CSV, plan de corte y memoria.
+  - **Endpoint de IA** (FreeLLMAPI integrado, Infinito u otro compatible con OpenAI): el de Ajustes de
+    la app o `--endpoint`; si falla, la IA local.
+  - Órdenes nuevas: `--dato`, `--tipo`, `--guardar`, `--proyectos`, `--abrir`, `--catalogo`,
+    `--endpoint`, `--servidor`.
+- No caben en una terminal (siguen en la app): editor gráfico, foto IA, croquis y voz, importar planos
+  por imagen, mapa de distribuidores y lector de facturas.
+
 ## 4.3.0-p (2026-12-10)
 
 Corrección de la 4.3.0:

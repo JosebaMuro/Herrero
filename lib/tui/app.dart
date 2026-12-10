@@ -14,14 +14,19 @@ import '../ai/comprehension_core.dart';
 import '../ai/download.dart';
 import '../ai/local_text.dart';
 import '../ai/ort_core.dart';
+import '../ai/remote_core.dart';
+import '../engine/budget.dart';
 import '../engine/designer.dart';
 import '../engine/model.dart';
+import '../engine/pricing.dart' show PriceUnitLabel;
 import '../engine/understanding.dart';
 import '../system/boot_mode.dart';
+import 'ai_bridge.dart';
+import 'headless.dart';
 import 'support.dart';
 import 'term.dart';
 
-enum Screen { prompt, ficha, result, gpu, help }
+enum Screen { prompt, ficha, result, gpu, help, projects, catalog }
 
 const _examples = [
   'nave a dos aguas de 30 x 15 m, 6 m al alero, panel sándwich, en Vitoria',
@@ -32,7 +37,7 @@ const _examples = [
   'cancela corredera de 5 m de hueco y 2 m de alto',
 ];
 
-const _tabs = ['Resumen', 'Despiece', 'Comprobaciones', 'Uniones', 'Montaje', 'Normativa'];
+const _tabs = ['Resumen', 'Despiece', 'Soldadura', 'Comprobaciones', 'Uniones', 'Montaje', 'Corte', 'Presupuesto', 'Normativa'];
 
 /// Ajustes de la TUI (~/.config/herrero/tui.json).
 class TuiSettings {
@@ -74,12 +79,15 @@ class _Bench {
 class TuiApp {
   TuiApp(this.term, {required this.modelsDir, required this.engine, String? exportDir})
       : exportDir = exportDir ?? defaultExportDir(),
-        ai = ComprehensionEngine(modelsDir);
+        ai = ComprehensionEngine(modelsDir) {
+    tai = TuiAi(ai);
+  }
 
   final Terminal term;
   final String modelsDir;
   final String exportDir;
   final ComprehensionEngine ai;
+  late final TuiAi tai;
   final GpuPackStore packs = GpuPackStore();
   AiEngine engine;
 
@@ -100,7 +108,24 @@ class TuiApp {
   LlmJob? _job;
   int _run = 0; // invalida resultados de peticiones anteriores
 
+  // correcciones de la ficha (como al tocar un dato en la app)
+  final Map<String, Object> overrides = {};
+  StructureType? forced;
+  int fichaSel = 0;
+  String? editField;
+  final editInput = TextField();
+  List<String> editOptions = const [];
+  int _opt = -1;
+
+  // proyectos y catálogo
+  ProjectRecord? record;
+  List<ProjectSummary> projList = const [];
+  int projSel = 0;
+  final catInput = TextField();
+  bool exporting = false;
+
   // resultado
+  Budget? budget;
   Design? design;
   String? calcError;
   int tab = 0;
@@ -202,6 +227,23 @@ class TuiApp {
       quit();
       return;
     }
+    if (editField != null) {
+      _keyEdit(k);
+      redraw();
+      return;
+    }
+    if (k.isCtrl('p') || k.k == K.f3) {
+      _goProjects();
+      redraw();
+      return;
+    }
+    if (k.isCtrl('t') || k.k == K.f4) {
+      if (screen != Screen.catalog) _back = screen == Screen.help ? Screen.prompt : screen;
+      screen = Screen.catalog;
+      scroll = 0;
+      redraw();
+      return;
+    }
     if (k.isCtrl('r') && bootModeSupported) {
       _askReboot();
       redraw();
@@ -212,7 +254,7 @@ class TuiApp {
       redraw();
       return;
     }
-    if (k.k == K.f1 || (screen != Screen.prompt && k.isChar('?'))) {
+    if (k.k == K.f1 || (screen != Screen.prompt && screen != Screen.catalog && k.isChar('?'))) {
       if (screen != Screen.help) _back = screen;
       screen = Screen.help;
       redraw();
@@ -229,8 +271,153 @@ class TuiApp {
         _keyGpu(k);
       case Screen.help:
         if (k.k == K.esc || k.k == K.enter || k.isChar('q')) screen = _back;
+      case Screen.projects:
+        _keyProjects(k);
+      case Screen.catalog:
+        _keyCatalog(k);
     }
     redraw();
+  }
+
+  void _goProjects() {
+    if (screen != Screen.projects) _back = screen == Screen.help ? Screen.prompt : screen;
+    screen = Screen.projects;
+    try {
+      projList = projectStore().list();
+    } catch (e) {
+      projList = const [];
+      flash = 'No se pudieron leer los proyectos: $e';
+    }
+    projSel = projSel.clamp(0, projList.isEmpty ? 0 : projList.length - 1);
+  }
+
+  void _keyProjects(Key k) {
+    switch (k.k) {
+      case K.up:
+        projSel = math.max(0, projSel - 1);
+      case K.down:
+        projSel = math.min(math.max(0, projList.length - 1), projSel + 1);
+      case K.enter:
+        if (projList.isEmpty) return;
+        _openProject(projList[projSel].id);
+      case K.esc:
+        screen = _back;
+      default:
+        if (k.isChar('q')) screen = _back;
+    }
+  }
+
+  void _openProject(String id) {
+    final r = projectStore().load(id);
+    if (r == null) {
+      flash = 'No existe el proyecto $id';
+      return;
+    }
+    _job?.cancel();
+    _run++;
+    embedBusy = llmBusy = false;
+    prompt = r.prompt;
+    overrides.clear();
+    forced = null;
+    ranking = const [];
+    llm = null;
+    aiInfo.clear();
+    aiError = null;
+    record = r;
+    u = understand(prompt);
+    try {
+      design = designFromSpec(r.spec, r.prompt);
+      budget = budgetFor(design!, project: ProjectBudgetSettings.fromJson(r.budget));
+      tab = 0;
+      scroll = 0;
+      exported = const [];
+      screen = Screen.result;
+      flash = 'Proyecto «${r.name}» abierto';
+    } catch (e) {
+      flash = 'No se pudo calcular el proyecto: $e';
+    }
+  }
+
+  void _keyCatalog(Key k) {
+    if (k.k == K.esc) {
+      screen = _back;
+      return;
+    }
+    if (k.k == K.pageDown) {
+      scroll += math.max(1, term.rows - 8);
+      return;
+    }
+    if (k.k == K.pageUp || k.k == K.up) {
+      scroll = math.max(0, scroll - (k.k == K.up ? 1 : math.max(1, term.rows - 8)));
+      return;
+    }
+    if (k.k == K.down) {
+      scroll++;
+      return;
+    }
+    if (catInput.handle(k)) scroll = 0;
+  }
+
+  // --- edición de la ficha ---------------------------------------------------
+
+  /// Filas de la ficha: la tipología y luego los datos (campo, etiqueta, valor).
+  List<(String, String, String)> get _fichaItems {
+    final uu = u;
+    if (uu == null) return const [];
+    return [('type', 'Tipología', uu.type.label), for (final (k, v, f) in fichaRows(uu)) (f, k, v)];
+  }
+
+  Map<String, Object>? _editable(String field) => fichaEditables.where((e) => e['campo'] == field).firstOrNull;
+
+  void _startEdit() {
+    final items = _fichaItems;
+    if (items.isEmpty) return;
+    final (field, label, value) = items[fichaSel.clamp(0, items.length - 1)];
+    if (field == 'type') {
+      _cycleType(1);
+      return;
+    }
+    final e = _editable(field);
+    if (e == null) {
+      flash = '«$label» se cambia corrigiendo la descripción (Esc y vuelve a escribirla).';
+      return;
+    }
+    editField = field;
+    editOptions = (e['opciones'] as List?)?.cast<String>() ?? const [];
+    _opt = -1;
+    final num = e['tipo'] == 'numero';
+    editInput.set(num ? (field == 'liveLoad' ? num1(u!.spec.liveLoad * 100, 0) : value.replaceAll(RegExp(r'[^0-9,.]'), '')) : (editOptions.isEmpty ? '' : value));
+  }
+
+  void _keyEdit(Key k) {
+    final f = editField!;
+    switch (k.k) {
+      case K.esc:
+        editField = null;
+      case K.enter:
+        final v = parseFichaValue(f, editInput.text);
+        if (v == null) {
+          flash = 'Valor no válido';
+          return;
+        }
+        overrides[f] = v;
+        editField = null;
+        _recompute();
+      case K.tab || K.shiftTab when editOptions.isNotEmpty:
+        _opt = (_opt + (k.k == K.tab ? 1 : -1) + editOptions.length) % editOptions.length;
+        editInput.set(editOptions[_opt]);
+      default:
+        editInput.handle(k);
+    }
+  }
+
+  void _cycleType(int dir) {
+    final uu = u;
+    if (uu == null) return;
+    const all = StructureType.values;
+    forced = all[(all.indexOf(forced ?? uu.type) + dir + all.length) % all.length];
+    overrides.remove('variant');
+    _recompute();
   }
 
   void _goGpu() {
@@ -260,7 +447,21 @@ class TuiApp {
   }
 
   void _keyFicha(Key k) {
-    if (k.k == K.enter || k.isChar('c')) {
+    final n = _fichaItems.length;
+    if (k.k == K.up) {
+      fichaSel = math.max(0, fichaSel - 1);
+    } else if (k.k == K.down) {
+      fichaSel = math.min(math.max(0, n - 1), fichaSel + 1);
+    } else if ((k.k == K.left || k.k == K.right) && fichaSel == 0) {
+      _cycleType(k.k == K.left ? -1 : 1);
+    } else if (k.isChar('e') || k.k == K.f5) {
+      _startEdit();
+    } else if (k.isChar('b') && (overrides.isNotEmpty || forced != null)) {
+      overrides.clear();
+      forced = null;
+      _recompute();
+      flash = 'Correcciones borradas';
+    } else if (k.k == K.enter || k.isChar('c')) {
       _calc();
     } else if (k.isChar('s') && llmBusy) {
       _job?.cancel();
@@ -304,6 +505,8 @@ class TuiApp {
           scroll = 0;
         } else if (k.ch == 'e') {
           _export();
+        } else if (k.ch == 'w') {
+          _save();
         } else if (k.ch == 'n') {
           input.set('');
           screen = Screen.prompt;
@@ -342,6 +545,8 @@ class TuiApp {
             _installCuda();
           case 'b':
             _benchmark();
+          case 'i':
+            _cycleEndpoint();
           case 'r':
             if (bootModeSupported) _askReboot();
           case 'q':
@@ -368,6 +573,11 @@ class TuiApp {
     design = null;
     calcError = null;
     exported = const [];
+    overrides.clear();
+    forced = null;
+    fichaSel = 0;
+    record = null;
+    budget = null;
     u = understand(prompt);
     screen = Screen.ficha;
     unawaited(_aiPass(run));
@@ -377,14 +587,15 @@ class TuiApp {
     await packs.load();
     _loadOrt();
     if (run != _run) return;
-    if (ai.embedReady) {
+    if (tai.canRank) {
       embedBusy = true;
       redraw();
       final sw = Stopwatch()..start();
       try {
-        ranking = await ai.rank(prompt, threads: math.min(threads, 4), engine: lightEngine);
+        final (rk, who) = await tai.rank(prompt, threads: math.min(threads, 4), engine: lightEngine);
+        ranking = rk;
         if (run != _run) return;
-        aiInfo.add('Tipología con e5-small en ${num1(sw.elapsedMilliseconds / 1000, 1)} s (${lightEngine.label}).');
+        aiInfo.add('Tipología con $who en ${num1(sw.elapsedMilliseconds / 1000, 1)} s.');
       } catch (e) {
         aiError = 'Comprensión: $e';
       }
@@ -392,12 +603,12 @@ class TuiApp {
       _recompute();
     }
     if (run != _run) return;
-    if (ai.reasonReady()) {
+    if (tai.canReason) {
       final type = u!.type;
       llmBusy = true;
       redraw();
       try {
-        _job = ai.read(prompt, type, (p) {
+        _job = await tai.read(prompt, type, (p) {
           if (run != _run) return;
           partial = p;
           redraw();
@@ -418,7 +629,7 @@ class TuiApp {
   }
 
   void _recompute() {
-    u = understand(prompt, ranking: ranking, llm: llm);
+    u = understand(prompt, ranking: ranking, llm: llm, forceType: forced, overrides: overrides);
     redraw();
   }
 
@@ -426,6 +637,7 @@ class TuiApp {
     if (u == null) return;
     try {
       design = designFromSpec(u!.spec, prompt);
+      budget = budgetFor(design!);
       calcError = null;
       tab = 0;
       scroll = 0;
@@ -438,12 +650,30 @@ class TuiApp {
 
   void _export() {
     final d = design;
+    if (d == null || exporting) return;
+    exporting = true;
+    flash = 'Exportando proyecto, planos, modelo 3D, render y presupuesto${g('…', '...')}';
+    unawaited(() async {
+      try {
+        exported = await exportAll(d, exportDir, budget: budget);
+        final ok = exported.where((e) => !e.startsWith('(')).length;
+        flash = '$ok ficheros en ${File(exported.firstWhere((e) => !e.startsWith('('))).parent.path}';
+      } catch (e) {
+        flash = 'No se pudo exportar: $e';
+      }
+      exporting = false;
+      redraw();
+    }());
+  }
+
+  void _save() {
+    final d = design;
     if (d == null) return;
     try {
-      exported = exportDesign(d, exportDir);
-      flash = 'Exportado en ${File(exported.first).parent.path}';
+      record = saveProject(d, existing: record, budget: budget);
+      flash = 'Guardado en Proyectos: «${record!.name}» (Ctrl+P para verlos; también en la app)';
     } catch (e) {
-      flash = 'No se pudo exportar: $e';
+      flash = 'No se pudo guardar: $e';
     }
   }
 
@@ -489,6 +719,20 @@ class TuiApp {
       }
       redraw();
     }));
+  }
+
+  /// «i» en IA y GPU: endpoint de la app → FreeLLMAPI integrado → sin endpoint.
+  void _cycleEndpoint() {
+    final own = TuiConfig.load()['remote'];
+    if (own == null) {
+      saveRemoteSettings(const RemoteLlmSettings(enabled: true, embedded: true));
+    } else if (own is Map && own['embedded'] == true && own['enabled'] != false) {
+      saveRemoteSettings(const RemoteLlmSettings(enabled: false));
+    } else {
+      saveRemoteSettings(null);
+    }
+    tai.reload();
+    flash = 'Endpoint de IA: ${tai.remoteLabel}';
   }
 
   void _askReboot() {
@@ -598,6 +842,8 @@ class TuiApp {
       ('Lo que he entendido', screen == Screen.ficha),
       ('Resultado', screen == Screen.result),
       ('IA, GPU y sistema', screen == Screen.gpu),
+      ('Proyectos', screen == Screen.projects),
+      ('Catálogo', screen == Screen.catalog),
     ];
     final cl = Line();
     for (final (t, on) in crumbs) {
@@ -623,9 +869,28 @@ class TuiApp {
         body = _bodyGpu(w);
       case Screen.help:
         body = _bodyHelp(w);
+      case Screen.projects:
+        body = _bodyProjects(w);
+      case Screen.catalog:
+        final (b, c) = _bodyCatalog(w, bodyH);
+        body = b;
+        cursor = (c.$1 + lines.length, c.$2);
+    }
+    if (screen == Screen.ficha && editField != null) {
+      final e = _editable(editField!);
+      final label = '${e?['etiqueta'] ?? editField}: ';
+      final fw = math.max(10, w - label.length - 4);
+      final (vis, cur) = editInput.view(fw);
+      body = [
+        ...body.take(math.max(0, bodyH - 2)),
+        Line(),
+        Line([Seg(' $label', St.boldYellow), Seg(fit(vis, fw), St.inverse)]),
+      ];
+      cursor = (lines.length + body.length - 1, 1 + label.length + cur);
     }
     // desplazamiento (resultado y GPU)
-    if (screen == Screen.gpu && body.length > bodyH) {
+    if ((screen == Screen.gpu || screen == Screen.projects) && body.length > bodyH) {
+      if (screen == Screen.projects) scroll = math.max(0, projSel + 3 - bodyH);
       scroll = math.min(scroll, body.length - bodyH);
       body = body.sublist(scroll);
     }
@@ -646,11 +911,15 @@ class TuiApp {
   String _hints() {
     final lr = g('←→', '<->'), ud = g('↑↓', 'arriba/abajo'), sep = g(' · ', ' | ');
     return switch (screen) {
-      Screen.prompt => ['Enter calcular', 'Tab ejemplo', '$ud historial', 'Ctrl+G IA y GPU', 'F1 ayuda', 'Ctrl+C salir'],
-      Screen.ficha => ['Enter calcular', 's saltar IA', 'Esc nueva petición', 'g IA y GPU', '? ayuda'],
-      Screen.result => ['$lr o 1-6 pestañas', '$ud RePág AvPág', 'e exportar', 'n nueva', 'Esc ficha', 'g GPU'],
-      Screen.gpu => ['$lr motor', 'm modelos', 'p paquete CUDA', 'b prueba', if (bootModeSupported) 'r reiniciar con escritorio', 'Esc volver'],
+      Screen.prompt => ['Enter calcular', 'Tab ejemplo', '$ud historial', 'Ctrl+P proyectos', 'Ctrl+T catálogo', 'Ctrl+G IA', 'F1 ayuda', 'Ctrl+C salir'],
+      Screen.ficha => editField != null
+          ? ['Enter aplicar', if (editOptions.isNotEmpty) 'Tab opciones', 'Esc cancelar']
+          : ['$ud dato', 'e corregir', '$lr tipología', 'Enter calcular', if (overrides.isNotEmpty || forced != null) 'b borrar cambios', 's saltar IA', 'Esc nueva'],
+      Screen.result => ['$lr o 1-9 pestañas', '$ud RePág AvPág', 'e exportar todo', 'w guardar proyecto', 'n nueva', 'Esc ficha'],
+      Screen.gpu => ['$lr motor', 'm modelos', 'p paquete CUDA', 'b prueba', 'i endpoint', if (bootModeSupported) 'r escritorio', 'Esc volver'],
       Screen.help => ['Esc volver'],
+      Screen.projects => ['$ud elegir', 'Enter abrir', 'Esc volver'],
+      Screen.catalog => ['escribe para buscar', '$ud RePág AvPág', 'Esc volver'],
     }.join(sep);
   }
 
@@ -711,17 +980,21 @@ class TuiApp {
     if (aiError != null) out.add(Line.of(' ${term.bullet} $aiError', St.red));
     if (embedBusy || llmBusy || aiInfo.isNotEmpty || aiError != null) out.add(Line());
 
+    final sel0 = fichaSel == 0 && editField == null;
     out.add(Line()
-      ..add(' Tipología  ', St.bold)
+      ..add(sel0 ? '${term.arrow}Tipología  ' : ' Tipología  ', sel0 ? St.selected : St.bold)
       ..add(uu.type.label, St.boldWhite)
       ..add('  [${uu.typeSource.label}]', _srcStyle(uu.typeSource)));
     final alt = ranking.where((e) => e.$1 != uu.type).take(2).map((e) => e.$1.label).toList();
     if (alt.isNotEmpty) out.add(Line.of('            también podría ser: ${alt.join(', ')}', St.dim));
     out.add(Line());
+    var row = 0;
     for (final (k, v, f) in fichaRows(uu)) {
+      row++;
       final src = uu.sources[f];
+      final sel = row == fichaSel;
       out.add(Line()
-        ..add(' ${fit(k, 26)}', St.none)
+        ..add('${sel ? term.arrow : ' '}${fit(k, 26)}', sel ? St.selected : St.none)
         ..add(fit(v, math.max(10, w - 48)), St.bold)
         ..add('  [${(src ?? DataSource.assumed).label}]', _srcStyle(src)));
     }
@@ -760,7 +1033,8 @@ class TuiApp {
     final out = <Line>[];
     final tl = Line()..add(' ');
     for (var i = 0; i < _tabs.length; i++) {
-      tl.add(' ${i + 1} ${_tabs[i]} ', i == tab ? St.selected : St.none);
+      final name = w < 110 && i != tab ? _tabs[i].substring(0, math.min(5, _tabs[i].length)) : _tabs[i];
+      tl.add(' ${i + 1} $name ', i == tab ? St.selected : St.none);
       tl.add(' ');
     }
     out.add(tl);
@@ -768,9 +1042,12 @@ class TuiApp {
     final content = switch (tab) {
       0 => _tabSummary(d, w),
       1 => _tabPieces(d, w),
-      2 => _tabChecks(d, w),
-      3 => _tabJoints(d, w),
-      4 => _tabAssembly(d, w),
+      2 => _tabWelds(d, w),
+      3 => _tabChecks(d, w),
+      4 => _tabJoints(d, w),
+      5 => _tabAssembly(d, w),
+      6 => [for (final l in cutLines(d)) Line.of(' $l', l.startsWith('   ') ? St.dim : St.none)],
+      7 => _tabBudget(w),
       _ => _tabNorms(d, w),
     };
     final room = h - out.length;
@@ -914,6 +1191,108 @@ class TuiApp {
     return out;
   }
 
+  List<Line> _tabWelds(Design d, int w) {
+    final dep = d.welds.fold<double>(0, (s, x) => s + x.depositedKg);
+    final out = <Line>[
+      Line()
+        ..add(' Cordón total ', St.dim)
+        ..add('${num1(d.weldMeters, 1)} m', St.boldWhite)
+        ..add('   metal depositado ', St.dim)
+        ..add('${num1(dep, 2)} kg', St.boldWhite)
+        ..add('   consumible (≈65 %) ', St.dim)
+        ..add('${num1(d.consumableKg, 1)} kg', St.boldWhite),
+      Line(),
+    ];
+    for (final s in d.welds) {
+      out.add(Line()
+        ..add(' a${s.throat.toStringAsFixed(0)} ', St.selected)
+        ..add(' ${s.joint}', St.boldCyan));
+      for (final l in wrap('${s.type} · ${s.count} uniones × ${s.lengthPerJoint.toStringAsFixed(0)} mm = ${num1(s.totalMeters, 1)} m · '
+          'consumible ${num1(s.consumableKg, 2)} kg · ${s.process} · ${s.position}${s.notes.isEmpty ? '' : ' · ${s.notes}'}', w - 6)) {
+        out.add(Line.of('     $l', St.dim));
+      }
+    }
+    out
+      ..add(Line())
+      ..add(Line.of(' Especificación general de soldadura', St.bold));
+    for (final t in weldingGeneralSpec) {
+      final ls = wrap(t, w - 5);
+      for (var i = 0; i < ls.length; i++) {
+        out.add(Line.of('${i == 0 ? ' ${term.bullet} ' : '   '}${ls[i]}'));
+      }
+    }
+    return out;
+  }
+
+  List<Line> _tabBudget(int w) {
+    final b = budget;
+    if (b == null) return [Line.of(' Sin presupuesto.')];
+    final out = <Line>[];
+    for (final s in BudgetSection.values) {
+      final ls = b.of(s).toList();
+      if (ls.isEmpty) continue;
+      out.add(Line()
+        ..add(' ${s.label}', St.bold)
+        ..add('  ${eur(b.subtotalOf(s))}', St.boldWhite));
+      for (final l in ls) {
+        out.add(Line()
+          ..add('   ${fit(l.concept, math.max(12, w - 50))}')
+          ..add(fit(num1(l.qty, 2), 10, right: true), St.dim)
+          ..add(l.unitPrice == null ? fit('sin precio', 18, right: true) : fit('${num1(l.unitPrice!, 2)} ${l.unit.label}', 18, right: true),
+              l.unitPrice == null ? St.yellow : St.none)
+          ..add(fit(l.total == null ? '—' : eur(l.total!), 16, right: true), St.bold));
+      }
+      out.add(Line());
+    }
+    out
+      ..add(Line.of(' Coste directo ${eur(b.direct)} · margen ${num1(b.rates.marginPct, 0)} % ${eur(b.margin)}'))
+      ..add(Line()
+        ..add(' Base ${eur(b.base)} · IVA ${num1(b.rates.vatPct, 0)} % ${eur(b.vat)} · ')
+        ..add('TOTAL ${eur(b.total)}', St.boldGreen));
+    if (!b.complete) {
+      out.add(Line.of(' ${b.missing.length} partidas sin precio: los precios se meten en la app (Precios) y se usan aquí.', St.yellow));
+    }
+    return out;
+  }
+
+  List<Line> _bodyProjects(int w) {
+    final out = <Line>[Line.of(' Proyectos guardados (los mismos que en la app) · ${herreroDatosDir()}', St.dim), Line()];
+    if (projList.isEmpty) {
+      out.add(Line.of(' Todavía no hay proyectos. Calcula una estructura y pulsa «w» en el resultado.'));
+      return out;
+    }
+    for (var i = 0; i < projList.length; i++) {
+      final p = projList[i];
+      final sel = i == projSel;
+      out.add(Line()
+        ..add(sel ? ' ${term.arrow} ' : '   ', sel ? St.selected : St.none)
+        ..add(fit(p.name, 30), sel ? St.selected : St.bold)
+        ..add(' ${fit('${p.type} ${p.dims}', math.max(10, w - 74))}', St.dim)
+        ..add(fit('${num1(p.kg, 0)} kg', 10, right: true))
+        ..add(fit(p.budget == null ? '' : eur(p.budget!), 14, right: true), St.green)
+        ..add('  ${fit(p.status.name, 12)}', St.dim));
+    }
+    return out;
+  }
+
+  (List<Line>, (int, int)) _bodyCatalog(int w, int h) {
+    final fieldW = math.max(10, w - 6);
+    final (vis, cur) = catInput.view(fieldW);
+    final head = <Line>[
+      Line.of(' Prontuario de perfiles: busca por serie (IPE, tubo, angular…), designación (HEA 200) o medidas (80x40)', St.dim),
+      Line([Seg(' ${term.arrow} ', St.boldYellow), Seg(fit(vis, fieldW), St.inverse)]),
+      Line(),
+    ];
+    final lines = catalogLines(catInput.text, maxPerSeries: catInput.text.trim().isEmpty ? 4 : 1 << 30);
+    final room = math.max(1, h - head.length);
+    scroll = math.min(scroll, math.max(0, lines.length - room));
+    final body = [
+      for (final l in lines.skip(scroll).take(room))
+        Line.of(' $l', l.startsWith('## ') ? St.boldCyan : (l.startsWith('  ') ? St.none : St.dim))
+    ];
+    return ([...head, ...body], (1, 3 + cur));
+  }
+
   List<Line> _tabAssembly(Design d, int w) {
     final out = <Line>[];
     for (var i = 0; i < d.assembly.length; i++) {
@@ -954,7 +1333,14 @@ class TuiApp {
   String _mb(int b) => b >= 1 << 30 ? '${num1(b / (1 << 30), 2)} GB' : '${num1(b / (1 << 20), 0)} MB';
 
   List<Line> _bodyGpu(int w) {
-    final out = <Line>[Line.of(' Gráficas', St.bold)];
+    final out = <Line>[
+      Line.of(' Endpoint de IA (FreeLLMAPI, Infinito u otro compatible con OpenAI)', St.bold),
+      Line()
+        ..add('   ${tai.remoteLabel}', tai.remote.enabled ? St.boldGreen : St.dim)
+        ..add('  «i» cambia: el de la app → FreeLLMAPI integrado → ninguno · una URL: herrero-tui --endpoint URL', St.dim),
+      Line(),
+      Line.of(' Gráficas', St.bold),
+    ];
     if (packs.gpus.isEmpty && packs.nvidia.isEmpty) out.add(Line.of('   (detectando${g('…', '...')})', St.dim));
     for (final g in packs.gpus) {
       out.add(Line.of('   ${term.bullet} $g'));
@@ -1076,12 +1462,17 @@ class TuiApp {
       'calcula el predimensionado según CTE DB-SE-A / Eurocódigo 3.',
       '',
       'Teclas',
-      '  Ctrl+G / F2   IA y GPU: motor (CUDA o CPU), modelos, paquete CUDA, prueba',
+      '  Ctrl+G / F2   IA y GPU: motor (CUDA o CPU), modelos, paquete CUDA, prueba, endpoint de IA',
+      '  Ctrl+P / F3   proyectos guardados (los mismos que la app)',
+      '  Ctrl+T / F4   catálogo de perfiles (prontuario)',
       '  F1 / ?        esta ayuda',
       '  Ctrl+R        reiniciar con el escritorio (X11)',
       '  Ctrl+C        salir',
-      '  En el resultado: ${g('←→', '<->')} o 1-6 pestañas, ${g('↑↓', 'arriba/abajo')}, RePág, AvPág; «e» exporta a $exportDir',
-      '  (despiece.csv, planos.dxf y memoria.md).',
+      '  En la ficha: ${g('↑↓', 'arriba/abajo')} elige un dato, «e» lo corrige (Tab: opciones), ${g('←→', '<->')} cambia la tipología.',
+      '  En el resultado: ${g('←→', '<->')} o 1-9 pestañas, ${g('↑↓', 'arriba/abajo')}, RePág, AvPág; «w» guarda el proyecto;',
+      '  «e» exporta a $exportDir: proyecto y apartados en PDF, planos (PDF A3, plotter',
+      '  y DXF), modelo 3D (DXF y SketchUp .dae), render PNG, isométrica SVG, despiece,',
+      '  presupuesto, plan de corte y memoria.',
       '',
       'Sin escritorio (modo texto) la IA usa la gráfica NVIDIA entera: Herrero la',
       'despierta al arrancar. Sin modelos de IA funciona igual, solo con las reglas.',

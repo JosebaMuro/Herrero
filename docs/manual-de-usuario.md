@@ -337,10 +337,11 @@ usa GeoClue y la elección de archivos, zenity o kdialog. Ver `LEEME.txt` dentro
   Si no arranca por FUSE, añade `--appimage-extract-and-run` o instala el `.deb`.
 - La IA va en CPU (no hay CUDA). Con 4 GB de RAM usa los modelos ligeros; la foto IA es lenta.
 
-- **TUI**: escribe la petición, revisa la ficha «Lo que he entendido» y recorre el resultado por
-  pestañas (resumen, despiece, comprobaciones, uniones, montaje, normativa); exporta CSV, DXF y
-  memoria en Markdown. Ctrl+G abre «IA y GPU» (motor, paquete CUDA, modelos y prueba de velocidad).
-  Sin pantalla: `herrero-tui --calcular "…"`, `--gpu`, `--instalar-cuda`.
+- **TUI**: escribe la petición, revisa y corrige la ficha «Lo que he entendido» (↑↓ y «e») y recorre
+  el resultado por pestañas (resumen, despiece, soldadura, comprobaciones, uniones, montaje, corte,
+  presupuesto, normativa). «w» guarda el proyecto y «e» lo exporta todo (PDF, planos, DXF, 3D,
+  render, CSV). Ctrl+P proyectos, Ctrl+T catálogo, Ctrl+G «IA y GPU» (motor, paquete CUDA, modelos,
+  prueba de velocidad y endpoint de IA). Ver el apartado 11.
 - **NVIDIA CUDA**: el paquete CUDA descargable acelera la IA en gráficas NVIDIA (también con poca
   memoria, p. ej. 6 GB). Si la gráfica no responde, se avisa con los comandos para arreglarlo y la
   IA sigue en CPU.
@@ -381,3 +382,20 @@ coordenadas, el radio y los códigos de actividad a Overpass, Wikidata y, según
 Brønnøysund/Kartverket), el código del país a Eurostat y la página de tarifas que pidas leer. Si activas el **endpoint de IA** en Ajustes, lo que usen los pasos marcados (el texto de la
 petición y, en planos, croquis y facturas, la imagen) se envía a ese endpoint (y de ahí a los
 proveedores que tenga configurados). Desmarca los pasos que quieras mantener en el equipo.
+
+## 11. Terminal y servidor (Linux y Windows)
+
+`herrero-tui` es Herrero en la terminal, en Linux y en Windows (10/11 y Windows Server 2019, 2022 y
+2025). Hace casi todo lo de la app: la tabla está en `docs/paridad-gui-tui.md`.
+
+- **Interactiva**: `herrero-tui`. Teclas en la ayuda (F1).
+- **Órdenes**: `herrero-tui --calcular "nave de 20 x 10 m en León" --dato height=6,5 --guardar "Nave León" --exportar C:\Herrero`;
+  `--proyectos`, `--abrir ID`, `--catalogo "HEA 200"`, `--endpoint integrado`. Todas: `--ayuda`.
+- **Servidor** para usarlo desde otros equipos (navegador o API):
+  `herrero-tui --servidor --escuchar 0.0.0.0 --puerto 8080 --clave CLAVE` y abrir
+  `http://NOMBRE-DEL-EQUIPO:8080/`.
+- **Windows Server**: descomprime `Herrero-windows-servidor.zip` y, en PowerShell como administrador,
+  `powershell -ExecutionPolicy Bypass -File .\instalar-herrero-windows.ps1 -Servicio -Escuchar 0.0.0.0 -Clave CLAVE -Cortafuegos -Modelos`.
+  Queda el servicio «Herrero» (arranca solo y se reinicia si falla), `herrero-tui` en el PATH y los
+  datos en `C:\ProgramData\Herrero`. `-Desinstalar` lo quita y conserva los datos.
+- **Linux sin escritorio**: `herrero-servidor.service` (systemd), con las instrucciones dentro.

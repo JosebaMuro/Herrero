@@ -1,0 +1,32 @@
+﻿Herrero para la terminal y servidor (Windows 10/11 y Windows Server 2019/2022/2025)
+=================================================================================
+
+Contenido
+  herrero-tui.exe                 Herrero en la terminal y modo servidor
+  onnxruntime.dll, DirectML.dll   IA local (CPU o cualquier GPU con DirectML)
+  freellmapi\                     endpoint de IA FreeLLMAPI integrado (Node.js incluido)
+  fonts\                          fuentes de los PDF
+  herrero-servicio.exe            WinSW (MIT): lo registra como servicio de Windows
+  instalar-herrero-windows.ps1    instalador
+
+Instalar (PowerShell como administrador, en la carpeta descomprimida)
+  Solo la terminal:
+    powershell -ExecutionPolicy Bypass -File .\instalar-herrero-windows.ps1
+  Servidor para la red, como servicio, con clave y cortafuegos:
+    powershell -ExecutionPolicy Bypass -File .\instalar-herrero-windows.ps1 -Servicio -Escuchar 0.0.0.0 -Puerto 8080 -Clave "cambia-esto" -Cortafuegos -Modelos
+  Desinstalar (conserva los datos):
+    powershell -ExecutionPolicy Bypass -File .\instalar-herrero-windows.ps1 -Desinstalar
+
+Sin instalar (portable): abre una terminal en la carpeta y escribe  .\herrero-tui.exe
+
+Uso
+  herrero-tui                         TUI interactiva (Windows Terminal, PowerShell o cmd)
+  herrero-tui --calcular "nave de 20 x 10 m en León" --exportar C:\Herrero
+  herrero-tui --servidor --escuchar 0.0.0.0 --puerto 8080 --clave CLAVE
+  herrero-tui --ayuda                 todas las opciones
+
+El servicio guarda proyectos y precios en C:\ProgramData\Herrero\datos, los modelos de IA
+en C:\ProgramData\Herrero\modelos y los registros en C:\ProgramData\Herrero\logs.
+Desde otro equipo: http://NOMBRE-DEL-SERVIDOR:8080/ (con la clave, si se puso).
+
+Predimensionado orientativo: debe revisarlo y firmarlo un técnico competente.
