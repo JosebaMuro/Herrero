@@ -5,6 +5,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'win_console.dart';
+
 // ---------------------------------------------------------------------------
 // Teclas
 // ---------------------------------------------------------------------------
@@ -261,6 +263,7 @@ class Terminal {
   final _keys = StreamController<Key>.broadcast();
   StreamSubscription<List<int>>? _in;
   final List<StreamSubscription<ProcessSignal>> _sigs = [];
+  Timer? _sizePoll; // Windows no tiene SIGWINCH: se mira el tamaño cada poco
   void Function()? onResize;
   void Function()? onInterrupt;
   bool _active = false;
@@ -295,6 +298,17 @@ class Terminal {
     _active = true;
     stdin.echoMode = false;
     stdin.lineMode = false;
+    if (Platform.isWindows) {
+      WinConsole.instance.enterRaw();
+      var last = (cols, rows);
+      _sizePoll = Timer.periodic(const Duration(milliseconds: 250), (_) {
+        final now = (cols, rows);
+        if (now != last) {
+          last = now;
+          onResize?.call();
+        }
+      });
+    }
     // pantalla alternativa, sin cursor, sin ajuste de línea
     stdout.write('\x1b[?1049h\x1b[?25l\x1b[?7l\x1b[2J');
     _in = stdin.listen((b) {
@@ -306,7 +320,7 @@ class Terminal {
       _sigs.add(ProcessSignal.sigwinch.watch().listen((_) => onResize?.call()));
     } catch (_) {}
     // Ctrl+C llega como señal (la terminal sigue generando SIGINT): se sale ordenadamente
-    for (final s in [ProcessSignal.sigint, ProcessSignal.sigterm]) {
+    for (final s in [ProcessSignal.sigint, if (!Platform.isWindows) ProcessSignal.sigterm]) {
       try {
         _sigs.add(s.watch().listen((_) {
           if (onInterrupt != null) {
@@ -324,6 +338,7 @@ class Terminal {
     if (!_active) return;
     _active = false;
     _in?.cancel();
+    _sizePoll?.cancel();
     for (final s in _sigs) {
       s.cancel();
     }
@@ -333,6 +348,7 @@ class Terminal {
       stdin.lineMode = true;
       stdin.echoMode = true;
     } catch (_) {}
+    if (Platform.isWindows) WinConsole.instance.restore();
   }
 
   /// Dibuja la pantalla entera. [cursor]: (fila, columna) donde mostrar el cursor.

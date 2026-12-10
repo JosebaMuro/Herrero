@@ -11,11 +11,15 @@ import '../ai/download.dart';
 import '../cad/dxf.dart';
 import '../cad/sheets.dart';
 import '../engine/bom.dart';
+import '../engine/budget.dart';
 import '../engine/model.dart';
 import '../engine/understanding.dart';
 
 /// Mismo origen que ModelManager.reasonRelease (la app).
 const reasonRelease = 'https://github.com/JosebaMuro/Herrero/releases/download/models-reason-v1';
+
+/// Versión de Herrero (la de pubspec.yaml; el CI la comprueba).
+const herreroVersion = '4.3.0';
 
 String get _sep => Platform.pathSeparator;
 
@@ -208,12 +212,17 @@ String memoriaMarkdown(Design d) {
   return sb.toString();
 }
 
-/// Exporta despiece (CSV), planos (DXF) y memoria (Markdown) a `[base]/<proyecto>/`.
-List<String> exportDesign(Design d, String base) {
+/// Carpeta nueva `[base]/<tipología>_<medidas>_<fecha>/` para exportar un diseño.
+Directory exportFolder(Design d, String base) {
   final now = DateTime.now();
   String two(int v) => v.toString().padLeft(2, '0');
-  final stamp = '${now.year}${two(now.month)}${two(now.day)}-${two(now.hour)}${two(now.minute)}';
-  final dir = Directory('$base$_sep${_slug(d)}_$stamp')..createSync(recursive: true);
+  final stamp = '${now.year}${two(now.month)}${two(now.day)}-${two(now.hour)}${two(now.minute)}${two(now.second)}';
+  return Directory('$base$_sep${_slug(d)}_$stamp')..createSync(recursive: true);
+}
+
+/// Exporta despiece (CSV), planos (DXF) y memoria (Markdown) a `[base]/<proyecto>/`.
+List<String> exportDesign(Design d, String base) {
+  final dir = exportFolder(d, base);
   final out = <String>[];
   void write(String name, List<int> bytes) {
     final f = File('${dir.path}$_sep$name')..writeAsBytesSync(bytes);
@@ -237,7 +246,7 @@ String defaultExportDir() {
 }
 
 /// Informe en texto plano (modo no interactivo: --calcular).
-String plainReport(Understanding u, Design d) {
+String plainReport(Understanding u, Design d, {Budget? budget}) {
   final sb = StringBuffer();
   sb.writeln('HERRERO · ${d.spec.type.label} (${u.typeSource.label})');
   sb.writeln('«${u.prompt.trim()}»');
@@ -264,10 +273,34 @@ String plainReport(Understanding u, Design d) {
     sb.writeln('  ${p.mark.padRight(6)} ${p.qty.toString().padLeft(3)} × ${p.profile.name.padRight(14)} '
         '${p.lengthMm.toStringAsFixed(0).padLeft(6)} mm  ${num1(p.totalKg, 1).padLeft(8)} kg  ${p.description}');
   }
+  if (d.welds.isNotEmpty) {
+    sb.writeln();
+    sb.writeln('Soldadura (${num1(d.weldMeters, 1)} m, consumible ${num1(d.consumableKg, 1)} kg):');
+    for (final w in d.welds) {
+      sb.writeln('  ${w.joint}: ${w.type}, a = ${w.throat.toStringAsFixed(0)} mm, ${w.count} × ${w.lengthPerJoint.toStringAsFixed(0)} mm · ${w.process}');
+    }
+  }
+  if (d.stock.isNotEmpty) {
+    sb.writeln();
+    sb.writeln('Pedido de barras (optimizador de corte):');
+    for (final st in d.stock) {
+      sb.writeln('  ${st.profile.name}: ${st.orderText}');
+    }
+  }
+  if (budget != null) {
+    sb.writeln();
+    sb.writeln('Presupuesto: base ${_eur(budget.base)} · total con IVA ${_eur(budget.total)}'
+        '${budget.complete ? '' : ' · ${budget.missing.length} partidas sin precio'}');
+  }
   for (final w in d.warnings) {
     sb.writeln('Aviso: $w');
   }
   sb.writeln();
   sb.writeln('Predimensionado orientativo: debe revisarlo y firmarlo un técnico competente.');
   return sb.toString();
+}
+
+String _eur(double v) {
+  final s = v.toStringAsFixed(2).split('.');
+  return '${s[0].replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]}.')},${s[1]} €';
 }

@@ -1,0 +1,26 @@
+# Herrero en modo servidor (web y API) como servicio de systemd, para un Linux sin escritorio.
+# Instalar (con Herrero en /opt/herrero, como lo deja instalar-herrero-ubuntu.sh):
+#   sudo useradd --system --home /var/lib/herrero --create-home herrero
+#   sudo cp herrero-servidor.service /etc/systemd/system/
+#   sudo systemctl edit herrero-servidor   # opcional: Environment=HERRERO_CLAVE=… y el puerto
+#   sudo systemctl enable --now herrero-servidor
+# Después: http://IP-DEL-EQUIPO:8080/
+[Unit]
+Description=Herrero (servidor web y API)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=herrero
+Environment=HERRERO_DATOS=/var/lib/herrero/datos
+Environment=HERRERO_MODELOS=/var/lib/herrero/modelos
+Environment=HERRERO_CONFIG=/var/lib/herrero/config
+Environment=HERRERO_ESCUCHAR=0.0.0.0
+Environment=HERRERO_PUERTO=8080
+# Environment=HERRERO_CLAVE=cambia-esto
+ExecStart=/opt/herrero/herrero-tui --servidor
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
