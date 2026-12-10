@@ -135,11 +135,30 @@ En el inicio, **Dibujar la estructura (editor gráfico)**. Se dibuja en alzado y
   perfil (*Automático* o uno del catálogo, con búsqueda: «SHS 100x4», «IPE 200»…), longitud exacta
   y si va articulada (solo axil, como las diagonales). **Datos de un nudo**: coordenadas exactas y
   apoyo.
-- **Ratón**: rueda para ampliar, botón derecho o central para desplazar; Ctrl+Z / Ctrl+Y, Supr y Esc.
-  **Táctil**: un dedo dibuja o mueve, dos dedos desplazan y amplían.
+- **Ratón**: rueda para ampliar, botón derecho para desplazar y central para girar la vista 3D;
+  Ctrl+Z / Ctrl+Y, Supr y Esc. **Táctil**: un dedo dibuja o mueve (en 3D, en vacío gira la vista),
+  dos dedos desplazan y amplían.
 - **Calcular**: la app hace un análisis del pórtico, elige los perfiles que faltan y abre la ficha
   completa (despiece, soldadura, planos, montaje, render, foto IA y presupuesto). Si el dibujo se
   puede mover sin deformar las barras (falta un apoyo o una diagonal), lo avisa.
+- **En 3D (v4.3.0-p)**: arriba a la derecha se elige la vista (**Alzado, Planta, Lateral o 3D**,
+  teclas 1-4) y el **plano de trabajo** («fondo 0,00 m»: con ◀ ▶ se salta al plano anterior o
+  siguiente y tocando el valor se escribe). Se dibuja y se mueve sobre ese plano; en alzado, planta
+  y lateral lo que no está en el plano se ve atenuado. La vista 3D se gira con la herramienta
+  **Girar la vista 3D**, con el botón central del ratón o con un dedo en vacío; en 3D cualquier nudo
+  se une con otro de distinto fondo (correas, atados, cruces) y el icono de capas elige el plano
+  (alzado, planta o lateral). Con un pórtico repetido, **Pasar a 3D** crea la estructura entera
+  (pórticos, correas, vigas de atado y cruces) para editar cada barra; también hay plantilla *Nave
+  completa en 3D*. El cálculo en 3D es de barras espaciales con viento en las dos direcciones.
+- **Copiar, pegar y duplicar (v4.3.0-p)**: elige una barra, un nudo o varios (Mayús/Ctrl + clic,
+  arrastrar un rectángulo con el ratón o el botón **Elegir varios** en táctil). Arriba a la
+  derecha: **Copiar** (Ctrl+C), **Cortar** (Ctrl+X), **Pegar** (Ctrl+V) y **Duplicar** (Ctrl+D).
+  Al pegar, la copia sigue al ratón o al dedo sobre el plano de trabajo (su punto de referencia es
+  el pie más bajo) y se coloca al tocar; si toca nudos o barras existentes, queda unida a ellos.
+  *Duplicar* repite lo elegido con el desplazamiento del panel (ancho, altura y fondo) y el número
+  de copias, p. ej. un pilar cada 5 m o un pórtico cada 5 m de fondo, y con *Unir con la anterior*
+  pone correas (en faldones) y vigas de atado entre copias. Ctrl+A elige todo; con varias barras
+  elegidas se cambia su función a la vez o se borran juntas (Supr), y todo se deshace con Ctrl+Z.
 - **Desde una ficha** (también de una estructura descrita con texto o voz): el botón del **compás**
   abre su primer pórtico (o su alzado) en el editor con los perfiles calculados fijados; cambia lo
   que quieras y pulsa **Aplicar**. El dibujo se guarda con el proyecto; las cargas, el acero y la

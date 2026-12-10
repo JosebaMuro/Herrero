@@ -1,6 +1,7 @@
 // Editor gráfico de la estructura: dibujar con ratón y dedo, apoyos, deshacer
 // y calcular la ficha a partir del dibujo.
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:herrero/engine/designer.dart';
 import 'package:herrero/engine/drawing.dart';
@@ -83,7 +84,7 @@ void main() {
   });
 
   testWidgets('elegir una barra y fijar su perfil y su longitud', (tester) async {
-    final st = await open(tester, dr: StructureDrawing.canopy());
+    final st = await open(tester, dr: StructureDrawing.platform(span: 6, height: 3));
     final canvas = find.byKey(const ValueKey('lienzo-estructura'));
     Offset at(double u, double v) => tester.getTopLeft(canvas) + st.toScreen(u, v);
     await tester.tap(find.byKey(const ValueKey('herramienta-select')));
@@ -122,5 +123,151 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('calcular-dibujo')));
     await tester.pumpAndSettle();
     expect(find.byType(StructureEditorScreen), findsNothing);
+  });
+
+  testWidgets('copiar y pegar un pilar con el teclado y deshacer', (tester) async {
+    final st = await open(tester, dr: StructureDrawing.platform(span: 6, height: 3));
+    final canvas = find.byKey(const ValueKey('lienzo-estructura'));
+    Offset at(double u, double v) => tester.getTopLeft(canvas) + st.toScreen(u, v);
+    await tester.tap(find.byKey(const ValueKey('herramienta-select')));
+    await tester.pump();
+    await tester.tapAt(at(0, 1.2)); // pilar izquierdo
+    await tester.pump();
+    expect(st.selectedBars.single.role, MemberRole.column);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('pegando')), findsOneWidget);
+    final before = st.drawing.bars.length;
+    await tester.tapAt(at(3, 0)); // el pie de la copia va a 3 m
+    await tester.pump();
+    expect(st.drawing.bars.length, before + 2);
+    final copy = st.selectedBars.single;
+    expect(copy.role, MemberRole.column);
+    final foot = st.drawing.nodes[copy.a].v < st.drawing.nodes[copy.b].v ? st.drawing.nodes[copy.a] : st.drawing.nodes[copy.b];
+    expect(foot.u, closeTo(3, 1e-6));
+    expect(foot.support, DrawSupport.fixed);
+    // la cabeza de la copia cae en la viga: queda unida (la viga se parte)
+    expect(st.drawing.bars.where((b) => b.role == MemberRole.beam).length, 2);
+    st.undo();
+    await tester.pump();
+    expect(st.drawing.bars.length, 3);
+  });
+
+  testWidgets('duplicar varios pilares con Ctrl+D y selección por rectángulo', (tester) async {
+    final st = await open(tester, dr: StructureDrawing()..addBar(0, 0, 0, 3));
+    final canvas = find.byKey(const ValueKey('lienzo-estructura'));
+    Offset at(double u, double v) => tester.getTopLeft(canvas) + st.toScreen(u, v);
+    await tester.tap(find.byKey(const ValueKey('herramienta-select')));
+    await tester.pump();
+    await tester.tapAt(at(0, 1.5));
+    await tester.pump();
+    st.setDuplicateShift(du: 5, copies: 3);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyD);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(st.drawing.bars.length, 4);
+    expect(st.drawing.uMax, closeTo(15, 1e-6));
+    await tester.tap(find.byTooltip('Encajar el dibujo'));
+    await tester.pump();
+    // rectángulo con el ratón alrededor de los dos primeros pilares
+    final g = await tester.startGesture(at(-0.5, 3.5), kind: PointerDeviceKind.mouse);
+    await g.moveTo(at(2, 2));
+    await g.moveTo(at(6, -0.5));
+    await g.up();
+    await tester.pump();
+    expect(st.selectedBars.length, 2);
+    expect(find.textContaining('Selección: 2 barras'), findsOneWidget);
+    // y se borran juntos
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    await tester.pump();
+    expect(st.drawing.bars.length, 2);
+  });
+
+  testWidgets('vista 3D: girar, dibujar una correa entre pórticos y pegar a otro fondo', (tester) async {
+    final st = await open(tester, dr: StructureDrawing.gable(span: 10, eave: 4, frames: 3, spacing: 5));
+    // pasar a 3D crea los pórticos, correas y cruces
+    await tester.tap(find.byKey(const ValueKey('pasar-3d')));
+    await tester.pumpAndSettle();
+    expect(st.drawing.is3d, isTrue);
+    expect(st.view, EditView.iso);
+    final canvas = find.byKey(const ValueKey('lienzo-estructura'));
+    Offset at(double u, double v, double w) => tester.getTopLeft(canvas) + st.toScreen(u, v, w);
+    // girar con la herramienta de girar
+    final before = st.toScreen(10, 4, 10);
+    await tester.tap(find.byKey(const ValueKey('herramienta-orbit')));
+    await tester.pump();
+    await tester.dragFrom(tester.getCenter(canvas), const Offset(60, 20));
+    await tester.pump();
+    expect(st.toScreen(10, 4, 10), isNot(equals(before)));
+    // barra de un nudo a otro de distinto fondo
+    await tester.tap(find.byKey(const ValueKey('herramienta-bar')));
+    await tester.pump();
+    final nb = st.drawing.bars.length;
+    await tester.tapAt(at(0, 0, 0));
+    await tester.pump();
+    await tester.tapAt(at(0, 4, 10)); // diagonal de fachada a mano, dos vanos
+    await tester.pump();
+    expect(st.drawing.bars.length, nb + 1);
+    final nb2 = st.drawing.bars.last;
+    expect((st.drawing.nodes[nb2.a].w - st.drawing.nodes[nb2.b].w).abs(), closeTo(10, 1e-6));
+    // copiar esa barra y pegarla al otro lado (ancho 10) con el pie en el suelo
+    st.edit(() {});
+    await tester.tap(find.byKey(const ValueKey('herramienta-select')));
+    await tester.pump();
+    st.setDuplicateShift(du: 10);
+    await tester.tap(find.byKey(const ValueKey('editar-duplicar')));
+    await tester.pump();
+    expect(st.drawing.bars.length, nb + 2);
+    final dup = st.selectedBars.single;
+    expect([st.drawing.nodes[dup.a].u, st.drawing.nodes[dup.b].u], everyElement(closeTo(10, 1e-6)));
+    // vistas de alzado, planta y lateral con el teclado
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
+    await tester.pump();
+    expect(st.view, EditView.plan);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+    await tester.pump();
+    expect(st.view, EditView.front);
+    // y calcula la estructura 3D
+    await tester.tap(find.byKey(const ValueKey('calcular-dibujo')));
+    await tester.pumpAndSettle();
+    final ps = tester.widget<ProjectScreen>(find.byType(ProjectScreen));
+    expect(ps.design.spec.drawing!.is3d, isTrue);
+    expect(ps.design.members.length, st.drawing.bars.length);
+  });
+
+  testWidgets('en alzado solo se editan las barras del plano de trabajo', (tester) async {
+    final st = await open(tester, dr: StructureDrawing.gable3d(span: 10, eave: 4, frames: 3, spacing: 5));
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+    await tester.pump();
+    expect(st.view, EditView.front);
+    expect(st.planeValue, 0);
+    final canvas = find.byKey(const ValueKey('lienzo-estructura'));
+    Offset at(double u, double v) => tester.getTopLeft(canvas) + st.toScreen(u, v, st.planeValue);
+    await tester.tap(find.byKey(const ValueKey('herramienta-select')));
+    await tester.pump();
+    await tester.tapAt(at(0, 2));
+    await tester.pump();
+    final col = st.selectedBars.single;
+    expect(st.drawing.nodes[col.a].w, 0);
+    // siguiente plano: fondo 5
+    await tester.tap(find.byTooltip('Plano siguiente'));
+    await tester.pump();
+    expect(st.planeValue, 5);
+    await tester.tapAt(at(0, 2));
+    await tester.pump();
+    expect(st.drawing.nodes[st.selectedBars.single.a].w, 5);
+    // copiar el pilar del plano 5 y pegarlo en el plano 5 a 5 m de ancho
+    await tester.tap(find.byKey(const ValueKey('editar-copiar')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('editar-pegar')));
+    await tester.pump();
+    await tester.tapAt(at(5, 0));
+    await tester.pump();
+    final p = st.selectedBars.single;
+    expect([st.drawing.nodes[p.a].w, st.drawing.nodes[p.b].w], everyElement(5));
   });
 }

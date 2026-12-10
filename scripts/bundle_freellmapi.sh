@@ -36,7 +36,12 @@ if [ "$TARGET" != android-arm64 ]; then
       rm -rf "$OUT/node/include" "$OUT/node/share" "$OUT/node/lib/node_modules/corepack" ;;
     win-x64)
       curl -fsSLo "$WORK/node.zip" "https://nodejs.org/dist/$NODE_VER/node-$NODE_VER-win-x64.zip"
-      (cd "$OUT" && unzip -q "$WORK/node.zip")
+      # los runners de Windows ya no traen unzip: si falta, se descomprime con Python
+      if command -v unzip >/dev/null 2>&1; then
+        (cd "$OUT" && unzip -q "$WORK/node.zip")
+      else
+        (cd "$OUT" && $PY -m zipfile -e "$WORK/node.zip" .)
+      fi
       mv "$OUT/node-$NODE_VER-win-x64" "$OUT/node"
       rm -rf "$OUT/node/node_modules/corepack" ;;
     *) echo "destino desconocido: $TARGET"; exit 2 ;;

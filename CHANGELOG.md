@@ -1,5 +1,29 @@
 # Historial de versiones
 
+## 4.3.0-p (2026-12-10)
+
+Corrección de la 4.3.0:
+
+- **Editor gráfico en 3D**: los nudos tienen ancho, altura y fondo. Vistas de **alzado, planta,
+  lateral y 3D** (teclas 1-4); en la vista 3D se gira con la herramienta *Girar la vista 3D*, con el
+  botón central del ratón o con un dedo en vacío, y se amplía y desplaza como antes. Se dibuja sobre
+  un **plano de trabajo** (fondo, altura o ancho fijo, con ◀ ▶ para saltar de plano o escribiendo su
+  valor); en alzado, planta y lateral lo que queda fuera del plano se ve atenuado y no se toca. En 3D
+  se puede unir cualquier nudo con otro (correas, atados, cruces). **Pasar a 3D** convierte un
+  pórtico repetido en la estructura completa con correas, vigas de atado y cruces editables, y hay
+  plantilla de **nave completa en 3D**. Los dibujos planos de antes se abren y calculan igual.
+- **Cálculo en el espacio**: con nudos a distinto fondo, análisis matricial de barras espaciales
+  (6 grados de libertad por nudo, Cholesky en banda) con viento en las dos direcciones, cargas de
+  cubierta y forjado repartidas por ancho de carga en una dirección (correas o viguetas si las hay),
+  flexión esviada en las comprobaciones y aviso de mecanismo.
+- **Copiar, pegar y duplicar** en el editor (alzado, planta, lateral y 3D): elegir varios con
+  Mayús/Ctrl + clic, rectángulo con el ratón o el botón *Elegir varios*; **Copiar** (Ctrl+C),
+  **Cortar** (Ctrl+X), **Pegar** (Ctrl+V: la copia sigue al ratón o al dedo y se coloca al tocar,
+  unida a los nudos y barras que toque) y **Duplicar** (Ctrl+D) con desplazamiento en ancho, altura
+  y fondo, número de copias y opción de unir cada copia con la anterior (correas y vigas de atado).
+  Ctrl+A elige todo; borrar, cambiar la función de varias barras a la vez y deshacer funcionan con
+  la selección. Los atajos no actúan mientras se escribe en un campo.
+
 ## 4.3.0-o (2026-12-10)
 
 Corrección de la 4.3.0:
