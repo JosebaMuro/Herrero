@@ -175,6 +175,42 @@ void main() {
     expect(e.checks.where((c) => c.element.startsWith('Peldaño')).every((c) => c.ok), isTrue);
   });
 
+  test('estructuras grandes: dintel de gran canto y placas con más pernos', () {
+    // 50 m de luz: tras el IPE 750, las H de gran canto
+    final n = designFromPrompt('nave de 200 x 50 x 15');
+    expect(n.checks.where((c) => c.element.startsWith('Dintel')).every((c) => c.ok), isTrue,
+        reason: n.checks.where((c) => !c.ok).map((c) => '${c.element} ${c.utilization}').join('; '));
+    // cartel: «de 8x3 a 6 m» es un panel de 8 x 3 a 6 m de altura, y su placa cumple
+    final v = designFromPrompt('valla publicitaria de 8x3 a 6 m');
+    expect(v.spec.height, 6);
+    expect(v.spec.length, 8);
+    expect(v.checks.every((c) => c.ok), isTrue,
+        reason: v.checks.where((c) => !c.ok).map((c) => '${c.element} ${c.utilization}').join('; '));
+    final pernos = v.bolts.firstWhere((b) => b.description.startsWith('Pernos'));
+    expect(pernos.qty, greaterThanOrEqualTo(8));
+    // torre alta: la placa crece hasta que el hormigón aguanta la presión
+    final t = designFromPrompt('torre de 30 m');
+    expect(t.checks.where((c) => c.element.startsWith('Placa')).every((c) => c.ok), isTrue);
+    // una placa corriente no cambia
+    final m = designFromPrompt('Marquesina para 2 coches de 5,5 x 5 m y 2,4 m de alto, panel sándwich, galvanizada');
+    expect(m.bolts.where((b) => b.spec.contains('M27') || b.spec.contains('M30') || b.spec.contains('M36')), isEmpty);
+  });
+
+  testWidgets('pestaña Perfiles en pantalla de móvil: sin desbordes', (tester) async {
+    tester.view.physicalSize = const Size(360, 700);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const MaterialApp(home: CatalogScreen()));
+    await tester.ensureVisible(find.text('Perfiles'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Perfiles'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '80x40');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('perfiles coinciden'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   test('el usuario pide cualquier serie por su nombre', () {
     final n = <String>[];
     final parts = partProfiles(normalize('nave con pilares HEA 240, vigas IPN 300, correas C 160x60x20x2.5, '

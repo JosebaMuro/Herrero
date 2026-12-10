@@ -194,6 +194,11 @@ jobs:
       - name: ONNX Runtime 1.20 (operadores del VLM)
         run: python scripts/ort_runtime.py windows
       - run: flutter build windows --release
+      - name: TUI de terminal y servidor para Windows (herrero-tui.exe)
+        shell: bash
+        env:
+          PYTHON: python
+        run: scripts/build_tui.sh build/windows/x64/runner/Release/herrero-tui.exe
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -215,6 +220,50 @@ jobs:
           $env:HERRERO_ORT_TEST = '1'
           $env:HERRERO_ORT_ENGINE = 'directml'
           flutter test test/accel_test.dart
+      - name: Probar la TUI en Windows (órdenes, exportar, consola ConPTY y servidor)
+        shell: pwsh
+        run: |
+          $B = (Resolve-Path build/windows/x64/runner/Release).Path
+          $T = "$B\herrero-tui.exe"
+          [Environment]::OSVersion.VersionString
+          & $T --ayuda; if ($LASTEXITCODE) { exit 1 }
+          $env:HERRERO_DATOS = "$env:RUNNER_TEMP\datos"
+          & $T --calcular "nave a dos aguas de 30 x 15 m, 6 m al alero, en Vitoria" --sin-ia --dato "height=6,5" --exportar "$env:RUNNER_TEMP\out" --guardar "CI Windows"
+          if ($LASTEXITCODE) { exit 1 }
+          $files = Get-ChildItem -Recurse -File "$env:RUNNER_TEMP\out"
+          $files | Format-Table Name, Length
+          if ($files.Count -lt 20) { Write-Error "solo $($files.Count) ficheros exportados"; exit 1 }
+          if (-not (& $T --proyectos | Select-String 'CI Windows' -Quiet)) { Write-Error 'el proyecto no se guardó'; exit 1 }
+          if (-not (& $T --catalogo "hea 200" | Select-String 'HEA 200' -Quiet)) { Write-Error 'catálogo'; exit 1 }
+          & $T --gpu --motor cpu
+          # TUI interactiva en una consola de Windows de verdad (ConPTY)
+          python -m pip install --quiet pywinpty
+          python test/tui/winpty_parity.py $T
+          if ($LASTEXITCODE) { exit 1 }
+          # modo servidor (web + API)
+          $p = Start-Process -FilePath $T -ArgumentList '--servidor','--puerto','18080','--clave','ci','--sin-ia' -PassThru -NoNewWindow
+          Start-Sleep -Seconds 3
+          ./test/tui/servidor_prueba.ps1 -Url http://127.0.0.1:18080 -Clave ci
+          $rc = $LASTEXITCODE
+          Stop-Process -Id $p.Id -Force
+          exit $rc
+      - name: Paquete de terminal y servidor (Herrero-windows-servidor.zip)
+        shell: pwsh
+        run: |
+          $B = (Resolve-Path build/windows/x64/runner/Release).Path
+          $P = "$env:RUNNER_TEMP\herrero-servidor"
+          New-Item -ItemType Directory -Force $P, "$P\fonts" | Out-Null
+          Copy-Item "$B\herrero-tui.exe" $P
+          Get-ChildItem $B -Filter *.dll | Where-Object { $_.Name -match '^(onnxruntime|DirectML|msvcp140|vcruntime140)' } | Copy-Item -Destination $P
+          Copy-Item -Recurse "$B\freellmapi" $P
+          Copy-Item assets\fonts\Roboto-Regular.ttf, assets\fonts\Roboto-Bold.ttf "$P\fonts"
+          # WinSW (MIT) para registrarlo como servicio de Windows
+          Invoke-WebRequest -UseBasicParsing https://github.com/winsw/winsw/releases/download/v2.12.0/WinSW-x64.exe -OutFile "$P\herrero-servicio.exe"
+          (Get-FileHash "$P\herrero-servicio.exe" -Algorithm SHA256).Hash
+          Copy-Item installer\windows\* $P
+          Copy-Item test\tui\servidor_prueba.ps1 $P
+          Get-ChildItem $P | Format-Table Name, Length
+          Compress-Archive -Path "$P\*" -DestinationPath Herrero-windows-servidor.zip
       - name: Portable ZIP
         shell: pwsh
         run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath Herrero-windows-portable.zip
@@ -232,6 +281,53 @@ jobs:
           path: |
             Herrero-windows-setup.exe
             Herrero-windows-portable.zip
+            Herrero-windows-servidor.zip
+
+  windows-servidor:
+    # El paquete de terminal y servidor instalado como servicio en Windows Server 2022 y 2025
+    name: Servidor en ${{ matrix.os }}
+    needs: windows
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Herrero-windows
+      - name: Instalar como servicio (Windows PowerShell 5.1, el de Windows Server)
+        shell: powershell
+        run: |
+          (Get-CimInstance Win32_OperatingSystem).Caption
+          Expand-Archive Herrero-windows-servidor.zip -DestinationPath C:\herrero-zip
+          powershell -ExecutionPolicy Bypass -File C:\herrero-zip\instalar-herrero-windows.ps1 -Servicio -Escuchar 0.0.0.0 -Puerto 8080 -Clave ci -Cortafuegos -SinIA
+          if ($LASTEXITCODE) { exit 1 }
+          Get-Service Herrero | Format-List Name, Status, StartType
+      - name: Probar el servicio (web y API)
+        shell: powershell
+        run: |
+          powershell -ExecutionPolicy Bypass -File "C:\Program Files\Herrero\servidor_prueba.ps1" -Url http://127.0.0.1:8080 -Clave ci
+          if ($LASTEXITCODE) { exit 1 }
+      - name: La terminal instalada (PATH de la máquina)
+        shell: powershell
+        run: |
+          $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+          herrero-tui --calcular "barandilla de 12 m de acero inoxidable con cables" --sin-ia --exportar C:\herrero-out
+          if ($LASTEXITCODE) { exit 1 }
+          (Get-ChildItem -Recurse -File C:\herrero-out).Count
+      - name: Reinicio del servicio y desinstalación
+        shell: powershell
+        run: |
+          Restart-Service Herrero
+          Start-Sleep -Seconds 5
+          Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8080/ | Select-Object StatusCode
+          powershell -ExecutionPolicy Bypass -File "C:\Program Files\Herrero\instalar-herrero-windows.ps1" -Desinstalar
+          if (Get-Service Herrero -ErrorAction SilentlyContinue) { Write-Error 'el servicio sigue instalado'; exit 1 }
+      - name: Registros del servicio si falla
+        if: failure()
+        shell: powershell
+        run: Get-ChildItem C:\ProgramData\Herrero\logs -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName -Tail 50 }
 
   linux:
     runs-on: ubuntu-22.04 # glibc 2.35: el binario vale para Ubuntu 22.04 LTS y posteriores
@@ -272,9 +368,16 @@ jobs:
           $B/herrero-tui --gpu --motor cpu
           # TUI interactiva en un terminal de verdad (pty, TERM=linux)
           python3 test/tui/pty_smoke.py $B/herrero-tui
+          # funciones de la app en la TUI: ficha, soldadura, corte, presupuesto, proyectos, catálogo
+          python3 test/tui/pty_parity.py $B/herrero-tui
+          # modo servidor (web + API), la misma prueba que en Windows
+          HERRERO_DATOS=/tmp/datos-srv $B/herrero-tui --servidor --puerto 18080 --clave ci --sin-ia &
+          sleep 3
+          pwsh -NoProfile -File test/tui/servidor_prueba.ps1 -Url http://127.0.0.1:18080 -Clave ci
+          kill %1
       - name: Empaquetar
         run: |
-          cp scripts/instalar-ubuntu.sh installer/linux/herrero.desktop installer/linux/LEEME.txt build/linux/x64/release/bundle/
+          cp scripts/instalar-ubuntu.sh installer/linux/herrero.desktop installer/linux/LEEME.txt installer/linux/herrero-servidor.service build/linux/x64/release/bundle/
           tar -C build/linux/x64/release -czf Herrero-linux-x64.tar.gz --transform 's,^bundle,herrero,' bundle
           cp scripts/instalar-ubuntu.sh instalar-herrero-ubuntu.sh
           ls -l Herrero-linux-x64.tar.gz
@@ -425,8 +528,9 @@ jobs:
     # iOS y Linux ARM64 no bloquean la publicación de Android, Windows y Linux x64 si fallan
     if: >-
       always() && needs.android.result == 'success' && needs.windows.result == 'success' && needs.linux.result == 'success' &&
+      needs.windows-servidor.result == 'success' &&
       (startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[release]'))
-    needs: [android, windows, linux, linux-arm64, ios]
+    needs: [android, windows, windows-servidor, linux, linux-arm64, ios]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -10,15 +10,23 @@
 # Antes hay que haber ejecutado `flutter pub get` y `python3 scripts/ort_runtime.py linux`
 # (cargador de ONNX Runtime con el paquete CUDA, en la copia de la caché de pub).
 set -euo pipefail
+# En Windows (Git Bash del CI) Python se llama «python»
+PY="${PYTHON:-python3}"
+command -v "$PY" >/dev/null 2>&1 || PY=python
 OUT="$(realpath -m "${1:?uso: scripts/build_tui.sh SALIDA}")"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 mkdir -p "$ROOT/build"
 W="$(mktemp -d "$ROOT/build/tui-pkg.XXXXXX")"
-ln -s "$ROOT/lib" "$W/lib"
-ln -s "$ROOT/bin" "$W/bin"
+if [[ "${OS:-}" == "Windows_NT" ]]; then
+  cp -r "$ROOT/lib" "$W/lib"   # Git Bash no hace enlaces simbólicos de verdad
+  cp -r "$ROOT/bin" "$W/bin"
+else
+  ln -s "$ROOT/lib" "$W/lib"
+  ln -s "$ROOT/bin" "$W/bin"
+fi
 
 ver() { # versión de un paquete en pubspec.lock
-  python3 - "$ROOT/pubspec.lock" "$1" <<'EOF'
+  "$PY" - "$ROOT/pubspec.lock" "$1" <<'EOF'
 import re, sys
 text = open(sys.argv[1], encoding='utf-8').read()
 m = re.search(r'\n  ' + re.escape(sys.argv[2]) + r':\n(?:    .*\n)*?    version: "([^"]+)"', text)
@@ -27,11 +35,16 @@ EOF
 }
 
 # onnxruntime ya parcheado (cargador de Herrero), sin la dependencia de Flutter
-ORT_SRC="$(python3 - "$ROOT/.dart_tool/package_config.json" <<'EOF'
-import json, sys, urllib.parse
-for p in json.load(open(sys.argv[1]))['packages']:
+ORT_SRC="$("$PY" - "$ROOT/.dart_tool/package_config.json" <<'EOF'
+import json, os, sys, urllib.parse, urllib.request
+for p in json.load(open(sys.argv[1], encoding='utf-8'))['packages']:
     if p['name'] == 'onnxruntime':
-        print(urllib.parse.unquote(p['rootUri'].replace('file://', '')))
+        u = p['rootUri']
+        if u.startswith('file:'):
+            path = urllib.request.url2pathname(urllib.parse.urlparse(u).path)
+        else:  # relativa a .dart_tool/
+            path = os.path.normpath(os.path.join(os.path.dirname(sys.argv[1]), urllib.parse.unquote(u)))
+        print(path.replace(os.sep, '/'))
 EOF
 )"
 [[ -d "$ORT_SRC/lib" ]] || { echo "No se encuentra onnxruntime (¿falta flutter pub get?)"; exit 1; }
@@ -67,9 +80,18 @@ dependencies:
   http: $(ver http)
   crypto: $(ver crypto)
   archive: $(ver archive)
+  pdf: $(ver pdf)
+  vector_math: $(ver vector_math)
 EOF
 cat "$W/pubspec.yaml"
 ( cd "$W" && dart pub get >/dev/null )
 mkdir -p "$(dirname "$OUT")"
 ( cd "$W" && dart compile exe bin/herrero_tui.dart -o "$OUT" )
+[[ -f "$OUT" ]] || { echo "No se generó $OUT"; exit 1; }
+# Fuentes de los PDF (Roboto): en el bundle de la app ya están en data/flutter_assets
+OUTDIR="$(dirname "$OUT")"
+if [[ ! -f "$OUTDIR/data/flutter_assets/assets/fonts/Roboto-Regular.ttf" ]]; then
+  mkdir -p "$OUTDIR/fonts"
+  cp "$ROOT"/assets/fonts/Roboto-Regular.ttf "$ROOT"/assets/fonts/Roboto-Bold.ttf "$OUTDIR/fonts/"
+fi
 echo "TUI: $OUT"
