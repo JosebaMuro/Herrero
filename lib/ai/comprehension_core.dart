@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import '../engine/comprehension_aids.dart';
+import '../engine/domain_embedding.dart';
 import '../engine/intents.dart';
 import '../engine/model.dart';
 import '../engine/understanding.dart';
@@ -106,7 +107,8 @@ class ComprehensionEngine {
     final q = (await embedTexts(EmbedRequest(dir, ['${embed.query}${prompt.trim()}'],
             prefix: embed.prefix, threads: threads, engine: engine)))
         .first;
-    return rankTypes(q, index);
+    // el embedding del oficio desempata (sinónimos, regionalismos, para qué es)
+    return fuseRankings(rankTypes(q, index), domainRank(prompt));
   }
 
   /// Lanza el LLM para leer la petición con la tipología ya decidida.

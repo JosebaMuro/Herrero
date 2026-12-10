@@ -44,6 +44,22 @@ y pesos. Puedes nombrarlos como los llames en tu zona: *calaminón* (chapa greca
 La cubierta elegida da el peso propio al cálculo y el aspecto al render y a la foto IA. Las medidas
 de perfil (*«llanta de 30x5 mm»*, *«tubo 80x80»*) ya no se confunden con las de la estructura.
 
+**Perfiles (v4.3.0-n).** En *Catálogo → Perfiles* está el prontuario completo: IPE, IPN, HEA, HEB,
+HEM, UPN, UPE, angulares de alas iguales y desiguales, T, tubo cuadrado, rectangular y redondo,
+redondo, cuadradillo macizo, llanta y los conformados de chapa (correas C y Z, omegas), con peso,
+área, inercias y módulo plástico, y buscador. Pide cualquiera por su nombre en la descripción
+(*«pilares HEA 240, correas Z 200x70x20x2,5, zancas UPE 200, dinteles de angular 100x50x8»*) y la
+app lo calcula con ese perfil. También entiende los nombres antiguos (IPB = HEB, IPBl = HEA,
+IPBv = HEM, *doble te* = IPE) y más aceros: S235/S275/S355 con su tenacidad, S420 y S460, aceros
+N y M, tubo estructural S275J0H/S355J2H, chapa galvanizada S280GD/S350GD, inox 304L, 316L,
+ferrítico 430 y dúplex, y aluminios 6060, 6063, 6061, 6005A, 6082 y 5083.
+
+**Comprensión sin modelos.** Aunque no tengas descargado ningún modelo de IA, la app entiende para
+qué es lo que pides aunque no nombres la estructura: *«algo para que no se mojen las motos»* es una
+marquesina, *«para que no se caigan los niños del balcón»* una barandilla y *«guardar palés en tres
+niveles»* una estantería. Con jina o e5 descargados, este «embedding del oficio» se suma al del
+modelo para desempatar.
+
 **Acabado y color del render.** En la pestaña Render eliges por separado el **acabado o material**
 (galvanizado, lacado/pintado, galvanizado + lacado, imprimación, oxirón, corten, inox, aluminio
 anodizado o lacado) y el **color RAL** (los más usados como muestras y *Más RAL…* con buscador por

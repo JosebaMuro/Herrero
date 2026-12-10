@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../engine/comprehension_aids.dart';
+import '../engine/domain_embedding.dart';
 import '../engine/model.dart';
 import 'comprehension_core.dart';
 import 'learned_examples.dart';
@@ -44,7 +45,7 @@ class Comprehension {
     final remote = await RemoteLlmStore.instance.load();
     if (remote.usableFor(AiStep.understand)) {
       try {
-        return await RemoteRanker.instance.rank(await resolveRemote(remote), prompt);
+        return fuseRankings(await RemoteRanker.instance.rank(await resolveRemote(remote), prompt), domainRank(prompt));
       } catch (e) {
         if (!remote.fallbackLocal || !mgr.embedReady) rethrow;
       }

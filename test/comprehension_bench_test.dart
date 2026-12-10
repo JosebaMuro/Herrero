@@ -124,7 +124,7 @@ const cases = <Case>[
       length: 6, height: 1, variant: 'barrotes'),
   // --- Perfiles ---------------------------------------------------------------------
   Case('pórtico para polipasto de 1000 kg de 4 m de luz con viga IPN', StructureType.portico,
-      width: 4, parts: {'vigas': 'ipe'}),
+      width: 4, parts: {'vigas': 'ipn'}),
   Case('nave de 20 x 10 m con pilares HEB 200 y correas de tubo', StructureType.nave,
       length: 20, width: 10, parts: {'pilares': 'HEB 200', 'correas': 'tubo'}),
   Case('escalera de 3 m de alto con zancas de UPN', StructureType.escalera, height: 3, parts: {'zancas': 'upn'}),
@@ -303,6 +303,57 @@ const cases = <Case>[
   Case('barandilla perimetral de 30 m para la azotea de 1,1 m', StructureType.barandilla, length: 30),
   Case('porche de madera y acero de 5 x 4 con policarbonato bronce', StructureType.marquesina,
       length: 5, width: 4, roofing: 'policarbonato'),
+  // --- Prontuario completo: cualquier serie por su nombre (v4.3.0-n) -----------------
+  Case('nave de 24 x 12 m con pilares HEA 240 y dinteles IPE 330', StructureType.nave,
+      length: 24, width: 12, parts: {'pilares': 'HEA 240', 'vigas': 'IPE 330'}),
+  Case('altillo de 6 x 4 con vigas HEM 160 y pilares HEB 140', StructureType.entreplanta,
+      length: 6, width: 4, parts: {'vigas': 'HEM 160', 'pilares': 'HEB 140'}),
+  Case('pórtico para polipasto de 2 t de 5 m de luz con viga IPN 240', StructureType.portico,
+      width: 5, parts: {'vigas': 'IPN 240'}),
+  Case('escalera de 3 m de alto con zancas de UPE 180', StructureType.escalera, height: 3, parts: {'zancas': 'UPE 180'}),
+  Case('nave de 30 x 15 m con correas Z 200x70x20x2,5', StructureType.nave,
+      length: 30, width: 15, parts: {'correas': 'Z 200x70x20x2.5'}),
+  Case('nave de 20 x 10 m con correas C 160', StructureType.nave, length: 20, width: 10, parts: {'correas': 'C 160x*'}),
+  Case('marquesina de 6 x 3 con correas de omega 40x40x1,5', StructureType.marquesina,
+      length: 6, width: 3, parts: {'correas': 'Omega 40x40x1.5'}),
+  Case('nave de 20 x 10 con tirantes de redondo 22 y pilares HEA 200', StructureType.nave,
+      length: 20, width: 10, parts: {'arriostramiento': 'R22', 'pilares': 'HEA 200'}),
+  Case('altillo de 5 x 4 con pilares de tubo 120x120x8 y vigas UPE 200', StructureType.entreplanta,
+      length: 5, width: 4, parts: {'pilares': 'SHS 120x8', 'vigas': 'UPE 200'}),
+  Case('pasarela de 8 m con vigas de angular 100x50x8', StructureType.pasarela,
+      length: 8, parts: {'vigas': 'L 100x50x8'}),
+  Case('pérgola de 4 x 3 m con vigas de tubo 140x80x4', StructureType.marquesina,
+      length: 4, width: 3, parts: {'vigas': 'RHS 140x80x4'}),
+  Case('nave de 20 x 10 con pilares de IPB 200', StructureType.nave, length: 20, width: 10, parts: {'pilares': 'HEB 200'}),
+  Case('altillo de 4 x 3 con vigas de doble te 160', StructureType.entreplanta,
+      length: 4, width: 3, parts: {'vigas': 'IPE 160'}),
+  // --- Aceros y aleaciones ----------------------------------------------------------
+  Case('nave de 40 x 20 m en S460', StructureType.nave, length: 40, width: 20, grade: 's460'),
+  Case('pasarela de 15 m en acero S420M', StructureType.pasarela, length: 15, grade: 's420'),
+  Case('barandilla de 8 m en inox 316L', StructureType.barandilla, length: 8, grade: '1.4404'),
+  Case('barandilla de 6 m de inox dúplex para el puerto', StructureType.barandilla, length: 6, grade: 'dúplex'),
+  Case('pérgola de aluminio 6063 de 4 x 3', StructureType.marquesina, length: 4, width: 3, grade: '6063'),
+  Case('marquesina de 5 x 3 con tubo S355J2H', StructureType.marquesina, length: 5, width: 3, grade: 's355j2h'),
+  Case('nave de 20 x 12 con correas Z en S350GD', StructureType.nave, length: 20, width: 12, grade: 's350gd'),
+  Case('escalera de 3 m de alto en acero St 37', StructureType.escalera, height: 3, grade: 's235'),
+  Case('barandilla de 5 m en AISI 304', StructureType.barandilla, length: 5, grade: '1.4301'),
+  // --- Sin nombrar la estructura: lo decide el embedding del oficio ------------------
+  Case('algo para que no se mojen las motos en el patio', StructureType.marquesina),
+  Case('para que no se caigan los niños del balcón', StructureType.barandilla),
+  Case('cruzar el arroyo de la finca andando', StructureType.pasarela),
+  Case('guardar palés de 800 kg en tres niveles', StructureType.estanteria),
+  Case('levantar el motor del coche en el taller', StructureType.portico),
+  Case('cerrar la finca para que no entren los jabalíes', StructureType.valla),
+  Case('que los peatones pasen por encima de la carretera', StructureType.pasarela),
+  Case('resguardar la leña del invierno', StructureType.marquesina),
+  Case('protección en el borde de la azotea', StructureType.barandilla),
+  Case('cubrir 20 m sin pilares en medio con triangulación', StructureType.cercha),
+  Case('que no entren ladrones por la ventana del bajo', StructureType.valla),
+  Case('un sitio cerrado y grande para las vacas', StructureType.nave),
+  Case('cubrir la terraza del bar para los clientes', StructureType.marquesina),
+  Case('colgar un polipasto en el taller', StructureType.portico),
+  Case('barandilla de 4 m con barrotes de cuadradillo macizo de 14', StructureType.barandilla, length: 4),
+  Case('reja de 900 x 900 mm con cuadradillo de 16 mm', StructureType.valla, length: 0.9, height: 0.9),
   Case('torre de 6 m para antena', StructureType.torre, height: 6),
   Case('poste de 8 m para bandera', StructureType.poste, height: 8),
 ];
@@ -370,8 +421,9 @@ void main() {
     // ignore: avoid_print
     print('Comprensión por reglas: ${cases.length} descripciones, $ok / $total datos '
         '(${(100 * ok / total).toStringAsFixed(1)} %)\n${fails.join('\n')}');
-    expect(cases.length, greaterThanOrEqualTo(150));
+    expect(cases.length, greaterThanOrEqualTo(190));
     // v4.3.0-c daba 92,8 % en este banco; con el catálogo y las secciones de perfil, 100 %.
+    // v4.3.0-n: prontuario completo, aceros nuevos y descripciones sin nombre de estructura (embedding del oficio).
     expect(ok / total, greaterThanOrEqualTo(0.97));
   });
 }

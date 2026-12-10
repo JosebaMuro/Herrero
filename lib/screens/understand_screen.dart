@@ -9,6 +9,7 @@ import '../ai/model_manager.dart';
 import '../engine/comprehension_aids.dart' show fichaJson;
 import '../engine/composition.dart';
 import '../engine/designer.dart';
+import '../engine/domain_embedding.dart';
 import '../engine/model.dart';
 import '../engine/parser.dart' show stairForms, railForms;
 import '../engine/summary.dart';
@@ -95,6 +96,10 @@ class _UnderstandScreenState extends State<UnderstandScreen> {
       }
       if (!mounted) return;
       _embedBusy = false;
+      _recompute();
+    } else {
+      // sin modelo: el embedding del oficio da las alternativas de tipología
+      _ranking = domainRank(widget.prompt);
       _recompute();
     }
     if (canReason) {

@@ -11,6 +11,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'domain_embedding.dart';
 import 'material_catalog.dart';
 import 'model.dart';
 import 'parser.dart';
@@ -255,7 +256,9 @@ double textSimilarity(String a, String b) {
 /// (para preseleccionar entre muchas correcciones antes de los embeddings).
 List<(String, String)> nearestExamples(String prompt, List<(String, String)> pool, {int k = 12}) {
   if (pool.length <= k) return pool;
-  final scored = [for (final e in pool) (e, textSimilarity(prompt, e.$1))]..sort((a, b) => b.$2.compareTo(a.$2));
+  // palabras y letras, más el significado del oficio (sinónimos y regionalismos)
+  final scored = [for (final e in pool) (e, textSimilarity(prompt, e.$1) + 0.3 * domainSimilarity(prompt, e.$1))]
+    ..sort((a, b) => b.$2.compareTo(a.$2));
   return [for (final s in scored.take(k)) s.$1];
 }
 

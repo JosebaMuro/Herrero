@@ -33,9 +33,9 @@ void main() {
   test('forma inversa y HEA', () {
     final notes = <String>[];
     final parts = partProfiles(normalize('Porche con HEA 160 en los pilares y tubo rectangular para las vigas'), notes);
-    expect(parts['pilares'], 'HEB 160');
+    expect(parts['pilares'], 'HEA 160');
     expect(parts['vigas'], 'rhs');
-    expect(notes.join(), contains('HEA 160'));
+    expect(notes, isEmpty);
   });
 
   test('sin perfiles: la app elige', () {

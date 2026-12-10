@@ -1,8 +1,9 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
-import 'comprehension_aids.dart';
 import 'composition.dart';
+import 'comprehension_aids.dart';
+import 'domain_embedding.dart';
 import 'material_catalog.dart';
 import 'model.dart';
 import 'parser.dart';
@@ -258,6 +259,8 @@ Understanding understand(String prompt,
   final fixes = spanishNote(normalize(prompt));
   if (fixes != null) notes.add(fixes);
   final (rType, rWeight) = ruleType(text);
+  // sin modelo de embeddings, el embedding del oficio da el parecido de significado
+  if (ranking.isEmpty) ranking = domainRank(prompt);
   final eType = ranking.isEmpty ? null : ranking.first.$1;
   final eMargin = ranking.length > 1 ? ranking[0].$2 - ranking[1].$2 : 1.0;
 

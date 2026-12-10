@@ -7,6 +7,7 @@ import 'normativa.dart';
 import 'profiles.dart';
 import 'ral.dart';
 import 'site.dart';
+import 'steel_sections.dart';
 import 'spanish.dart';
 import 'vocabulary.dart';
 
@@ -952,27 +953,68 @@ const Map<String, String> _partWords = {
 /// Devuelve un perfil exacto ("HEB 220"), un prefijo ("SHS 80x*": espesor a
 /// elegir) o una familia (heb, ipe, upn, shs, rhs, tubo, angle, round).
 String? _profileIn(String w, List<String> notes) {
-  final open = RegExp(r'(?<![a-z])(ipe|ipn|heb|hea|hem|upn|upe)\s*(\d{2,3})(?!\d)').firstMatch(w);
+  final open = RegExp(r'(?<![a-z])(ipe|ipn|heb|hea|hem|upn|upe)\s*(\d{2,4})(?!\d)').firstMatch(w);
   if (open != null) {
-    var fam = open[1]!;
+    final fam = open[1]!;
     final n = open[2]!;
-    if (fam == 'hea' || fam == 'hem') {
-      notes.add('${fam.toUpperCase()} $n no está en el catálogo de la app: se usa HEB $n (mismo canto, del lado de la seguridad).');
-      fam = 'heb';
-    } else if (fam == 'ipn') {
-      fam = 'ipe';
-    } else if (fam == 'upe') {
-      fam = 'upn';
-    }
     final name = '${fam.toUpperCase()} $n';
     if (profileByName(name) != null) return name;
     notes.add('$name no está en el catálogo: la app elige el ${fam.toUpperCase()} adecuado.');
     return fam;
   }
-  final lm = RegExp(r'(?<![a-z])(?:l|angular(?:es)?|angulos?)\s*(\d{2,3})\s*x\s*(?:\d{2,3}\s*x\s*)?(\d{1,2})(?![\d.])').firstMatch(w);
+  // conformados de chapa plegada: correas C y Z, omegas
+  final cz = RegExp(r'(?<![a-z0-9.])(?:perfil(?:es)?\s+(?:en\s+)?)?([cz])\s*(\d{2,3})(?:\s*x\s*(\d{2,3})\s*x\s*(\d{1,2})\s*x\s*(\d(?:\.\d+)?))?(?![\d.])')
+      .firstMatch(w);
+  if (cz != null) {
+    final f = cz[1]!.toUpperCase();
+    if (cz[3] != null) {
+      final name = '$f ${cz[2]}x${cz[3]}x${cz[4]}x${cz[5]}';
+      if (profileByName(name) != null) return name;
+    }
+    final pre = '$f ${cz[2]}x';
+    if (allProfiles.any((p) => p.name.startsWith(pre))) return '$pre*';
+    return cz[1]!;
+  }
+  if (RegExp(r'^\s*(?:de\s+|en\s+|tipo\s+)?(?:perfil(?:es)?\s+(?:en\s+)?)?([cz])(?![a-z0-9])|perfil(?:es)?\s+(?:en\s+)?[cz](?![a-z0-9])|(?<![a-z])zetas?(?![a-z])')
+      .hasMatch(w)) {
+    final m = RegExp(r'(?<![a-z])([cz])(?![a-z0-9])|zeta').firstMatch(w)!;
+    return m[0]!.startsWith('z') ? 'z' : 'c';
+  }
+  final om = RegExp(r'(?<![a-z])omegas?\s*(?:de\s*)?(\d{2,3})?(?:\s*x\s*(\d{2,3})\s*x\s*(\d(?:\.\d+)?))?').firstMatch(w);
+  if (om != null) {
+    if (om[3] != null) {
+      final name = 'Omega ${om[1]}x${om[2]}x${om[3]}';
+      if (profileByName(name) != null) return name;
+    }
+    if (om[1] != null && allProfiles.any((p) => p.name.startsWith('Omega ${om[1]}x'))) return 'Omega ${om[1]}x*';
+    return 'omega';
+  }
+  final lm = RegExp(r'(?<![a-z])(?:l|angular(?:es)?|angulos?)\s*(?:de\s*)?(\d{2,3})\s*x\s*(?:(\d{2,3})\s*x\s*)?(\d{1,2})(?![\d.])').firstMatch(w);
   if (lm != null) {
-    final name = 'L ${lm[1]}x${lm[2]}';
-    return profileByName(name) != null ? name : 'angle';
+    final a = int.parse(lm[1]!), b = lm[2] == null ? a : int.parse(lm[2]!);
+    final name = a == b ? 'L ${lm[1]}x${lm[3]}' : 'L ${a > b ? a : b}x${a > b ? b : a}x${lm[3]}';
+    return profileByName(name) != null ? name : (a == b ? 'angle' : 'ld');
+  }
+  final tt = RegExp(r'(?<![a-z])(?:perfil(?:es)?\s+(?:en\s+)?t|tes?|t)\s*(?:de\s*)?(\d{2,3})(?:\s*x\s*(?:\d{2,3}\s*x\s*)?(\d{1,2}(?:\.\d)?))(?![\d.])')
+      .firstMatch(w);
+  if (tt != null) {
+    final name = 'T ${tt[1]}x${tt[2]}';
+    return profileByName(name) != null ? name : 't';
+  }
+  if (RegExp(r'(?<![a-z])perfil(?:es)?\s+(?:en\s+)?t(?![a-z0-9])').hasMatch(w)) return 't';
+  // cuadradillo macizo («cuadradillo de 12», «cuadradillo 16x16»); con espesor es tubo
+  final sq = RegExp(r'(?<![a-z])cuadradillos?\s*(?:macizos?\s*)?(?:de\s*)?(\d{1,2})(?:\s*x\s*(\d{1,2}))?(?:\s*mm)?(?![\d.]|\s*x)')
+      .firstMatch(w);
+  if (sq != null && (sq[2] == null || sq[2] == sq[1])) {
+    final name = 'Cuadradillo ${sq[1]}';
+    if (profileByName(name) != null) return name;
+  }
+  // llanta / pletina con medidas
+  final fl = RegExp(r'(?<![a-z])(?:pletinas?|llantas?|platabandas?|flejes?)\s*(?:de\s*)?(\d{2,3})\s*x\s*(\d{1,2})(?![\d.])').firstMatch(w);
+  if (fl != null) {
+    final a = int.parse(fl[1]!), b = int.parse(fl[2]!);
+    final name = 'Pletina ${a > b ? a : b}x${a > b ? b : a}';
+    return profileByName(name) != null ? name : 'flat';
   }
   final tb = RegExp(r'(?:(shs|rhs|tubos?(?: estructural(?:es)?)?(?: cuadrados?| rectangular(?:es)?)?|tubular(?:es)?|cuadradillos?)\s*(?:de\s*)?)?'
           r'(?<![\d.])(\d{2,3})\s*x\s*(\d{1,3}(?:\.\d)?)(?:\s*x\s*(\d{1,2}(?:\.\d)?))?(?![\d.])(?!\s*(?:m|cm)\b)')
@@ -1013,7 +1055,7 @@ String? _profileIn(String w, List<String> notes) {
   if (chs != null) {
     final d = double.parse(chs[1]!);
     final t = chs[2] == null ? null : double.parse(chs[2]!);
-    final c = chsTable.where((p) => (p.h - d).abs() < 1.5 && (t == null || (p.tw - t).abs() < 0.2)).toList();
+    final c = seriesById('chs')!.profiles.where((p) => (p.h - d).abs() < 1.5 && (t == null || (p.tw - t).abs() < 0.2)).toList();
     if (c.isNotEmpty) return t == null ? '${c.first.name.split('x').first}x*' : c.first.name;
     return 'chs';
   }
@@ -1024,7 +1066,7 @@ String? _profileIn(String w, List<String> notes) {
   if (RegExp(r'(?<![a-z])(tubos?|tubular(?:es)?)(?![a-z])').hasMatch(w)) return 'tubo';
   final fam = RegExp(r'(?<![a-z])(ipe|ipn|heb|hea|hem|upn|upe)(?![a-z])').firstMatch(w);
   if (fam != null) {
-    return switch (fam[1]) { 'hea' || 'hem' => 'heb', 'ipn' => 'ipe', 'upe' => 'upn', final f => f! };
+    return fam[1]!;
   }
   if (RegExp(r'perfil(?:es)? (?:en )?u(?![a-z])').hasMatch(w)) return 'upn';
   if (RegExp(r'perfil(?:es)? (?:en )?(?:doble t|i)(?![a-z])').hasMatch(w)) return 'ipe';
