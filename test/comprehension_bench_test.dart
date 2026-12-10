@@ -511,7 +511,7 @@ void main() {
     // v4.3.0-c daba 92,8 % en este banco; con el catálogo y las secciones de perfil, 100 %.
     // v4.3.0-n: prontuario completo, aceros nuevos y descripciones sin nombre de estructura (embedding del oficio).
     // v4.3.0-o: prontuario ampliado (variantes IPE/HE, UB/UC/W, sigma, pulgadas, regionalismos de América).
-    // v4.3.0-t: flujo de lectura en 7 pasos (contradicciones, autocorrecciones, unidades, dudas y verificación).
+    // v4.4.0-a: flujo de lectura en 7 pasos (contradicciones, autocorrecciones, unidades, dudas y verificación).
     expect(ok / total, greaterThanOrEqualTo(0.97));
   });
 }

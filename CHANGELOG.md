@@ -1,5 +1,35 @@
 # Historial de versiones
 
+## 4.4.0-a (2026-12-10)
+
+Versión nueva:
+
+- **Cómo he leído tu texto**: la comprensión sigue un flujo de 7 pasos (piezas y relaciones, tipología,
+  datos, dudas, oficio, preguntas y comprobación contra tu texto) y lo enseña plegado en la ficha y en la
+  TUI. Detecta **contradicciones** («6 m … mejor dicho 8 m»), **autocorrecciones** y **unidades dudosas**
+  (cm, mm o sin unidad), avisa de las **cifras que no ha usado** y pregunta primero por lo que choca.
+- **Modelos grandes por el endpoint** (Fable, Opus, GPT‑4/5, Gemini, Llama 70B…): en Ajustes, «Cómo leer
+  la petición» (automático, compacto o grande). Con modelo grande la IA recibe el flujo paso a paso,
+  ejemplos resueltos y la lectura previa de la app; puede devolver dudas y el origen de cada dato, y
+  solo se acepta lo que respalda tu texto. Se quita `temperature` en los modelos que la rechazan.
+- **Leer libro**: dale un documento (txt, md, pdf, doc, docx, xls, xlsx, ods, odt, pptx, epub, rtf,
+  html, fb2, json, zip…) y lo lee, lo limpia, se queda con lo que es del oficio y aprende **términos**,
+  **reglas con cifras** (huella, carga, pendiente, alturas…) y **descripciones** de estructuras. Lo
+  usa para entender tus peticiones (también una palabra nueva como tipología) y se lo pasa a la IA
+  como contexto, sin inventar medidas. Menú del libro en la barra → «Conocimientos».
+- **Autoaprendizaje**: cada ficha que confirmas se guarda como ejemplo (se puede apagar).
+- **Copias de seguridad de lo aprendido**: automáticas (cada hora como mucho, se guardan las 10
+  últimas), exportar a un fichero y restaurar (sumar o reemplazar). Si el fichero se estropea, carga la
+  última copia. En la TUI: `--leer-libro`, `--copia-conocimientos` y `--restaurar-conocimientos`.
+- **Dossier en PDF apaisado**: todas las hojas del PDF del proyecto y de los apartados salen en
+  horizontal, igual que los planos. Si el PDF lleva planos, todo va en **A3 apaisado** (un solo
+  tamaño y una sola orientación al encuadernar); los apartados sin planos (resumen, cálculo,
+  presupuesto) van en **A4 apaisado**. Margen de **encuadernación de 20 mm a la izquierda** en todas
+  las hojas, el mismo que deja el recuadro de los planos, y 10 mm en los demás bordes. El resumen pone
+  la imagen y las cifras lado a lado, y montaje la isométrica junto a la vista final. Al imprimir, el
+  diálogo propone ya el papel y la orientación correctos.
+- Banco de comprensión: 228 descripciones y 865 datos, 100 %.
+
 ## 4.3.0-s (2026-12-10)
 
 Corrección de la 4.3.0:

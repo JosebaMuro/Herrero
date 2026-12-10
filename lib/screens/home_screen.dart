@@ -215,7 +215,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void _about() => showAboutDialog(
         context: context,
         applicationName: 'Herrero',
-        applicationVersion: '4.3.0',
+        applicationVersion: '4.4.0',
         children: const [
           Text('Predimensionado de estructuras metálicas según CTE DB-SE-A y Eurocódigo 3, '
               'con despiece, soldaduras, planos tipo CAD (PDF y DXF), modelo 3D para SketchUp, '

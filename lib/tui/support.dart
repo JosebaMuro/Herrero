@@ -19,7 +19,7 @@ import '../engine/understanding.dart';
 const reasonRelease = 'https://github.com/JosebaMuro/Herrero/releases/download/models-reason-v1';
 
 /// Versión de Herrero (la de pubspec.yaml; el CI la comprueba).
-const herreroVersion = '4.3.0';
+const herreroVersion = '4.4.0';
 
 String get _sep => Platform.pathSeparator;
 
