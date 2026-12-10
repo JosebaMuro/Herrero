@@ -247,6 +247,12 @@ se genera un archivo para cada uno, listo para enviar solo su parte a cada perso
 
 - Los modelos (comprensión, razonamiento, OCR, visión de croquis y foto IA) se descargan desde
   **Modelos de IA local** y funcionan sin conexión.
+- **Foto IA de alta resolución** (solo PC): el modelo **SANA-Sprint** (transformador de difusión
+  DiT de NVIDIA, unos 2,9 GB) genera la foto a **768 o 1024 px** en lugar de 512 px, con más detalle
+  en el acero, las juntas y el entorno. La app lo recomienda sola si el equipo lo aguanta (16 GB de
+  RAM, o 12 GB con tarjeta gráfica dedicada, y 4 GB libres); si no, sigue recomendando SD-Turbo
+  *Ligero* o *Equilibrado*. La resolución se elige en *Ajustes de la foto IA*; la estructura sigue
+  siendo la del render, igual que con SD-Turbo.
 - **Comprensión en castellano** (opcional): en Modelos de IA local puedes elegir, en lugar de los
   modelos multilingües de serie, **jina-embeddings-v2-base-es** (comprensión, 162 MB) y, en PC,
   **Qwen3-4B-Thinking** (razonamiento, unos 3,5 GB y 8 GB de RAM o más). Este último razona en
