@@ -66,6 +66,45 @@ void main() {
     });
   });
 
+  testWidgets('dossier apaisado: una sola orientación y margen de encuadernación a la izquierda', (tester) async {
+    await tester.runAsync(() async {
+      final d = designFromPrompt(prompt);
+      const info = ProjectInfo(name: 'Marquesina Garaje Pérez', client: 'Ana Pérez', site: 'Vitoria');
+      const mm = 72 / 25.4;
+      List<(double, double)> boxes(Uint8List pdf) {
+        final r = PdfTextReader(pdf);
+        return r.mediaBoxes();
+      }
+
+      // dossier completo (con planos): todo A3 apaisado, como las láminas
+      final full = await buildPdf(d, info: info);
+      final fb = boxes(full);
+      expect(fb.length, greaterThan(8));
+      for (final (w, h) in fb) {
+        expect(w, closeTo(420 * mm, 1));
+        expect(h, closeTo(297 * mm, 1));
+      }
+      if (out != null) File('$out/dossier_completo.pdf').writeAsBytesSync(full);
+
+      // apartados sin planos: A4 apaisado, nunca en vertical
+      final res = await buildSectionsPdf(d, [ProjectSection.resumen, ProjectSection.calculo], info: info);
+      for (final (w, h) in boxes(res)) {
+        expect(w, closeTo(297 * mm, 1));
+        expect(h, closeTo(210 * mm, 1));
+      }
+      expect(dossierFormat(const [ProjectSection.presupuesto]), dossierA4);
+      expect(dossierFormat(const [ProjectSection.soldadura, ProjectSection.presupuesto]), dossierA3);
+
+      // ningún texto dentro del margen de encuadernación (20 mm a la izquierda)
+      for (final pdf in [res, await buildSectionsPdf(d, [ProjectSection.fabricacion], info: info)]) {
+        final toks = PdfTextReader.read(pdf, maxPages: 40).tokens;
+        expect(toks, isNotEmpty);
+        final minX = toks.map((t) => t.x0).reduce((a, b) => a < b ? a : b);
+        expect(minX, greaterThanOrEqualTo(20 * mm - 1));
+      }
+    });
+  });
+
   group('turnos de modelos', () {
     test('decide por RAM y modo', () {
       expect(needsMemorySaving(MemoryMode.automatico, 4), isTrue);

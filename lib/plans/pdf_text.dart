@@ -39,6 +39,18 @@ class PdfTextReader {
     return PlanReading(best, 'pdf-texto', pages: pages.length, pageWidth: bw, pageHeight: bh);
   }
 
+  /// Tamaño (ancho, alto) en puntos de cada página, en orden.
+  List<(double, double)> mediaBoxes() => [
+        for (final p in _pages())
+          () {
+            final mb = _inherited(p, 'MediaBox');
+            final n = mb == null
+                ? const <double>[]
+                : RegExp(r'-?\d+(?:\.\d+)?').allMatches(mb).map((m) => double.parse(m[0]!)).toList();
+            return n.length >= 4 ? (n[2] - n[0], n[3] - n[1]) : (595.0, 842.0);
+          }(),
+      ];
+
   // ------------------------------------------------------------------ objetos
   void _scan() {
     final re = RegExp(r'(\d+)\s+(\d+)\s+obj\b');

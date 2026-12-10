@@ -17,7 +17,8 @@ import '../engine/model.dart';
 import '../views/render_view.dart';
 import 'sections_pdf.dart';
 
-export 'sections_pdf.dart' show ProjectSection, ProjectSectionInfo, ProjectInfo, buildSectionsPdf;
+export 'sections_pdf.dart'
+    show ProjectSection, ProjectSectionInfo, ProjectInfo, buildSectionsPdf, dossierFormat, dossierA3, dossierA4;
 
 String _n(double v, [int d = 1]) => v.toStringAsFixed(d).replaceAll('.', ',');
 

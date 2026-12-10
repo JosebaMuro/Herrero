@@ -59,7 +59,19 @@ extension ProjectSectionInfo on ProjectSection {
   /// cuando no hacen falta: ahorra memoria y tiempo en el móvil).
   bool get needsRender => this == ProjectSection.resumen || this == ProjectSection.montaje;
   bool get needsIso => this == ProjectSection.fabricacion || this == ProjectSection.montaje;
+
+  /// Si el apartado puede llevar láminas CAD (ver [sheetsFor]).
+  bool get hasPlans => switch (this) {
+        ProjectSection.planos ||
+        ProjectSection.fabricacion ||
+        ProjectSection.soldadura ||
+        ProjectSection.montaje ||
+        ProjectSection.materiales =>
+          true,
+        _ => false,
+      };
 }
+
 
 /// Datos del proyecto guardado para las cabeceras.
 class ProjectInfo {
@@ -90,6 +102,38 @@ List<CadSheet> sheetsFor(ProjectSection s, List<CadSheet> all) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Formato del dossier: siempre apaisado y encuadernado por el borde izquierdo,
+// igual que los planos (A3 horizontal, margen de encuadernación de 20 mm en
+// sheets.dart). Así todas las hojas se leen girando igual, el taladro o la
+// espiral caen en el mismo borde y ningún texto queda dentro del margen.
+// ---------------------------------------------------------------------------
+
+const double _mmPt = PdfPageFormat.mm;
+
+/// Margen de encuadernación (izquierdo) común a todas las hojas: el mismo que
+/// deja el recuadro de los planos.
+const double bindingMarginMm = 20;
+
+/// Márgenes de las demás orillas (los del recuadro de los planos).
+const double edgeMarginMm = 10;
+
+/// A3 horizontal (420 x 297 mm), el formato de los planos.
+const PdfPageFormat dossierA3 = PdfPageFormat(420 * _mmPt, 297 * _mmPt);
+
+/// A4 horizontal (297 x 210 mm), para los apartados que no llevan planos.
+const PdfPageFormat dossierA4 = PdfPageFormat(297 * _mmPt, 210 * _mmPt);
+
+/// Formato de las hojas de texto de un PDF con estos apartados. Si alguno
+/// lleva láminas CAD, todo el documento va en A3 apaisado como los planos
+/// (un solo tamaño y una sola orientación en la encuadernación); si no, en A4
+/// apaisado. Ninguna hoja sale en vertical.
+PdfPageFormat dossierFormat(List<ProjectSection> sections, {List<CadSheet>? sheets}) {
+  final all = sheets ?? const <CadSheet>[];
+  final hasPlans = sections.any((s) => sheets == null ? s.hasPlans : sheetsFor(s, all).isNotEmpty);
+  return hasPlans ? dossierA3 : dossierA4;
+}
+
 /// Genera un PDF con los apartados pedidos, cada uno empezando en página
 /// nueva con su cabecera y su propia numeración («Soldadura · pág. 2 de 3»).
 /// Sin Flutter: recibe las fuentes y las imágenes ya hechas (PNG). Sin [iso]
@@ -112,11 +156,10 @@ Future<Uint8List> buildSectionsPdfWith(
       theme: pw.ThemeData.withFont(base: reg, bold: bold),
       title: sections.length == 1 ? '$title – ${sections.first.label}' : 'Herrero – $title',
       author: 'Herrero · Oficina técnica');
-  final needSheets = sections.any((s) => s == ProjectSection.planos || s == ProjectSection.fabricacion ||
-      s == ProjectSection.soldadura || s == ProjectSection.montaje || s == ProjectSection.materiales);
+  final needSheets = sections.any((s) => s.hasPlans);
   final sheets = needSheets ? buildSheets(d) : const <CadSheet>[];
 
-  final b = _Builder(d, bold, info, title);
+  final b = _Builder(d, bold, info, title, dossierFormat(sections, sheets: sheets));
   for (final s in sections) {
     switch (s) {
       case ProjectSection.resumen:
@@ -147,10 +190,30 @@ class _Builder {
   final pw.Font bold;
   final ProjectInfo info;
   final String title;
-  _Builder(this.d, this.bold, this.info, this.title);
 
-  static const head = pw.TextStyle(fontSize: 8, color: PdfColors.white);
-  static const cell = pw.TextStyle(fontSize: 7.5);
+  /// Formato de las hojas de texto (A4 o A3 apaisado).
+  final PdfPageFormat fmt;
+
+  /// Escala de letra y medidas: 1 en A4; en A3 se agranda un poco para que
+  /// la hoja se lea a la misma distancia que el texto de los planos.
+  final double k;
+  _Builder(this.d, this.bold, this.info, this.title, this.fmt) : k = fmt.width > 1000 ? 1.3 : 1.0;
+
+  double f(double v) => v * k;
+
+  /// Márgenes: encuadernación a la izquierda, igual en todas las hojas.
+  static const margin = pw.EdgeInsets.fromLTRB(
+      bindingMarginMm * _mmPt, edgeMarginMm * _mmPt, edgeMarginMm * _mmPt, edgeMarginMm * _mmPt);
+
+  /// Alto útil para una imagen (descontando cabecera y pie) por [frac].
+  double imgH([double frac = 1]) => (fmt.height - margin.vertical - f(60)) * frac;
+
+  /// Ancho útil de la hoja.
+  double get bodyW => fmt.width - margin.horizontal;
+
+
+  pw.TextStyle get head => pw.TextStyle(fontSize: f(8), color: PdfColors.white);
+  pw.TextStyle get cell => pw.TextStyle(fontSize: f(7.5));
   static const accent = PdfColor.fromInt(0xFFBF360C);
 
   pw.Widget table(List<String> headers, List<List<String>> rows,
@@ -165,19 +228,19 @@ class _Builder {
         cellAlignment: pw.Alignment.centerLeft,
         cellAlignments: align,
         oddRowDecoration: const pw.BoxDecoration(color: PdfColor.fromInt(0xFFF1F4F5)),
-        cellPadding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+        cellPadding: pw.EdgeInsets.symmetric(horizontal: f(3), vertical: f(2)),
       );
 
   pw.Widget h1(String t) => pw.Padding(
-      padding: const pw.EdgeInsets.only(top: 10, bottom: 5),
-      child: pw.Text(t, style: pw.TextStyle(fontSize: 13, font: bold, color: accent)));
+      padding: pw.EdgeInsets.only(top: f(10), bottom: f(5)),
+      child: pw.Text(t, style: pw.TextStyle(fontSize: f(13), font: bold, color: accent)));
 
   /// Isométrica con marcas: la imagen de la app o, sin ella, el SVG vectorial.
   pw.Widget isoView(Uint8List? png, double height) => png != null
       ? pw.Image(pw.MemoryImage(png), height: height, fit: pw.BoxFit.contain)
       : pw.SvgImage(svg: isoSvg(d), height: height, fit: pw.BoxFit.contain);
 
-  pw.Widget bullet(String t, {double size = 8.5}) => pw.Bullet(text: t, style: pw.TextStyle(fontSize: size));
+  pw.Widget bullet(String t, {double size = 8.5}) => pw.Bullet(text: t, style: pw.TextStyle(fontSize: f(size)));
 
   /// Cabecera de cada página del apartado: proyecto, apartado y destinatario.
   pw.Widget Function(pw.Context) header(ProjectSection s) => (ctx) => pw.Container(
@@ -187,14 +250,14 @@ class _Builder {
         child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
           pw.Expanded(
             child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-              pw.Text(s.label.toUpperCase(), style: pw.TextStyle(font: bold, fontSize: 12, color: accent, letterSpacing: 1)),
+              pw.Text(s.label.toUpperCase(), style: pw.TextStyle(font: bold, fontSize: f(12), color: accent, letterSpacing: 1)),
               pw.Text(
                   [title, if (info.client.isNotEmpty) 'Cliente: ${info.client}', if (info.site.isNotEmpty) 'Obra: ${info.site}']
                       .join(' · '),
-                  style: const pw.TextStyle(fontSize: 8)),
+                  style: pw.TextStyle(fontSize: f(8))),
             ]),
           ),
-          pw.Text('Para: ${s.recipient}', style: pw.TextStyle(font: bold, fontSize: 8)),
+          pw.Text('Para: ${s.recipient}', style: pw.TextStyle(font: bold, fontSize: f(8))),
         ]),
       );
 
@@ -204,9 +267,9 @@ class _Builder {
         mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
         children: [
           pw.Text('Herrero · Predimensionado orientativo – validar por técnico competente',
-              style: const pw.TextStyle(fontSize: 7, color: PdfColors.grey700)),
+              style: pw.TextStyle(fontSize: f(7), color: PdfColors.grey700)),
           pw.Text('${s.label} · pág. ${ctx.pageNumber - _first[s]! + 1} de ${_count(ctx, s)}',
-              style: const pw.TextStyle(fontSize: 7, color: PdfColors.grey700)),
+              style: pw.TextStyle(fontSize: f(7), color: PdfColors.grey700)),
         ],
       );
 
@@ -217,8 +280,8 @@ class _Builder {
   int _count(pw.Context ctx, ProjectSection s) => (_last[s] ?? ctx.pageNumber) - _first[s]! + 1;
 
   pw.MultiPage page(ProjectSection s, List<pw.Widget> Function() content, {PdfPageFormat? format}) => pw.MultiPage(
-        pageFormat: format ?? PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.all(28),
+        pageFormat: format ?? fmt,
+        margin: margin,
         header: (ctx) {
           _first.putIfAbsent(s, () => ctx.pageNumber);
           _last[s] = ctx.pageNumber > (_last[s] ?? 0) ? ctx.pageNumber : _last[s]!;
@@ -230,13 +293,13 @@ class _Builder {
 
   pw.Widget kpi(String label, String value) => pw.Expanded(
         child: pw.Container(
-          margin: const pw.EdgeInsets.only(right: 6),
-          padding: const pw.EdgeInsets.all(6),
+          margin: pw.EdgeInsets.only(right: f(6)),
+          padding: pw.EdgeInsets.all(f(6)),
           decoration: pw.BoxDecoration(
               border: pw.Border.all(color: PdfColors.grey400, width: 0.5), borderRadius: pw.BorderRadius.circular(4)),
           child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-            pw.Text(label, style: const pw.TextStyle(fontSize: 7, color: PdfColors.grey700)),
-            pw.Text(value, style: pw.TextStyle(font: bold, fontSize: 12)),
+            pw.Text(label, style: pw.TextStyle(fontSize: f(7), color: PdfColors.grey700)),
+            pw.Text(value, style: pw.TextStyle(font: bold, fontSize: f(12))),
           ]),
         ),
       );
@@ -254,37 +317,48 @@ class _Builder {
   void resumen(pw.Document doc, Uint8List? image) {
     final s = d.spec;
     doc.addPage(page(ProjectSection.resumen, () => [
-          pw.Text(s.type.label, style: pw.TextStyle(font: bold, fontSize: 22)),
-          pw.Text('${dims()} · ${s.grade.name}', style: const pw.TextStyle(fontSize: 12)),
+          pw.Text(s.type.label, style: pw.TextStyle(font: bold, fontSize: f(22))),
+          pw.Text('${dims()} · ${s.grade.name}', style: pw.TextStyle(fontSize: f(12))),
           pw.SizedBox(height: 8),
           pw.Container(
             padding: const pw.EdgeInsets.all(6),
             color: const PdfColor.fromInt(0xFFF1F4F5),
-            child: pw.Text('Solicitud: "${d.prompt}"', style: const pw.TextStyle(fontSize: 9)),
+            child: pw.Text('Solicitud: "${d.prompt}"', style: pw.TextStyle(fontSize: f(9))),
           ),
-          pw.SizedBox(height: 10),
-          if (image != null)
-            pw.ClipRRect(
-                horizontalRadius: 6, verticalRadius: 6, child: pw.Image(pw.MemoryImage(image), height: 330, fit: pw.BoxFit.cover)),
-          pw.SizedBox(height: 12),
-          pw.Row(children: [
-            kpi(metalLabel(s.grade), '${_n(d.steelKg, 0)} kg'),
-            kpi('Perfiles', '${_n(d.profilesKg, 0)} kg'),
-            kpi('Chapas', '${_n(d.platesKg, 0)} kg'),
-            kpi('Ratio', '${_n(d.steelRatio.$1, 1)} ${d.steelRatio.$2}'),
+          pw.SizedBox(height: f(8)),
+          // apaisado: la imagen a la izquierda y las cifras a su derecha
+          pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+            if (image != null) ...[
+              pw.Expanded(
+                flex: 3,
+                child: pw.ClipRRect(
+                    horizontalRadius: 6,
+                    verticalRadius: 6,
+                    child: pw.Image(pw.MemoryImage(image), height: imgH(0.72), fit: pw.BoxFit.cover)),
+              ),
+              pw.SizedBox(width: f(10)),
+            ],
+            pw.Expanded(
+              flex: 2,
+              child: pw.Column(children: [
+                for (final pair in [
+                  [(metalLabel(s.grade), '${_n(d.steelKg, 0)} kg'), ('Ratio', '${_n(d.steelRatio.$1, 1)} ${d.steelRatio.$2}')],
+                  [('Perfiles', '${_n(d.profilesKg, 0)} kg'), ('Chapas', '${_n(d.platesKg, 0)} kg')],
+                  [('Soldadura', '${_n(d.weldMeters, 1)} m'), ('Consumible', '${_n(d.consumableKg, 1)} kg')],
+                  [('Pintura', '${_n(d.paintM2, 0)} m²'), ('η máx.', '${_n(d.maxUtilization * 100, 0)} %')],
+                ])
+                  pw.Padding(
+                    padding: pw.EdgeInsets.only(bottom: f(6)),
+                    child: pw.Row(children: [for (final (l, v) in pair) kpi(l, v)]),
+                  ),
+              ]),
+            ),
           ]),
-          pw.SizedBox(height: 6),
-          pw.Row(children: [
-            kpi('Soldadura', '${_n(d.weldMeters, 1)} m'),
-            kpi('Consumible', '${_n(d.consumableKg, 1)} kg'),
-            kpi('Pintura', '${_n(d.paintM2, 0)} m²'),
-            kpi('η máx.', '${_n(d.maxUtilization * 100, 0)} %'),
-          ]),
-          pw.SizedBox(height: 10),
-          ...d.warnings.map((w) => pw.Bullet(text: w, style: const pw.TextStyle(fontSize: 8, color: PdfColors.red900))),
+          pw.SizedBox(height: f(8)),
+          ...d.warnings.map((w) => pw.Bullet(text: w, style: pw.TextStyle(fontSize: f(8), color: PdfColors.red900))),
           pw.SizedBox(height: 4),
           pw.Text('Generado el ${DateTime.now().toString().substring(0, 16)}',
-              style: const pw.TextStyle(fontSize: 7, color: PdfColors.grey600)),
+              style: pw.TextStyle(fontSize: f(7), color: PdfColors.grey600)),
         ]));
   }
 
@@ -293,16 +367,16 @@ class _Builder {
     doc.addPage(page(ProjectSection.calculo, () => [
           h1('Materiales'),
           pw.Table(
-            columnWidths: const {0: pw.FixedColumnWidth(110), 1: pw.FlexColumnWidth()},
+            columnWidths: {0: pw.FixedColumnWidth(f(130)), 1: const pw.FlexColumnWidth()},
             children: [
               for (final (k, v) in materialRows(d))
                 pw.TableRow(children: [
                   pw.Padding(
                       padding: const pw.EdgeInsets.symmetric(vertical: 1.5),
-                      child: pw.Text(k, style: pw.TextStyle(font: bold, fontSize: 8.5))),
+                      child: pw.Text(k, style: pw.TextStyle(font: bold, fontSize: f(8.5)))),
                   pw.Padding(
                       padding: const pw.EdgeInsets.symmetric(vertical: 1.5),
-                      child: pw.Text(v, style: const pw.TextStyle(fontSize: 8.5))),
+                      child: pw.Text(v, style: pw.TextStyle(fontSize: f(8.5)))),
                 ]),
             ],
           ),
@@ -317,7 +391,7 @@ class _Builder {
             h1('Normativa de referencia'),
             ...d.norms.map((n) => bullet('${n.code}: ${n.title}.', size: 8)),
             pw.Text('Resumen orientativo; consultar la edición vigente de cada norma (AENOR, BOE).',
-                style: const pw.TextStyle(fontSize: 7.5)),
+                style: pw.TextStyle(fontSize: f(7.5))),
           ],
         ]));
   }
@@ -345,7 +419,7 @@ class _Builder {
     }
     doc.addPage(page(ProjectSection.materiales, () => [
           pw.Text('${d.spec.type.label} · ${dims()} · ${metalLabel(d.spec.grade)} ${d.spec.grade.name}',
-              style: const pw.TextStyle(fontSize: 9)),
+              style: pw.TextStyle(fontSize: f(9))),
           h1('Pedido de barras comerciales'),
           ..._orderTable(),
           h1('Chapa'),
@@ -386,17 +460,17 @@ class _Builder {
             pw.Text(
                 'Sierra ${d.stock.first.settings.kerf} mm, despunte ${d.stock.first.settings.trim} mm por extremo, '
                 'retal útil desde ${d.stock.first.settings.minRemnant} mm. Barras iguales agrupadas:',
-                style: const pw.TextStyle(fontSize: 7.5)),
+                style: pw.TextStyle(fontSize: f(7.5))),
           for (final st in d.stock)
-            for (final l in cutPlanLines(st)) pw.Text('${st.profile.name} · $l', style: const pw.TextStyle(fontSize: 7.5)),
+            for (final l in cutPlanLines(st)) pw.Text('${st.profile.name} · $l', style: pw.TextStyle(fontSize: f(7.5))),
           h1('Vista isométrica con marcas'),
-          isoView(iso, 420),
+          isoView(iso, imgH(0.85)),
         ]));
   }
 
   // -------------------------------------------------------------- Soldadura
   void soldadura(pw.Document doc) {
-    final f = d.spec.fab;
+    final fab = d.spec.fab;
     final weldNorms = [
       for (final n in d.norms)
         if (RegExp(r'ISO (2553|3834|9606|15614|15609|5817|17637|4063)|1090|ISO 14731', caseSensitive: false).hasMatch(n.code)) n
@@ -405,10 +479,10 @@ class _Builder {
           table(['Concepto', 'Valor'], [
             ['Material base', '${d.spec.grade.name} · ${d.spec.grade.norm}'],
             ['Proceso y aportación', d.spec.grade.weld],
-            ['Clase de ejecución (EN 1090-2)', 'EXC${f.execClass}'],
-            ['Nivel de calidad (EN ISO 5817)', f.qualityLevel],
-            if (f.ndt.isNotEmpty) ['Ensayos pedidos', f.ndt.map((e) => '$e: ${ndtNames[e] ?? e}').join('; ')],
-            if (f.siteWelding) ['Soldadura en obra', 'Sí'],
+            ['Clase de ejecución (EN 1090-2)', 'EXC${fab.execClass}'],
+            ['Nivel de calidad (EN ISO 5817)', fab.qualityLevel],
+            if (fab.ndt.isNotEmpty) ['Ensayos pedidos', fab.ndt.map((e) => '$e: ${ndtNames[e] ?? e}').join('; ')],
+            if (fab.siteWelding) ['Soldadura en obra', 'Sí'],
           ]),
           h1('Uniones soldadas'),
           table(['Unión', 'Tipo', 'a (mm)', 'L/unión (mm)', 'Nº', 'Total (m)', 'Consumible (kg)', 'Proceso / posición'], [
@@ -419,7 +493,7 @@ class _Builder {
           for (final w in d.welds)
             if (w.notes.isNotEmpty) bullet('${w.joint}: ${w.notes}', size: 7.5),
           pw.SizedBox(height: 6),
-          pw.Text(weldingHypothesis(f), style: const pw.TextStyle(fontSize: 7.5)),
+          pw.Text(weldingHypothesis(fab), style: pw.TextStyle(fontSize: f(7.5))),
           if (weldNorms.isNotEmpty) ...[
             h1('Normativa de soldadura'),
             ...weldNorms.map((n) => bullet('${n.code}: ${n.title}.', size: 8)),
@@ -433,7 +507,7 @@ class _Builder {
           h1('Secuencia de montaje'),
           ...d.assembly.asMap().entries.map((e) => pw.Padding(
               padding: const pw.EdgeInsets.only(bottom: 2),
-              child: pw.Text('${e.key + 1}. ${e.value}', style: const pw.TextStyle(fontSize: 8.5)))),
+              child: pw.Text('${e.key + 1}. ${e.value}', style: pw.TextStyle(fontSize: f(8.5))))),
           h1('Tornillería y anclajes'),
           table(['Elemento', 'Especificación', 'Ud.', 'Uso'], [
             for (final bo in d.bolts) [bo.description, bo.spec, '${bo.qty}', bo.use]
@@ -442,12 +516,24 @@ class _Builder {
           table(['Marca', 'Elemento', 'Perfil', 'Long. (mm)', 'Ud.'], [
             for (final p in d.pieces) [p.mark, p.description, p.profile.name, p.lengthMm.toStringAsFixed(0), '${p.qty}']
           ]),
-          h1('Vista isométrica con marcas'),
-          isoView(iso, 380),
-          if (render != null) ...[
-            h1('Vista final'),
-            pw.Image(pw.MemoryImage(render), height: 300, fit: pw.BoxFit.contain),
-          ],
+          // apaisado: isométrica y vista final una al lado de la otra
+          pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+            pw.Expanded(
+              child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+                h1('Vista isométrica con marcas'),
+                isoView(iso, imgH(0.75)),
+              ]),
+            ),
+            if (render != null) ...[
+              pw.SizedBox(width: f(10)),
+              pw.Expanded(
+                child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+                  h1('Vista final'),
+                  pw.Image(pw.MemoryImage(render), height: imgH(0.75), fit: pw.BoxFit.contain),
+                ]),
+              ),
+            ],
+          ]),
         ]));
   }
 
@@ -457,8 +543,8 @@ class _Builder {
     final r = bu.rates;
     doc.addPage(page(ProjectSection.presupuesto, () => [
           pw.Text('${d.spec.type.label} · ${dims()} · ${d.spec.grade.name} · ${d.spec.finish}',
-              style: const pw.TextStyle(fontSize: 9)),
-          pw.Text('Fecha: ${DateTime.now().toString().substring(0, 10)}', style: const pw.TextStyle(fontSize: 8)),
+              style: pw.TextStyle(fontSize: f(9))),
+          pw.Text('Fecha: ${DateTime.now().toString().substring(0, 10)}', style: pw.TextStyle(fontSize: f(8))),
           for (final s in BudgetSection.values)
             if (bu.of(s).isNotEmpty) ...[
               h1(s.label),
@@ -487,21 +573,21 @@ class _Builder {
                     ? {1: pw.Alignment.centerRight, 2: pw.Alignment.centerRight, 3: pw.Alignment.centerRight}
                     : {1: pw.Alignment.centerRight, 2: pw.Alignment.centerRight},
                 widths: detail
-                    ? const {
-                        0: pw.FlexColumnWidth(3.2),
-                        1: pw.FixedColumnWidth(52),
-                        2: pw.FixedColumnWidth(58),
-                        3: pw.FixedColumnWidth(62),
-                        4: pw.FlexColumnWidth(2.6),
+                    ? {
+                        0: const pw.FlexColumnWidth(3.2),
+                        1: pw.FixedColumnWidth(f(60)),
+                        2: pw.FixedColumnWidth(f(66)),
+                        3: pw.FixedColumnWidth(f(70)),
+                        4: const pw.FlexColumnWidth(2.6),
                       }
-                    : const {0: pw.FlexColumnWidth(4), 1: pw.FixedColumnWidth(70), 2: pw.FixedColumnWidth(80)},
+                    : {0: const pw.FlexColumnWidth(4), 1: pw.FixedColumnWidth(f(80)), 2: pw.FixedColumnWidth(f(90))},
               ),
             ],
           pw.SizedBox(height: 12),
           pw.Align(
             alignment: pw.Alignment.centerRight,
             child: pw.SizedBox(
-              width: 260,
+              width: f(300),
               child: table(['Resumen', 'Importe'], [
                 ['Coste directo', _eur(bu.direct - bu.extras)],
                 if (bu.extras > 0) ['Transporte y medios auxiliares', _eur(bu.extras)],
@@ -518,13 +604,13 @@ class _Builder {
               child: pw.Text(
                   'ATENCIÓN: ${bu.missing.length} línea(s) sin precio no están sumadas en el total. '
                   'Complétalas antes de entregar este presupuesto.',
-                  style: pw.TextStyle(font: bold, fontSize: 9, color: PdfColors.red900)),
+                  style: pw.TextStyle(font: bold, fontSize: f(9), color: PdfColors.red900)),
             ),
           pw.SizedBox(height: 8),
           pw.Text(
               'Presupuesto orientativo basado en el predimensionado de Herrero y en los precios de la base del taller '
               '(facturas, tarifas y precios fijados). Validez sujeta a la variación del precio del acero.',
-              style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey700)),
+              style: pw.TextStyle(fontSize: f(7.5), color: PdfColors.grey700)),
         ]));
   }
 }
