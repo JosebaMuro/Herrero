@@ -52,6 +52,9 @@ List<SteelProfile> _prefCands(String pref, List<SteelProfile> cands) {
     // tamaño indicado sin espesor ("tubo 80x80"): la app elige el espesor
     final pre = pref.substring(0, pref.length - 1);
     final l = allProfiles.where((p) => p.name.startsWith(pre)).toList();
+    // sin espesor indicado no se elige tubo de cerrajería (pared de menos de 1,5 mm)
+    final st = l.where((p) => !p.isHollow || p.tw >= 1.5).toList();
+    if (st.isNotEmpty) return st;
     if (l.isNotEmpty) return l;
   }
   final fams = switch (pref) {
@@ -143,6 +146,7 @@ SteelProfile _choose(
   List<Check> out, {
   double limit = _limit,
 }) {
+  var imposed = false;
   if (_parts.isNotEmpty && candidates.isNotEmpty) {
     final cs0 = checksFor(candidates.first);
     final part = cs0.isEmpty ? null : _partOf(cs0.first.element);
@@ -150,6 +154,7 @@ SteelProfile _choose(
     if (pref != null) {
       candidates = _prefCands(pref, candidates);
       _partsUsed.add(part!);
+      imposed = true;
     }
   }
   final sorted = [...candidates]..sort((a, b) => a.kgm.compareTo(b.kgm));
@@ -160,9 +165,47 @@ SteelProfile _choose(
       return p;
     }
   }
+  // Ninguno de la serie de cálculo cumple: se sigue con los tamaños mayores
+  // del prontuario de las mismas familias (IPE 750, HEB 450–1000, tubos
+  // grandes…), salvo que el perfil lo haya impuesto el usuario.
+  if (!imposed && sorted.isNotEmpty) {
+    for (final p in _biggerThan(sorted)) {
+      final cs = checksFor(p);
+      if (cs.every((c) => c.utilization <= limit)) {
+        out.addAll(cs);
+        return p;
+      }
+    }
+  }
   final last = sorted.reduce((a, b) => a.wply > b.wply ? a : b);
   out.addAll(checksFor(last));
   return last;
+}
+
+/// Perfiles del prontuario de las mismas familias que [cands], más pesados
+/// que todos ellos y de canto no menor, del más ligero al más pesado.
+List<SteelProfile> _biggerThan(List<SteelProfile> cands) {
+  const seriesOfFamily = {
+    ProfileFamily.ipe: 'ipe',
+    ProfileFamily.heb: 'heb',
+    ProfileFamily.shs: 'shs',
+    ProfileFamily.rhs: 'rhs',
+    ProfileFamily.chs: 'chs',
+    ProfileFamily.upn: 'upn',
+    ProfileFamily.angle: 'l',
+    ProfileFamily.round: 'r',
+    ProfileFamily.flat: 'llanta',
+  };
+  final out = <SteelProfile>[];
+  for (final f in {for (final p in cands) p.family}) {
+    final own = cands.where((p) => p.family == f);
+    final maxKg = own.map((p) => p.kgm).reduce(math.max);
+    final minH = own.map((p) => p.h).reduce(math.min);
+    final minB = own.map((p) => p.b).reduce(math.min);
+    out.addAll((seriesById(seriesOfFamily[f]!)?.profiles ?? const <SteelProfile>[])
+        .where((p) => p.kgm > maxKg && p.h >= minH && p.b >= minB));
+  }
+  return out..sort((a, b) => a.kgm.compareTo(b.kgm));
 }
 
 String _f(double v, [int d = 1]) => v.toStringAsFixed(d).replaceAll('.', ',');

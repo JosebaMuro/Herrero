@@ -223,6 +223,8 @@ Design _designEscalera(StructureSpec s, String prompt) {
           ('Peldaño tramex 30x30, pletina 30x2', 33 * 2 * 30 * 30 / 6),
           ('Peldaño tramex 30x30, pletina 30x3', 33 * 3 * 30 * 30 / 6),
           ('Peldaño tramex 30x30, pletina 40x3', 33 * 3 * 40 * 40 / 6),
+          ('Peldaño tramex 30x30, pletina 40x4', 33 * 4 * 40 * 40 / 6),
+          ('Peldaño tramex 30x30, pletina 50x5', 33 * 5 * 50 * 50 / 6),
         ]
       : <(String, double)>[
           ('Peldaño chapa lagrimada 4 mm plegada (pestañas 40 mm)', 2 * 4 * 40 * 40 / 6 / tr),

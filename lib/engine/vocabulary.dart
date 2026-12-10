@@ -168,6 +168,15 @@ const List<(String, String)> _termRules = [
   ('placas fotovoltaicas|modulos fotovoltaicos|paneles fv|placas fv|modulos solares', 'paneles solares'),
   // --- Acero y acabados ------------------------------------------------------
   // nombres antiguos de los perfiles H (DIN): IPBl = HEA, IPB = HEB, IPBv = HEM
+  // regionalismos de América: perfiles y barras
+  ('perfil(?:es)? monten|monten(?:es)?|polin(?:es)? monten|polin(?:es)? c|canal(?:es)? c|costaneras?', 'perfil c'),
+  ('ptr|perfil(?:es)? tubular(?:es)? rectangular(?:es)?|hss', 'tubo'),
+  ('canos? estructural(?:es)?|canos?', 'tubo'),
+  ('platinas?|planchuelas?', 'pletina'),
+  ('fierros?', 'hierro'),
+  ('rieles', 'carriles'),
+  ('riel', 'carril'),
+  ('perfil(?:es)? tee|tee', 'perfil t'),
   ('ipbl', 'hea'),
   ('ipbv', 'hem'),
   ('ipb', 'heb'),

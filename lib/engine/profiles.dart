@@ -153,24 +153,7 @@ SteelProfile _upn(String n, double h, double b, double tw, double tf, double a, 
         name: n, family: ProfileFamily.upn, h: h, b: b, tw: tw, tf: tf, area: a, iy: iy, wply: wpl, iz: iz, kgm: kg);
 
 /// Angular de lados iguales (L).
-SteelProfile _l(double b, double t) {
-  final areaMm2 = t * (2 * b - t);
-  // Inercia respecto a eje débil (v) aproximada: A·(0.195·b)²
-  final iv = areaMm2 * math.pow(0.195 * b, 2);
-  return SteelProfile(
-    name: 'L ${b.toStringAsFixed(0)}x${t.toStringAsFixed(0)}',
-    family: ProfileFamily.angle,
-    h: b,
-    b: b,
-    tw: t,
-    tf: t,
-    area: areaMm2 / 100,
-    iy: iv * 2.5 / 1e4,
-    wply: 0,
-    iz: iv / 1e4,
-    kgm: areaMm2 * 7850 / 1e6,
-  );
-}
+SteelProfile _l(double b, double t) => lEqual(b, t);
 
 /// Catálogo IPE (UNE-EN 10365 / prontuario).
 final List<SteelProfile> ipeTable = [

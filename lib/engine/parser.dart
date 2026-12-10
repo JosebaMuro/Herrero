@@ -255,13 +255,17 @@ StructureSpec parsePrompt(String prompt, {StructureType? type}) {
   // --- Dimensiones ---------------------------------------------------------
   // (sin las secciones de perfil: «llanta de 30x5 mm» no es una medida de la estructura)
   final td = maskSections(t);
+  // En una pasarela la «luz» es lo que salva (su largo), no el ancho de paso.
+  final spanIsLength = type == StructureType.pasarela;
+  final lenKw = spanIsLength ? 'largo|longitud|fondo|profundidad|luz libre|luz|vano libre|vano' : 'largo|longitud|fondo|profundidad';
+  final widKw = spanIsLength ? 'ancho util|ancho de paso|ancho|anchura' : 'ancho|anchura|luz|vano libre';
   double? length = _find(td, [
-    '${_kw("largo|longitud|fondo|profundidad")}\\s*(?:total\\s*)?(?:de|:|=)?\\s*(?<n>\\d+(?:\\.\\d+)?)\\s*(?<u>mm|cm|m)?',
-    '(?<n>\\d+(?:\\.\\d+)?)\\s*(?<u>mm|cm|m)?(?:etros?|ts?)?\\s*(?:de\\s+)?${_kw("largo|longitud|fondo|profundidad")}',
+    '${_kw(lenKw)}\\s*(?:total\\s*)?(?:de|:|=)?\\s*(?<n>\\d+(?:\\.\\d+)?)\\s*(?<u>mm|cm|m)?',
+    '(?<n>\\d+(?:\\.\\d+)?)\\s*(?<u>mm|cm|m)?(?:etros?|ts?)?\\s*(?:de\\s+)?${_kw(lenKw)}',
   ]);
   double? width = _find(td, [
-    '${_kw("ancho|anchura|luz|vano libre")}\\s*(?:de|:|=)?\\s*(?<n>\\d+(?:\\.\\d+)?)\\s*(?<u>mm|cm|m)?',
-    '(?<n>\\d+(?:\\.\\d+)?)\\s*(?<u>mm|cm|m)?(?:etros?|ts?)?\\s*(?:de\\s+)?${_kw("ancho|anchura|luz")}',
+    '${_kw(widKw)}\\s*(?:de|:|=)?\\s*(?<n>\\d+(?:\\.\\d+)?)\\s*(?<u>mm|cm|m)?',
+    '(?<n>\\d+(?:\\.\\d+)?)\\s*(?<u>mm|cm|m)?(?:etros?|ts?)?\\s*(?:de\\s+)?${_kw(spanIsLength ? widKw : "ancho|anchura|luz")}',
   ]);
   double? height = _find(td, [
     '${_kw("altura libre|altura al alero|altura de alero|altura|alto|alero|gálibo|galibo|cota")}\\s*(?:libre\\s*|total\\s*|exterior\\s*|vista\\s*)?(?:de|:|=|a)?\\s*(?<n>\\d+(?:\\.\\d+)?)\\s*(?<u>mm|cm|m)?',
@@ -953,14 +957,85 @@ const Map<String, String> _partWords = {
 /// Devuelve un perfil exacto ("HEB 220"), un prefijo ("SHS 80x*": espesor a
 /// elegir) o una familia (heb, ipe, upn, shs, rhs, tubo, angle, round).
 String? _profileIn(String w, List<String> notes) {
-  final open = RegExp(r'(?<![a-z])(ipe|ipn|heb|hea|hem|upn|upe)\s*(\d{2,4})(?!\d)').firstMatch(w);
+  // series con el peso en el nombre: «UB 203x133x25», «UC 203x203x46», «HD 400x216», «IPE 750x147»
+  final wt = RegExp(r'(?<![a-z])(ub|uc|hd|ipe)\s*(\d{3})\s*x\s*(\d{2,3})(?:\s*x\s*(\d{2,3}))?(?![\d.])').firstMatch(w);
+  if (wt != null) {
+    final fam = wt[1]!;
+    final name = '${fam.toUpperCase()} ${wt[2]}x${wt[3]}${wt[4] == null ? '' : 'x${wt[4]}'}';
+    if (profileByName(name) != null) return name;
+    notes.add('$name no está en el catálogo: la app elige el ${fam.toUpperCase()} adecuado.');
+    return fam;
+  }
+  // americanas: «W 8x31», «IPR 10x22» (canto en pulgadas x libras por pie), «IPS 8x18.4»
+  final us = RegExp(r'(?<![a-z0-9])(w|wf|ipr|ir|ips)\s*(\d{1,2})\s*x\s*(\d{1,3}(?:\.\d)?)(?![\d.])').firstMatch(w);
+  if (us != null) {
+    final fam = us[1] == 'ips' ? 'S' : 'W';
+    final name = '$fam ${us[2]}x${us[3]}';
+    if (profileByName(name) != null) return name;
+    notes.add('$name no está en el catálogo: la app elige el perfil $fam adecuado.');
+    return fam.toLowerCase();
+  }
+  // variantes del IPE: «IPE A 200» (aligerado), «IPE O 300» (reforzado)
+  final ipx = RegExp(r'(?<![a-z])ipe\s*([ao])\s*(\d{2,3})(?!\d)').firstMatch(w);
+  if (ipx != null) {
+    final name = 'IPE ${ipx[1]!.toUpperCase()} ${ipx[2]}';
+    if (profileByName(name) != null) return name;
+    return 'ipe${ipx[1]}';
+  }
+  final open = RegExp(r'(?<![a-z])(ipe|ipn|heaa|he aa|hea a|heb|hea|hem|upn|upe|uap)\s*(\d{2,4})(?!\d)').firstMatch(w);
   if (open != null) {
-    final fam = open[1]!;
+    final fam = open[1]!.startsWith('he') && open[1]!.length > 3 ? 'heaa' : open[1]!;
     final n = open[2]!;
     final name = '${fam.toUpperCase()} $n';
     if (profileByName(name) != null) return name;
     notes.add('$name no está en el catálogo: la app elige el ${fam.toUpperCase()} adecuado.');
     return fam;
+  }
+  // carriles por su nombre («carril A75», «carril 54E1»)
+  final rail = RegExp(r'(?<![a-z])(?:carril(?:es)?|riel(?:es)?|rail)\s*(?:de\s+grua\s*)?(a\s?\d{2,3}|s\s?\d{2}|\d{2}\s?e1)(?![a-z0-9])').firstMatch(w);
+  if (rail != null) {
+    final name = 'Carril ${rail[1]!.replaceAll(' ', '').toUpperCase()}';
+    if (profileByName(name) != null) return name;
+  }
+  // tubo por pulgadas («tubo de 1 1/2 pulgadas», «tubo de 2"»)
+  final inch = RegExp(r'(?:tubos?|tuberias?|canos?)\s*(?:redondos?\s*|de\s+hierro\s*|galvanizados?\s*)?(?:de\s*)?(media|\d\s+\d/\d|\d/\d|\d)\s*(?:pulgadas?|"|pulg(?![a-z]))')
+      .firstMatch(w);
+  if (inch != null) {
+    final d = pipeDiameter(inch[1] == 'media' ? '1/2' : inch[1]!);
+    if (d != null) {
+      for (final p in seriesById('gas')!.profiles) {
+        if ((p.h - d).abs() < 0.05) return p.name;
+      }
+    }
+  }
+  // chapa plegada sin labios: «U plegada 100x50x3», «angular plegado 40x40x2»
+  final uf = RegExp(r'(?<![a-z])(?:perfil(?:es)?\s+)?(?:en\s+)?u\s+(?:plegad[ao]s?|conformad[ao]s?|de chapa)\s*(?:de\s*)?(?:(\d{2,3})\s*x\s*(\d{2,3})\s*x\s*(\d(?:\.\d)?))?(?![\d.])')
+      .firstMatch(w);
+  if (uf != null) {
+    if (uf[1] != null) {
+      final name = 'U plegada ${uf[1]}x${uf[2]}x${uf[3]}';
+      if (profileByName(name) != null) return name;
+    }
+    return 'uplegada';
+  }
+  final lf = RegExp(r'(?<![a-z])(?:angular(?:es)?|angulos?|l)\s+(?:plegad[ao]s?|de chapa)\s*(?:de\s*)?(?:(\d{2,3})\s*x\s*(\d{2,3})\s*x\s*(\d(?:\.\d)?))?(?![\d.])')
+      .firstMatch(w);
+  if (lf != null) {
+    if (lf[1] != null) {
+      final a = int.parse(lf[1]!), b = int.parse(lf[2]!);
+      final name = 'L plegado ${a > b ? a : b}x${a > b ? b : a}x${lf[3]}';
+      if (profileByName(name) != null) return name;
+    }
+    return 'lplegado';
+  }
+  final sg = RegExp(r'(?<![a-z])sigmas?\s*(?:de\s*)?(\d{3})?(?:\s*x\s*(\d{2,3})\s*x\s*(\d{1,2})\s*x\s*(\d(?:\.\d)?))?(?![\d.])').firstMatch(w);
+  if (sg != null) {
+    if (sg[4] != null) {
+      final name = 'Sigma ${sg[1]}x${sg[2]}x${sg[3]}x${sg[4]}';
+      if (profileByName(name) != null) return name;
+    }
+    if (sg[1] != null && allProfiles.any((p) => p.name.startsWith('Sigma ${sg[1]}x'))) return 'Sigma ${sg[1]}x*';
+    return 'sigma';
   }
   // conformados de chapa plegada: correas C y Z, omegas
   final cz = RegExp(r'(?<![a-z0-9.])(?:perfil(?:es)?\s+(?:en\s+)?)?([cz])\s*(\d{2,3})(?:\s*x\s*(\d{2,3})\s*x\s*(\d{1,2})\s*x\s*(\d(?:\.\d+)?))?(?![\d.])')
@@ -1003,7 +1078,7 @@ String? _profileIn(String w, List<String> notes) {
   }
   if (RegExp(r'(?<![a-z])perfil(?:es)?\s+(?:en\s+)?t(?![a-z0-9])').hasMatch(w)) return 't';
   // cuadradillo macizo («cuadradillo de 12», «cuadradillo 16x16»); con espesor es tubo
-  final sq = RegExp(r'(?<![a-z])cuadradillos?\s*(?:macizos?\s*)?(?:de\s*)?(\d{1,2})(?:\s*x\s*(\d{1,2}))?(?:\s*mm)?(?![\d.]|\s*x)')
+  final sq = RegExp(r'(?<![a-z])cuadradillos?\s*(?:macizos?\s*)?(?:de\s*)?(\d{1,3})(?:\s*x\s*(\d{1,3}))?(?:\s*mm)?(?![\d.]|\s*x)')
       .firstMatch(w);
   if (sq != null && (sq[2] == null || sq[2] == sq[1])) {
     final name = 'Cuadradillo ${sq[1]}';
@@ -1042,7 +1117,28 @@ String? _profileIn(String w, List<String> notes) {
       }
     }
   }
-  final rd = RegExp(r'(?<![a-z])(?:(?:redondos?|varillas?|barras?|cables?)\s*(?:macizos?\s*)?(?:de\s*)?(?:ø\s*|diametro\s*|d\s*)?|r\s*)(\d{1,2})(?:\s*mm)?(?![\d.x])')
+  // el tubo redondo va antes que el redondo macizo («tubo redondo 48x3» no es un R48)
+  final chs = RegExp(r'(?:chs|tubos? (?:redondos?|circular(?:es)?))\s*(?:de\s*)?(?:ø\s*|diametro\s*)?(\d{1,3}(?:\.\d)?)(?:\s*x\s*(\d+(?:\.\d{1,2})?))?')
+      .firstMatch(w);
+  if (chs != null) {
+    final d = double.parse(chs[1]!);
+    final t = chs[2] == null ? null : double.parse(chs[2]!);
+    // el diámetro comercial más cercano (48 → 48,3) y, si se da, su espesor
+    final c = allProfiles
+        .where((p) => p.name.startsWith('CHS ') && (p.h - d).abs() < 1.5 && (t == null || (p.tw - t).abs() < 0.2))
+        .toList()
+      ..sort((a, b) {
+        final k = (a.h - d).abs().compareTo((b.h - d).abs());
+        return k != 0 ? k : (t == null ? 0 : (a.tw - t).abs().compareTo((b.tw - t).abs()));
+      });
+    // sin espesor, mejor el diámetro estructural (60 → 60,3) que el de cerrajería
+    final st = t == null ? c.where((p) => p.tw >= 2.5).toList() : c;
+    if (st.isNotEmpty) return t == null ? '${st.first.name.split('x').first}x*' : st.first.name;
+    if (c.isNotEmpty) return t == null ? '${c.first.name.split('x').first}x*' : c.first.name;
+    return 'chs';
+  }
+  if (RegExp(r'(?<![a-z])(chs|tubos? (?:redondos?|circular(?:es)?))(?![a-z])').hasMatch(w)) return 'chs';
+  final rd = RegExp(r'(?<![a-z])(?:(?:redondos?|varillas?|barras?|cables?)\s*(?:macizos?\s*)?(?:de\s*)?(?:ø\s*|diametro\s*|d\s*)?|r\s*)(\d{1,3})(?:\s*mm)?(?![\d.x])')
       .firstMatch(w);
   if (rd != null) {
     final name = 'R${rd[1]}';
@@ -1050,24 +1146,17 @@ String? _profileIn(String w, List<String> notes) {
   }
   if (RegExp(r'(?<![a-z])(redondos?|varillas?|barras? macizas?|cables?)(?![a-z])').hasMatch(w)) return 'round';
   if (RegExp(r'(?<![a-z])(angular(?:es)?|angulos?|perfil(?:es)? (?:en )?l)(?![a-z])').hasMatch(w)) return 'angle';
-  final chs = RegExp(r'(?:chs|tubos? (?:redondos?|circular(?:es)?))\s*(?:de\s*)?(?:ø\s*|diametro\s*)?(\d{2,3}(?:\.\d)?)(?:\s*x\s*(\d+(?:\.\d)?))?')
-      .firstMatch(w);
-  if (chs != null) {
-    final d = double.parse(chs[1]!);
-    final t = chs[2] == null ? null : double.parse(chs[2]!);
-    final c = seriesById('chs')!.profiles.where((p) => (p.h - d).abs() < 1.5 && (t == null || (p.tw - t).abs() < 0.2)).toList();
-    if (c.isNotEmpty) return t == null ? '${c.first.name.split('x').first}x*' : c.first.name;
-    return 'chs';
-  }
-  if (RegExp(r'(?<![a-z])(chs|tubos? (?:redondos?|circular(?:es)?))(?![a-z])').hasMatch(w)) return 'chs';
   if (RegExp(r'(?<![a-z])(pletinas?|llantas?|platabandas?)(?![a-z])').hasMatch(w)) return 'flat';
   if (RegExp(r'(?<![a-z])(rhs|tubos? rectangular(?:es)?)(?![a-z])').hasMatch(w)) return 'rhs';
   if (RegExp(r'(?<![a-z])(shs|tubos? cuadrados?|cuadradillos?)(?![a-z])').hasMatch(w)) return 'shs';
   if (RegExp(r'(?<![a-z])(tubos?|tubular(?:es)?)(?![a-z])').hasMatch(w)) return 'tubo';
-  final fam = RegExp(r'(?<![a-z])(ipe|ipn|heb|hea|hem|upn|upe)(?![a-z])').firstMatch(w);
+  final fx = RegExp(r'(?<![a-z])ipe\s*([ao])(?![a-z0-9])\s*$').firstMatch(w.trimRight());
+  if (fx != null) return 'ipe${fx[1]}';
+  final fam = RegExp(r'(?<![a-z])(ipe|ipn|heaa|heb|hea|hem|upn|upe|uap|ub|uc|hd|ipr|ips)(?![a-z])').firstMatch(w);
   if (fam != null) {
-    return fam[1]!;
+    return switch (fam[1]!) { 'ipr' => 'w', 'ips' => 's', final f => f };
   }
+  if (RegExp(r'(?<![a-z])(?:perfil(?:es)?|vigas?)\s+w(?![a-z0-9])').hasMatch(w)) return 'w';
   if (RegExp(r'perfil(?:es)? (?:en )?u(?![a-z])').hasMatch(w)) return 'upn';
   if (RegExp(r'perfil(?:es)? (?:en )?(?:doble t|i)(?![a-z])').hasMatch(w)) return 'ipe';
   if (RegExp(r'perfil(?:es)? (?:en )?h(?![a-z])').hasMatch(w)) return 'heb';
@@ -1135,7 +1224,8 @@ BuildMaterial? _catalogRoof(String t) {
 // ---------------------------------------------------------------------------
 
 const _barWords = r'llantas?|pletinas?|platabandas?|liston(?:es)?|tubos?|perfil(?:es)?|angular(?:es)?|angulos?|shs|rhs|chs|'
-    r'cuadradillos?|redondos?|chapas?|barrotes?|montantes?|pasamanos|largueros?|travesanos?|barras?|varillas?|ipe|ipn|heb|hea|upn|upe';
+    r'cuadradillos?|redondos?|chapas?|barrotes?|montantes?|pasamanos|largueros?|travesanos?|barras?|varillas?|ipe|ipn|heb|hea|upn|upe|'
+    r'heaa|hem|uap|ub|uc|hd|ipr|ips|sigmas?|omegas?|u plegad[ao]s?|correas?';
 
 /// Tapa en el texto las medidas que son secciones o piezas de perfil
 /// («llanta de 30x5 mm», «listones de 20x50 mm», «170 mm de llanta», «tubo

@@ -181,19 +181,43 @@ class _Sections extends StatefulWidget {
 
 class _SectionsState extends State<_Sections> {
   String _q = '';
+  String? _group;
   static String _f(double v, [int d = 1]) => v.toStringAsFixed(v >= 1000 ? 0 : d).replaceAll('.', ',');
+  static String _sq(String s) => s.replaceAll(' ', '');
 
-  bool _hit(SectionSeries s, String q) =>
-      q.isEmpty ||
-      normalize(s.title).contains(q) ||
-      s.aka.any((a) => a.contains(q)) ||
-      s.profiles.any((p) => normalize(p.name).replaceAll(' ', '').contains(q.replaceAll(' ', '')));
+  /// La serie se llama así (título, nombre o alguna de sus formas de decirlo).
+  bool _seriesHit(SectionSeries s, String q) =>
+      normalize(s.title).contains(q) || s.aka.any((a) => a.contains(q)) || s.id == q;
+
+  /// El perfil tiene esa designación o esas medidas («hea 200», «80x40», «48.3»).
+  bool _profileHit(SteelProfile p, String q) => _sq(normalize(p.name)).contains(_sq(q));
+
+  String _line(SteelProfile p) =>
+      '${p.name}  ·  ${_f(p.kgm, p.kgm < 1 ? 2 : 1)} kg/m · A ${_f(p.area, p.area < 1 ? 2 : 1)} · Iy ${_f(p.iy, p.iy < 1 ? 2 : 1)} · '
+      'Iz ${_f(p.iz, p.iz < 1 ? 2 : 1)} · Wpl ${_f(p.wply, p.wply < 1 ? 2 : 1)}';
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final q = normalize(_q.trim());
-    final list = sectionSeries.where((s) => _hit(s, q)).toList();
+    const mono = TextStyle(fontFeatures: [FontFeature.tabularFigures()], fontSize: 12.5);
+    final inGroup = sectionSeries.where((s) => _group == null || s.group == _group).toList();
+    final list = inGroup
+        .where((s) => q.isEmpty || _seriesHit(s, q) || s.profiles.any((p) => _profileHit(p, q)))
+        .toList();
+    // búsqueda por designación o medidas: las coincidencias, a la vista
+    final byName = q.isNotEmpty && !inGroup.any((s) => _seriesHit(s, q));
+    final hits = <SteelProfile>[];
+    if (byName) {
+      final seen = <String>{};
+      for (final s in list) {
+        for (final p in s.profiles) {
+          if (_profileHit(p, q) && seen.add(p.name)) hits.add(p);
+        }
+      }
+    }
+    final showGratings = (_group == null || _group == 'otros') &&
+        (q.isEmpty || RegExp('tramex|rejilla|paso|peldano|lagrimada|estriada').hasMatch(q));
     return Column(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
@@ -203,18 +227,55 @@ class _SectionsState extends State<_Sections> {
           onChanged: (v) => setState(() => _q = v),
         ),
       ),
+      SizedBox(
+        height: 44,
+        child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: [
+          for (final (id, label) in [(null, 'Todos'), ...sectionGroups.map((g) => (g.$1 as String?, g.$2))])
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: ChoiceChip(
+                label: Text(label),
+                selected: _group == id,
+                onSelected: (_) => setState(() => _group = id),
+              ),
+            ),
+        ]),
+      ),
       Expanded(
         child: ListView(padding: const EdgeInsets.all(12), children: [
           if (q.isEmpty)
-            Text('${allProfiles.length} perfiles. Pídelos por su nombre en la descripción («pilares HEA 240», '
-                '«correas Z 200x70x20x2,5», «zancas UPE 200») y la app los calcula. '
+            Text('${allProfiles.length} perfiles en ${sectionSeries.length} series. Pídelos por su nombre en la descripción '
+                '(«pilares HEA 240», «correas Z 200x70x20x2,5», «zancas UPE 200», «tubo de 1 1/2 pulgadas») y la app los calcula. '
                 'A cm² · Iy, Iz cm⁴ · Wpl,y cm³ · peso kg/m.',
                 style: TextStyle(color: cs.onSurfaceVariant)),
+          if (q.isNotEmpty && list.isEmpty && !showGratings)
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text('No hay ningún perfil que se llame así${_group == null ? '' : ' en este grupo'}. '
+                  'Prueba con la serie (IPE, tubo, angular…) o con las medidas (80x40).'),
+            ),
+          if (hits.isNotEmpty)
+            Card(
+              color: cs.secondaryContainer,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${hits.length} ${hits.length == 1 ? 'perfil coincide' : 'perfiles coinciden'}',
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 4),
+                  for (final p in hits.take(40)) Text(_line(p), style: mono),
+                  if (hits.length > 40)
+                    Text('… y ${hits.length - 40} más: abre la serie o afina la búsqueda.',
+                        style: TextStyle(color: cs.onSurfaceVariant)),
+                ]),
+              ),
+            ),
           for (final s in list)
             Card(
               child: ExpansionTile(
                 title: Text(s.title, style: const TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: Text('${s.norm} · ${s.range}', maxLines: 2, overflow: TextOverflow.ellipsis),
+                subtitle: Text('${s.profiles.length} medidas · ${s.norm} · ${s.range}',
+                    maxLines: 2, overflow: TextOverflow.ellipsis),
                 childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                 expandedCrossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -223,10 +284,29 @@ class _SectionsState extends State<_Sections> {
                   Text('También se entiende: ${s.aka.join(', ')}.', style: TextStyle(color: cs.onSurfaceVariant)),
                   const SizedBox(height: 6),
                   for (final p in s.profiles)
-                    if (q.isEmpty || _hit(SectionSeries(s.id, s.name, s.title, s.shape, s.norm, '', const [], const [], [p]), q) ||
-                        normalize(s.title).contains(q) || s.aka.any((a) => a.contains(q)))
-                      Text('${p.name}  ·  ${_f(p.kgm)} kg/m · A ${_f(p.area)} · Iy ${_f(p.iy)} · Iz ${_f(p.iz)} · Wpl ${_f(p.wply)}',
-                          style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()], fontSize: 12.5)),
+                    if (q.isEmpty || _seriesHit(s, q) || _profileHit(p, q)) Text(_line(p), style: mono),
+                ],
+              ),
+            ),
+          if (showGratings)
+            Card(
+              child: ExpansionTile(
+                title: const Text('Tramex y chapa lagrimada', style: TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text('${gratingTypes.length} rejillas · peso y luz máxima entre apoyos',
+                    maxLines: 2, overflow: TextOverflow.ellipsis),
+                childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Rejilla de pletinas portantes (malla = separación de portantes x transversales). '
+                      'Luz máxima entre apoyos para 5 kN/m² (uso público) y 2 kN/m² (mantenimiento), con flecha L/200. '
+                      'Orientativo: pide la tabla de cargas al fabricante.'),
+                  const SizedBox(height: 6),
+                  for (final g in gratingTypes)
+                    Text('${g.name}  ·  ${_f(g.kgM2)} kg/m² · luz ${_f(g.maxSpan(5), 2)} m (5 kN/m²) · '
+                        '${_f(g.maxSpan(2), 2)} m (2 kN/m²)', style: mono),
+                  const SizedBox(height: 6),
+                  Text('Chapa lagrimada: ${[for (final t in [3.0, 4.0, 5.0, 6.0, 8.0, 10.0]) '${_f(t, 0)} mm ${_f(checkerPlateKgM2(t))} kg/m²'].join(' · ')}.',
+                      style: mono),
                 ],
               ),
             ),

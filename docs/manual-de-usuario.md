@@ -54,6 +54,17 @@ IPBv = HEM, *doble te* = IPE) y más aceros: S235/S275/S355 con su tenacidad, S4
 N y M, tubo estructural S275J0H/S355J2H, chapa galvanizada S280GD/S350GD, inox 304L, 316L,
 ferrítico 430 y dúplex, y aluminios 6060, 6063, 6061, 6005A, 6082 y 5083.
 
+**Prontuario ampliado (v4.3.0-o).** El catálogo pasa a 37 series y casi 1.900 perfiles: IPE hasta el
+750 con las variantes IPE A e IPE O, HEAA y HD, UPN 30 a 400, UAP, todos los angulares, tubos con
+todos sus espesores (cuadrado hasta 400, rectangular hasta 500x300, redondo hasta Ø 610), tubo de
+cerrajería (1 a 1,5 mm), tubería de pulgadas, redondos hasta Ø 120, llantas hasta 400x50, correas C,
+Z y sigma, U y angular de chapa plegada, tubo de inoxidable y perfiles de aluminio, carriles,
+celosías ligeras, tramex y, como equivalencias, las series británicas (UB, UC) y americanas (W, S).
+Arriba hay filtros por grupo y el buscador encuentra por medidas (*«80x40»*, *«ub 305x165»*).
+En la descripción valen también *«tubo de 1 1/2 pulgadas»*, *«IPR 10x22»*, *«PTR 100x100x4»*,
+*«correas de montén»*, *«caño»*, *«platina»* o *«fierro»*. Si la estructura es grande y la serie
+habitual no llega, la app sigue con los tamaños mayores (por ejemplo, IPE 750).
+
 **Comprensión sin modelos.** Aunque no tengas descargado ningún modelo de IA, la app entiende para
 qué es lo que pides aunque no nombres la estructura: *«algo para que no se mojen las motos»* es una
 marquesina, *«para que no se caigan los niños del balcón»* una barandilla y *«guardar palés en tres
