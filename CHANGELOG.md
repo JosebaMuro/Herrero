@@ -26,6 +26,30 @@ Corrección de la 4.3.0:
 - No caben en una terminal (siguen en la app): editor gráfico, foto IA, croquis y voz, importar planos
   por imagen, mapa de distribuidores y lector de facturas.
 
+## 4.3.0-r (2026-12-10)
+
+Corrección de la 4.3.0:
+
+- **Naves de mucha luz**: cuando el IPE 750 no llega, el dintel pasa a las H de gran canto (HEA y HEB
+  hasta el 1000) en vez de quedarse en un perfil que no cumple; los pilares H siguen por la serie HEM.
+- **Carteles y vallas publicitarias**: «de 8x3 a 6 m» se entiende como un panel de 8 x 3 m a 6 m de
+  altura (antes la altura se perdía).
+- **Placas base con mucho momento** (carteles, mástiles, torres): si cuatro pernos M24 no bastan, la
+  app pone 6, 8 o 12 pernos, métricas M27 a M36 y una placa más ancha, y lo lleva al despiece y a la
+  tornillería. La placa también crece hasta que la presión sobre el hormigón es admisible.
+
+## 4.3.0-q (2026-12-10)
+
+Corrección de la 4.3.0:
+
+- **Foto IA de alta resolución** (solo PC): el modelo **SANA-Sprint** 0.6B (transformador de difusión
+  DiT, Apache-2.0, unos 2,9 GB) genera la foto a **768 o 1024 px** en lugar de 512 px, con más detalle
+  en el acero, las juntas y el entorno. Se descarga desde *Modelos de IA local* (release de modelos
+  `models-sana-v1`).
+- La app lo **recomienda según el hardware**: SANA si el PC tiene 16 GB de RAM (o 12 GB con tarjeta
+  gráfica dedicada) y 4 GB libres; si no, sigue recomendando SD-Turbo *Ligero* o *Equilibrado*. La
+  resolución se elige en *Ajustes de la foto IA*; la estructura sigue siendo la del render.
+
 ## 4.3.0-p (2026-12-10)
 
 Corrección de la 4.3.0:

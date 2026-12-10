@@ -203,7 +203,9 @@ List<SteelProfile> _biggerThan(List<SteelProfile> cands) {
     final maxKg = own.map((p) => p.kgm).reduce(math.max);
     final minH = own.map((p) => p.h).reduce(math.min);
     final minB = own.map((p) => p.b).reduce(math.min);
-    out.addAll((seriesById(seriesOfFamily[f]!)?.profiles ?? const <SteelProfile>[])
+    // en vigas, tras el IPE 750 quedan las H de gran canto (HEA y HEB hasta 1000)
+    final ids = f == ProfileFamily.ipe ? ['ipe', 'hea', 'heb'] : (f == ProfileFamily.heb ? ['heb', 'hem'] : [seriesOfFamily[f]!]);
+    out.addAll([for (final id in ids) ...?seriesById(id)?.profiles]
         .where((p) => p.kgm > maxKg && p.h >= minH && p.b >= minB));
   }
   return out..sort((a, b) => a.kgm.compareTo(b.kgm));
