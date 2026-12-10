@@ -92,12 +92,12 @@ if ((Resolve-Path $origen).Path -ne (Resolve-Path $Destino).Path) {
 Add-MachinePath $Destino
 $env:Path = $env:Path + ';' + $Destino
 
-$modelos = Join-Path $Datos 'modelos'
+$dirModelos = Join-Path $Datos 'modelos'
 $datosDir = Join-Path $Datos 'datos'
 $config = Join-Path $Datos 'config'
-foreach ($d in @($Datos, $modelos, $datosDir, $config)) { New-Item -ItemType Directory -Force -Path $d | Out-Null }
-[Environment]::SetEnvironmentVariable('HERRERO_MODELOS', $modelos, 'Machine')
-$env:HERRERO_MODELOS = $modelos
+foreach ($d in @($Datos, $dirModelos, $datosDir, $config)) { New-Item -ItemType Directory -Force -Path $d | Out-Null }
+[Environment]::SetEnvironmentVariable('HERRERO_MODELOS', $dirModelos, 'Machine')
+$env:HERRERO_MODELOS = $dirModelos
 
 $tui = Join-Path $Destino 'herrero-tui.exe'
 & $tui --ayuda | Select-Object -First 1
@@ -105,7 +105,7 @@ if ($LASTEXITCODE -ne 0) { Write-Error 'herrero-tui.exe no arranca (¿falta el V
 
 if ($Modelos) {
   Write-Host 'Descargando los modelos de IA local (comprensión y razonamiento, unos 600 MB)...'
-  & $tui --descargar-modelos --modelos $modelos
+  & $tui --descargar-modelos --modelos $dirModelos
 }
 
 if ($Servicio) {
@@ -122,7 +122,7 @@ if ($Servicio) {
   <arguments>--servidor --puerto $Puerto --escuchar $Escuchar$iaArg</arguments>
   <env name="HERRERO_CLAVE" value="$claveXml"/>
   <env name="HERRERO_DATOS" value="$datosDir"/>
-  <env name="HERRERO_MODELOS" value="$modelos"/>
+  <env name="HERRERO_MODELOS" value="$dirModelos"/>
   <env name="HERRERO_CONFIG" value="$config"/>
   <workingdirectory>%BASE%</workingdirectory>
   <startmode>Automatic</startmode>
