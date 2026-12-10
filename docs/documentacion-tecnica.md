@@ -29,7 +29,9 @@ Texto / plano ──► parser + comprensión ──► StructureSpec (ficha)
 | `lib/services/` | Exportación, **`project_store.dart`**, **`price_store.dart`**, **`geo.dart`**, **`sections_pdf.dart`** |
 | `lib/screens/` | Pantallas; nuevas: `projects_screen.dart`, `prices_screen.dart`, `invoice_screen.dart`, `budget_tab.dart` |
 | `linux/` | Ejecutable GTK (nuevo en 4.3) |
-| `bin/herrero_tui.dart`, `lib/tui/` | TUI de terminal (Dart puro, sin Flutter), compilada con `scripts/build_tui.sh` |
+| `bin/herrero_tui.dart`, `lib/tui/` | TUI de terminal y modo servidor (Dart puro, sin Flutter), compilada con `scripts/build_tui.sh` en Linux y Windows. `headless.dart`: presupuesto, corte, proyectos, catálogo, render PNG, PDF, DXF 3D y .dae sin ventana; `server.dart` + `server_page.dart`: web y API; `ai_bridge.dart`: endpoint de IA y modelos locales; `win_console.dart`: consola de Windows en modo VT; `png.dart`: codificador PNG |
+| `lib/views/render_scene.dart`, `iso_svg.dart`; `lib/services/sections_pdf_core.dart`; `lib/ai/remote_core.dart` | Escena 3D, isométrica en SVG, PDF por apartados y endpoint de IA sin Flutter (la app los usa a través de `render_view.dart`, `sections_pdf.dart` y `remote_settings.dart`) |
+| `installer/windows/` | `instalar-herrero-windows.ps1` (PATH, servicio con WinSW, cortafuegos, modelos) y LEEME; `installer/linux/herrero-servidor.service` (systemd) |
 | `lib/ui/touch.dart` | Interfaz táctil (v4.3.0-g): `TouchUi`, tema táctil, `ZoomPanView`, `EdgeSwipe`, menús de pulsación larga |
 | `lib/system/boot_mode.dart` | Cambio de arranque escritorio ↔ TUI (`herrero-modo`, pkexec) |
 | `scripts/` | `instalar-ubuntu.sh` (instalador de Ubuntu en modo texto con NVIDIA), `build_tui.sh`, `ort_runtime.py` (cambia ORT 1.15 del paquete por 1.20 en cada plataforma), conversión de modelos |

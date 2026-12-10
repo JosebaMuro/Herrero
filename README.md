@@ -66,9 +66,17 @@ escritorio reinicia en modo TUI (`sudo herrero-modo escritorio|tui --reiniciar` 
 ### TUI sin pantalla
 
 ```bash
-herrero-tui --calcular "marquesina para 3 coches en Burgos" --exportar   # CSV, DXF y memoria
+herrero-tui --calcular "marquesina para 3 coches en Burgos" --exportar   # PDF, planos, DXF, 3D, CSV…
 herrero-tui --gpu                                                        # diagnóstico CUDA
+herrero-tui --servidor --escuchar 0.0.0.0 --clave CLAVE                  # web y API en :8080
 ```
+
+### Windows y Windows Server
+
+`herrero-tui.exe` funciona también en Windows 10/11 y Windows Server 2019/2022/2025 (Server Core
+incluido). `Herrero-windows-servidor.zip` trae el instalador `instalar-herrero-windows.ps1`, que lo
+deja en el PATH y, con `-Servicio`, como servicio de Windows con la web y la API para la red. Qué
+funciones de la app tiene la terminal: [docs/paridad-gui-tui.md](docs/paridad-gui-tui.md).
 
 ## Novedades de la v4
 
