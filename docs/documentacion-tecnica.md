@@ -25,7 +25,7 @@ Texto / plano ──► parser + comprensión ──► StructureSpec (ficha)
 | `lib/engine/` | Motor: `parser.dart` (texto → ficha), `designer*.dart` (diseño por tipología), `profiles.dart` (catálogos y materiales), `cutting.dart` (optimizador de corte), `normativa.dart`, `bom.dart`, **`pricing.dart`**, **`invoice_parser.dart`**, **`budget.dart`**, **`spec_json.dart`** |
 | `lib/cad/` | Láminas CAD (cajetín ISO 7200, cotas, soldadura ISO 2553), PDF vectorial, DXF R12, COLLADA |
 | `lib/plans/` | Lector de PDF propio, OCR PP-OCRv4, análisis de planos |
-| `lib/ai/` | Modelos locales: e5-small, Qwen3, jina-es, Qwen3-4B-Thinking, SmolVLM, SD-Turbo; aceleración (DirectML, CUDA, OpenVINO, NNAPI; `ort_core.dart` y `download.dart` en Dart puro, compartidos con la TUI; `comprehension_core.dart`); **`model_gate.dart`** |
+| `lib/ai/` | Modelos locales: e5-small, Qwen3, jina-es, Qwen3-4B-Thinking, SmolVLM, SD-Turbo, SANA-Sprint (DiT); aceleración (DirectML, CUDA, OpenVINO, NNAPI; `ort_core.dart` y `download.dart` en Dart puro, compartidos con la TUI; `comprehension_core.dart`); **`model_gate.dart`** |
 | `lib/services/` | Exportación, **`project_store.dart`**, **`price_store.dart`**, **`geo.dart`**, **`sections_pdf.dart`** |
 | `lib/screens/` | Pantallas; nuevas: `projects_screen.dart`, `prices_screen.dart`, `invoice_screen.dart`, `budget_tab.dart` |
 | `linux/` | Ejecutable GTK (nuevo en 4.3) |
@@ -324,6 +324,17 @@ no tener varios documentos en memoria. `buildPdf` (proyecto completo) usa todos 
   estructura (máscara a 1/8, máximo por celda para no perder barrotes) se mezcla con el render
   codificado más el mismo ruido al nivel siguiente (blended latent diffusion). Con un solo paso no
   actúa. SD-Turbo no usa guía libre (CFG), así que un prompt negativo no tendría efecto.
+- **Foto IA de alta resolución con SANA-Sprint (DiT)** (`lib/ai/sana_pipeline.dart`,
+  `lib/ai/gemma_tokenizer.dart`, release `models-sana-v1` hecha por `scripts/convert_sana_sprint.py`
+  en `sana-model.yml`): SANA-Sprint 0.6B (Apache-2.0) a 768/1024 px en 1-2 pasos. Texto con
+  Gemma-2-2B (int4 MatMulNBits, embeddings int8; el estado de `<bos>` va exacto en fp32 en el
+  manifiesto), DiT con pesos int8 por canal (DequantizeLinear, cálculo fp32) y el precondicionamiento
+  sCM dentro del ONNX (entra `x_t` y el ángulo TrigFlow `s`, sale `x0`), autoencoder DC-AE (latente de
+  32 canales a 1/32). `_run` usa la interfaz `LatentGen` (SD-Turbo o SANA); los niveles de SD-Turbo
+  `t` pasan a `s = atan(sigma_SD(t))`, así la foto fiel y la guarda son las mismas. El prompt va tras
+  la instrucción de SANA (CHI) y Gemma solo ve los tokens reales (es causal y el relleno va a la
+  derecha). Recomendación: `DeviceProfile.fitsSana` (PC, 16 GB o 12 GB con GPU dedicada, 4 GB
+  libres); `recommendedSizeFor`. Los MoE abiertos de imagen (15-17B parámetros) no caben en local.
 - **Foto IA fiel al render** (v4.3.0-l, `lib/ai/photo_fidelity.dart` y modo fiel de `_run` en
   `lib/ai/sd_pipeline.dart`, activo con `SdRequest.backgroundPrompt`): la IA ya no redibuja la
   estructura. (1) `removeStructure` rellena la estructura del render sin sombras
