@@ -12,7 +12,13 @@ double _self(SteelProfile p) => p.kgm * 9.81 / 1000; // kN/m
 double _ce(double z) => z <= 3 ? 1.7 : (z <= 6 ? 2.0 : (z <= 12 ? 2.4 : 2.7));
 
 /// Anclajes (químico / perno 8.8) con tracción de cálculo orientativa en hormigón C20/25 (kN).
-const _anchors = <(String, double)>[('M10', 9), ('M12', 14), ('M16', 24), ('M20', 36), ('M24', 50)];
+const _anchors = <(String, double)>[
+  ('M10', 9), ('M12', 14), ('M16', 24), ('M20', 36), ('M24', 50), ('M27', 66), ('M30', 80), ('M36', 117),
+];
+
+/// Hasta el M24 se resuelve con la placa habitual; los mayores solo se usan
+/// cuando hace falta (bases con mucho momento: carteles, mástiles, torres).
+const double _usualAnchor = 50;
 
 (String, double) _anchorFor(double tEd) =>
     _anchors.firstWhere((a) => a.$2 >= tEd, orElse: () => _anchors.last);
@@ -64,10 +70,33 @@ SteelProfile _tieFor(String what, double nEd, double fy, List<Check> checks, {Li
     for (var k = 0; k < 10; k++) {
       final z = (w - 60) / 1000;
       tens = math.max(0.0, mEd / z - nEd / 2) / (bolts / 2);
-      if (tens <= _anchors.last.$2 * 0.8 || w >= 700) break;
+      if (tens <= _usualAnchor * 0.8 || w >= 700) break;
       w += 50;
     }
+    // Con mucho momento no basta: más pernos por cara, métrica mayor y placa más ancha
+    if (tens > _usualAnchor) {
+      search:
+      for (final n in [bolts, 6, 8, 12]) {
+        if (n < bolts) continue;
+        for (var ww = w; ww <= 1000; ww += 50) {
+          final z = (ww - 60) / 1000;
+          final tn = math.max(0.0, mEd / z - nEd / 2) / (n / 2);
+          if (tn <= _anchors.last.$2 * 0.9 || (n == 12 && ww == 1000)) {
+            bolts = n;
+            w = ww;
+            tens = tn;
+            break search;
+          }
+        }
+      }
+    }
   }
+  // presión sobre el hormigón (≈ 10 N/mm²): si no cabe, la placa crece
+  double bearing(double ww) => nEd * 1000 / (ww * ww) + (mEd > 0 ? 6 * mEd * 1e6 / (ww * ww * ww) : 0);
+  while (bearing(w) > 10 && w < 1000) {
+    w += 10;
+  }
+  if (mEd > 0) tens = math.max(0.0, mEd / ((w - 60) / 1000) - nEd / 2) / (bolts / 2);
   final a = _anchorFor(tens);
   final m = math.max(30.0, (w - math.min(p.b, p.h)) / 2 - 10);
   final sigma = math.max(1.0, nEd * 1000 / (w * w) + (mEd > 0 ? 6 * mEd * 1e6 / (w * w * w) : 0));
@@ -539,14 +568,14 @@ Design _designPasarela(StructureSpec s, String prompt) {
   final nCols = frameX.length * 2;
   final pa = _basePlate(column, rBeam, 0, fy, checks, 'PA1');
   final plates = <PlatePiece>[
-    PlatePiece(mark: 'PA1', description: 'Placa base pilar ${column.name}', w: pa.w, h: pa.w, t: pa.t, qty: nCols, notes: '4 anclajes ${pa.anchor}'),
+    PlatePiece(mark: 'PA1', description: 'Placa base pilar ${column.name}', w: pa.w, h: pa.w, t: pa.t, qty: nCols, notes: '${pa.bolts} anclajes ${pa.anchor}'),
     PlatePiece(mark: 'PC1', description: 'Placa de cabeza de pilar', w: _roundUp(beam.b + 40, 10), h: _roundUp(column.b + 60, 10), t: 12, qty: nCols),
     PlatePiece(mark: 'CS1', description: 'Casquillo travesaño-viga', w: _roundUp(joist.h * 0.8, 10), h: 80, t: 8, qty: (nj + 1) * 2),
     PlatePiece(mark: 'GU1', description: 'Cartela de arriostramiento', w: 160, h: 160, t: 8, qty: members.where((m) => m.role == MemberRole.brace).length * 2),
     PlatePiece(mark: 'SU', description: tramex ? 'Suelo tramex 30x30x30x2 galvanizado' : 'Chapa lagrimada 5 mm', w: 1000, h: w * 1000, t: 3, qty: lx.ceil()),
   ];
   final bolts = <BoltItem>[
-    BoltItem('Anclaje de pilares', '${pa.anchor} varilla 8.8 + resina epoxi', nCols * 4, 'PA1'),
+    BoltItem('Anclaje de pilares', '${pa.anchor} varilla 8.8 + resina epoxi', nCols * pa.bolts, 'PA1'),
     BoltItem('Viga-pilar', 'M16 x 45 8.8', nCols * 4, 'PC1'),
     BoltItem('Travesaño-viga', 'M12 x 35 8.8', (nj + 1) * 4, 'CS1'),
     BoltItem('Fijación de suelo', tramex ? 'Grapa de tramex M8' : 'Tornillo autotaladrante', (lx * w * 4).ceil(), 'Suelo'),
@@ -926,13 +955,13 @@ Design _designCercha(StructureSpec s, String prompt) {
     PlatePiece(mark: 'AP1', description: onCols ? 'Placa de cabeza de pilar / apoyo de cercha' : 'Placa de apoyo de cercha sobre muro (un extremo con colisos)',
         w: 200, h: 250, t: 12, qty: nTr * 2, notes: onCols ? '4 M16 8.8' : '2 anclajes químicos M16; zuncho de hormigón bajo apoyo'),
     PlatePiece(mark: 'GN', description: 'Cartela de nudo (si no se suelda directo)', w: 150, h: 150, t: 8, qty: nTr * 2),
-    if (pa != null) PlatePiece(mark: 'PA1', description: 'Placa base de pilar ${col!.name}', w: pa.w, h: pa.w, t: pa.t, qty: nTr * 2, notes: '4 pernos ${pa.anchor}'),
+    if (pa != null) PlatePiece(mark: 'PA1', description: 'Placa base de pilar ${col!.name}', w: pa.w, h: pa.w, t: pa.t, qty: nTr * 2, notes: '${pa.bolts} pernos ${pa.anchor}'),
   ];
   final bolts = <BoltItem>[
     BoltItem('Apoyo de cerchas', onCols ? 'M16 x 50 8.8' : 'M16 anclaje químico', nTr * 2 * (onCols ? 4 : 2), 'AP1'),
     BoltItem('Correa – cercha', 'M12 x 35 8.8 + ejión soldado', (nP + 1) * nTr * 2, 'Nudos superiores'),
     BoltItem('Fijación de cubierta', 'Tornillo autotaladrante 6,3 + arandela EPDM', (lx * span * 4).ceil(), 'Cubierta'),
-    if (pa != null) BoltItem('Pernos de anclaje', '${pa.anchor} B500S/8.8 con tuerca y contratuerca', nTr * 2 * 4, 'PA1'),
+    if (pa != null) BoltItem('Pernos de anclaje', '${pa.anchor} B500S/8.8 con tuerca y contratuerca', nTr * 2 * pa.bolts, 'PA1'),
   ];
   final nNodes = (nP * 2) * nTr;
   final welds = <WeldSpec>[
@@ -1058,12 +1087,12 @@ Design _designTorre(StructureSpec s, String prompt) {
         'Tracción ${_f(uplift)} kN por pata; la zapata debe pesar más que ${_f(uplift * 1.5)} kN'));
   }
   final plates = <PlatePiece>[
-    PlatePiece(mark: 'PA1', description: 'Placa base de pata ${leg.name}', w: pa.w, h: pa.w, t: pa.t, qty: 4, notes: '4 pernos ${pa.anchor}'),
+    PlatePiece(mark: 'PA1', description: 'Placa base de pata ${leg.name}', w: pa.w, h: pa.w, t: pa.t, qty: 4, notes: '${pa.bolts} pernos ${pa.anchor}'),
     PlatePiece(mark: 'GU1', description: 'Cartela de cruz', w: 160, h: 160, t: 8, qty: lev * 4 * 4),
     if (tank) PlatePiece(mark: 'TP', description: 'Chapa de reparto bajo depósito (o tablero)', w: a * 1000, h: b * 1000, t: 4, qty: 1),
   ];
   final bolts = <BoltItem>[
-    BoltItem('Pernos de anclaje', '${pa.anchor} 8.8 con tuerca y contratuerca', 16, 'PA1 en zapatas'),
+    BoltItem('Pernos de anclaje', '${pa.anchor} 8.8 con tuerca y contratuerca', 4 * pa.bolts, 'PA1 en zapatas'),
     BoltItem('Cruces', 'M12 x 35 8.8', lev * 4 * 4, 'GU1'),
   ];
   final welds = <WeldSpec>[
@@ -1303,12 +1332,12 @@ Design _designCancela(StructureSpec s, String prompt) {
   final pa = _basePlate(post, 1.35 * gLeaf, mPost, fy, checks, 'PA1');
   final pinSize = gLeaf < 1.5 ? 'Ø20' : (gLeaf < 3 ? 'Ø25' : 'Ø30');
   final plates = <PlatePiece>[
-    PlatePiece(mark: 'PA1', description: 'Placa base de pilar ${post.name}', w: pa.w, h: pa.w, t: pa.t, qty: 2, notes: '4 anclajes ${pa.anchor} (o pilar empotrado en dado)'),
+    PlatePiece(mark: 'PA1', description: 'Placa base de pilar ${post.name}', w: pa.w, h: pa.w, t: pa.t, qty: 2, notes: '${pa.bolts} anclajes ${pa.anchor} (o pilar empotrado en dado)'),
     PlatePiece(mark: 'TP', description: 'Tapa de pilar', w: post.b, h: post.b, t: 4, qty: 2),
     if (infill == 'chapa') PlatePiece(mark: 'CH', description: 'Chapa de relleno 1,5 mm', w: leafW * 1000, h: hgt * 1000, t: 1.5, qty: nLeaves),
   ];
   final bolts = <BoltItem>[
-    BoltItem('Anclaje de pilares', '${pa.anchor} varilla 8.8 + resina', 8, 'PA1'),
+    BoltItem('Anclaje de pilares', '${pa.anchor} varilla 8.8 + resina', 2 * pa.bolts, 'PA1'),
     if (!sliding) BoltItem('Pernios regulables $pinSize', 'Pernio de soldar con rodamiento', nLeaves * 2, 'Cuelgue de hojas'),
     if (!sliding) BoltItem('Pasador de suelo / cerrojo', 'Pasador vertical + tope', nLeaves, 'Cierre'),
     if (sliding && !selfSupp) BoltItem('Guía de suelo + 2 ruedas', 'Carril en U/V galvanizado + ruedas Ø100–120 (${_f(kg, 0)} kg)', 1, 'Rodadura'),
@@ -1409,11 +1438,11 @@ Design _designValla(StructureSpec s, String prompt) {
   final mBase = qw * sp * hgt * hgt / 2;
   final pa = _basePlate(post, 0.5, mBase, fy, checks, 'PA1');
   final plates = <PlatePiece>[
-    PlatePiece(mark: 'PA1', description: 'Placa base de poste ${post.name}', w: pa.w, h: pa.w, t: pa.t, qty: nb + 1, notes: '4 anclajes ${pa.anchor}'),
+    PlatePiece(mark: 'PA1', description: 'Placa base de poste ${post.name}', w: pa.w, h: pa.w, t: pa.t, qty: nb + 1, notes: '${pa.bolts} anclajes ${pa.anchor}'),
     if (infill == 'chapa') PlatePiece(mark: 'CH', description: 'Chapa de cerramiento 1,2 mm (o panel)', w: sp * 1000, h: hgt * 1000, t: 1.2, qty: nb),
   ];
   final bolts = <BoltItem>[
-    BoltItem('Anclaje de postes', '${pa.anchor} varilla 8.8 + resina', (nb + 1) * 4, 'PA1 sobre murete/zapata corrida'),
+    BoltItem('Anclaje de postes', '${pa.anchor} varilla 8.8 + resina', (nb + 1) * pa.bolts, 'PA1 sobre murete/zapata corrida'),
     if (infill == 'malla') BoltItem('Malla', 'Malla electrosoldada 200x50x4 + abrazaderas', nb, 'Paños'),
   ];
   final welds = <WeldSpec>[
@@ -1608,12 +1637,12 @@ Design _designPoste(StructureSpec s, String prompt) {
   final mk = mPost / 1.5;
   final fSize = math.max(0.8, _roundUp(math.pow(mk / 8, 1 / 3).toDouble(), 0.1));
   final plates = <PlatePiece>[
-    PlatePiece(mark: 'PA1', description: 'Placa base de ${sign ? 'poste' : 'mástil'} con 4 cartelas', w: pa.w, h: pa.w, t: pa.t, qty: np, notes: '4 pernos ${pa.anchor} embebidos'),
+    PlatePiece(mark: 'PA1', description: 'Placa base de ${sign ? 'poste' : 'mástil'} con 4 cartelas', w: pa.w, h: pa.w, t: pa.t, qty: np, notes: '${pa.bolts} pernos ${pa.anchor} embebidos'),
     PlatePiece(mark: 'CA', description: 'Cartela de rigidización de base', w: 120, h: 200, t: 10, qty: np * 4),
     if (sign) PlatePiece(mark: 'PN', description: 'Panel del cartel (chapa 1,5 mm / composite)', w: bw * 1000, h: bh * 1000, t: 1.5, qty: 1),
   ];
   final bolts = <BoltItem>[
-    BoltItem('Pernos de anclaje', '${pa.anchor} 8.8 con tuerca, contratuerca y plantilla', np * 4, 'PA1 embebidos en zapata'),
+    BoltItem('Pernos de anclaje', '${pa.anchor} 8.8 con tuerca, contratuerca y plantilla', np * pa.bolts, 'PA1 embebidos en zapata'),
     if (sign) BoltItem('Fijación del panel', 'Remache / tornillo inox', (2 * (bw + bh) / 0.3).ceil(), 'Bastidor'),
   ];
   final welds = <WeldSpec>[

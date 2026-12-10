@@ -325,7 +325,9 @@ StructureSpec parsePrompt(String prompt, {StructureType? type}) {
   final stairPair = type == StructureType.escalera &&
       dm != null &&
       RegExp(r'(?:meseta|rellano|descansillo)[a-z ]{0,6}$').hasMatch(td.substring(math.max(0, dm.start - 16), dm.start));
-  if (bare != null && (dm == null || stairPair)) {
+  // en carteles y postes, «de 8x3 a 6 m»: la pareja es el panel y la medida suelta, la altura
+  final signPair = type == StructureType.poste && dm != null && height == null;
+  if (bare != null && (dm == null || stairPair || signPair)) {
     final v = _toM(bare[1]!, bare[2]);
     switch (type) {
       case StructureType.escalera:
