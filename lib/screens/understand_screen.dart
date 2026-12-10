@@ -12,6 +12,7 @@ import '../engine/designer.dart';
 import '../engine/domain_embedding.dart';
 import '../engine/model.dart';
 import '../engine/parser.dart' show stairForms, railForms;
+import '../engine/reading_flow.dart';
 import '../engine/summary.dart';
 import '../engine/understanding.dart';
 import '../engine/validation.dart';
@@ -722,6 +723,50 @@ class _UnderstandScreenState extends State<UnderstandScreen> {
                           ]),
                         ],
                       ]),
+                    ),
+                  ),
+                if (u.flow.notes.isNotEmpty)
+                  Card(
+                    key: const ValueKey('reading-flow'),
+                    child: ExpansionTile(
+                      leading: Icon(u.flow.hasDoubts ? Icons.help_outline : Icons.fact_check_outlined),
+                      title: const Text('Cómo he leído tu texto'),
+                      subtitle: Text(u.flow.hasDoubts ? 'Siete pasos · hay datos que revisar' : 'Siete pasos · sin dudas',
+                          style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+                      childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (final step in FlowStep.values)
+                          if (u.flow.of(step).isNotEmpty) ...[
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6, bottom: 2),
+                              child: Text(step.label, style: Theme.of(context).textTheme.labelLarge),
+                            ),
+                            for (final n in u.flow.of(step))
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 3),
+                                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                  Icon(
+                                    switch (n.level) {
+                                      FlowLevel.ok => Icons.check_circle_outline,
+                                      FlowLevel.info => Icons.info_outline,
+                                      FlowLevel.doubt => Icons.help_outline,
+                                      FlowLevel.conflict => Icons.error_outline,
+                                    },
+                                    size: 16,
+                                    color: switch (n.level) {
+                                      FlowLevel.ok => Colors.green.shade700,
+                                      FlowLevel.info => cs.onSurfaceVariant,
+                                      FlowLevel.doubt => Colors.orange.shade800,
+                                      FlowLevel.conflict => cs.error,
+                                    },
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(child: Text(n.text, style: const TextStyle(fontSize: 13))),
+                                ]),
+                              ),
+                          ],
+                      ],
                     ),
                   ),
                 if (u.notes.isNotEmpty || s.notes.isNotEmpty)

@@ -16,6 +16,7 @@ import '../ai/local_text.dart';
 import '../ai/ort_core.dart';
 import '../engine/designer.dart';
 import '../engine/model.dart';
+import '../engine/reading_flow.dart';
 import '../engine/understanding.dart';
 import '../system/boot_mode.dart';
 import 'support.dart';
@@ -731,6 +732,28 @@ class TuiApp {
         final ls = wrap(n, w - 5);
         for (var i = 0; i < ls.length; i++) {
           out.add(Line.of('${i == 0 ? ' ${term.bullet} ' : '   '}${ls[i]}', St.dim));
+        }
+      }
+    }
+    if (uu.flow.notes.isNotEmpty) {
+      out.add(Line());
+      out.add(Line.of(' Cómo he leído tu texto', St.bold));
+      for (final step in FlowStep.values) {
+        final ns = uu.flow.of(step);
+        if (ns.isEmpty) continue;
+        out.add(Line.of(' ${step.label}', St.dim));
+        for (final n in ns) {
+          final mark = switch (n.level) { FlowLevel.ok => '✓', FlowLevel.info => '·', FlowLevel.doubt => '?', FlowLevel.conflict => '!' };
+          final style = switch (n.level) {
+            FlowLevel.ok => St.green,
+            FlowLevel.info => St.dim,
+            FlowLevel.doubt => St.boldYellow,
+            FlowLevel.conflict => St.boldRed,
+          };
+          final ls = wrap(n.text, w - 7);
+          for (var i = 0; i < ls.length; i++) {
+            out.add(Line.of('${i == 0 ? '   $mark ' : '     '}${ls[i]}', style));
+          }
         }
       }
     }

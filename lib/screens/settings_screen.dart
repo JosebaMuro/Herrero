@@ -322,6 +322,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           onTapOutside: (_) => _save(),
                         ),
                         const SizedBox(height: 8),
+                        DropdownButtonFormField<PromptProfile>(
+                          key: ValueKey('prompt-profile-${_s.promptProfile.name}'),
+                          initialValue: _s.promptProfile,
+                          isExpanded: true,
+                          decoration: InputDecoration(
+                            labelText: 'Cómo leer la petición',
+                            helperText: _s.largePrompt
+                                ? 'Flujo completo: piezas, finalidad, datos con su origen, contradicciones, norma, dudas y '
+                                    'comprobación contra el texto'
+                                : 'Ficha directa con la lectura previa de la app (menos tokens)',
+                            helperMaxLines: 3,
+                          ),
+                          items: [
+                            for (final p in PromptProfile.values) DropdownMenuItem(value: p, child: Text(p.label)),
+                          ],
+                          onChanged: (p) => _save(_current.copyWith(promptProfile: p)),
+                        ),
+                        const SizedBox(height: 8),
                         Text('Pasos que usan el endpoint', style: t.titleSmall),
                         for (final step in AiStep.values)
                           CheckboxListTile(

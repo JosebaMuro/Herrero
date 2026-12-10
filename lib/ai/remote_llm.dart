@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 
 import '../engine/comprehension_aids.dart';
 import '../engine/model.dart';
+import '../engine/reading_flow.dart';
 import '../engine/understanding.dart';
 import 'local_text.dart';
 
@@ -44,6 +45,30 @@ extension AiStepLabel on AiStep {
       };
 }
 
+/// Forma de pedir la ficha al modelo del endpoint.
+enum PromptProfile { auto, compact, large }
+
+extension PromptProfileLabel on PromptProfile {
+  String get label => switch (this) {
+        PromptProfile.auto => 'Automático según el modelo',
+        PromptProfile.compact => 'Compacto (modelos pequeños y gratuitos)',
+        PromptProfile.large => 'Completo por pasos (Claude Fable u Opus, GPT, Gemini…)',
+      };
+}
+
+/// Modelos grandes que aprovechan el flujo de lectura completo (razonan los
+/// siete pasos y devuelven dudas y el origen de cada dato).
+bool isLargeModel(String model) => RegExp(
+        r'claude|fable|mythos|opus|sonnet|haiku|gpt-?4|gpt-?5|(^|[/:\-])o[134](-|$)|gemini|deepseek|grok|kimi|glm|'
+        r'mistral-large|llama-?3\.?[13]?-?(70|405)b|qwen3?-?(14|30|32|72|235)b|qwq|auto:smart',
+        caseSensitive: false)
+    .hasMatch(model);
+
+/// Modelos que razonan siempre y no admiten temperatura (Claude 4.6 y
+/// posteriores, Fable, serie o de OpenAI, GPT-5): se pide sin ella.
+bool rejectsSampling(String model) =>
+    RegExp(r'claude|fable|mythos|opus|sonnet|haiku|(^|[/:\-])o[134](-|$)|gpt-?5', caseSensitive: false).hasMatch(model);
+
 /// Ajustes del endpoint remoto (se guardan en `ai.remote.*`).
 class RemoteLlmSettings {
   const RemoteLlmSettings({
@@ -55,7 +80,18 @@ class RemoteLlmSettings {
     this.timeoutS = 90,
     this.embedded = true,
     this.off = const {},
+    this.promptProfile = PromptProfile.auto,
   });
+
+  /// Cómo se le pide la ficha al modelo del endpoint.
+  final PromptProfile promptProfile;
+
+  /// Perfil efectivo: en automático, el completo para modelos grandes.
+  bool get largePrompt => switch (promptProfile) {
+        PromptProfile.large => true,
+        PromptProfile.compact => false,
+        PromptProfile.auto => isLargeModel(model),
+      };
 
   /// Pasos que NO usan el endpoint (por defecto, todos lo usan).
   final Set<AiStep> off;
@@ -92,7 +128,8 @@ class RemoteLlmSettings {
           bool? fallbackLocal,
           int? timeoutS,
           bool? embedded,
-          Set<AiStep>? off}) =>
+          Set<AiStep>? off,
+          PromptProfile? promptProfile}) =>
       RemoteLlmSettings(
         enabled: enabled ?? this.enabled,
         baseUrl: baseUrl ?? this.baseUrl,
@@ -102,6 +139,7 @@ class RemoteLlmSettings {
         timeoutS: timeoutS ?? this.timeoutS,
         embedded: embedded ?? this.embedded,
         off: off ?? this.off,
+        promptProfile: promptProfile ?? this.promptProfile,
       );
 
   /// Activa o quita el endpoint en un paso.
@@ -117,6 +155,7 @@ class RemoteLlmSettings {
         'timeoutS': timeoutS,
         'embedded': embedded,
         'off': [for (final s in off) s.name],
+        'promptProfile': promptProfile.name,
       };
 
   factory RemoteLlmSettings.fromJson(Map<String, dynamic> j) => RemoteLlmSettings(
@@ -132,6 +171,8 @@ class RemoteLlmSettings {
             for (final s in AiStep.values)
               if (s.name == n) s
         },
+        promptProfile:
+            PromptProfile.values.where((p) => p.name == j['promptProfile']).firstOrNull ?? PromptProfile.auto,
       );
 }
 
@@ -164,9 +205,22 @@ String remoteSystem(StructureType type) => '${llmSystem()}\n'
     'La tipología ya está decidida: empieza exactamente por {"tipo": "${type.name}", '
     'y no inventes medidas que no estén en la petición.';
 
+/// Instrucción para modelos grandes: el flujo de lectura completo.
+String remoteSystemLarge(StructureType type) => '${llmSystemLarge()}\n'
+    'La tipología ya está decidida: la ficha empieza exactamente por {"tipo": "${type.name}", '
+    'y no inventes medidas que no estén en la petición.';
+
 /// Mensajes de chat (OpenAI) para leer [prompt] con la tipología ya decidida.
-List<Map<String, String>> remoteMessages(String prompt, StructureType type, [List<(String, String)>? examples]) => [
-      {'role': 'system', 'content': remoteSystem(type)},
+/// Con [large], el flujo por pasos y los ejemplos resueltos con su razonamiento.
+List<Map<String, String>> remoteMessages(String prompt, StructureType type,
+        [List<(String, String)>? examples, bool large = false]) =>
+    [
+      {'role': 'system', 'content': large ? remoteSystemLarge(type) : remoteSystem(type)},
+      if (large)
+        for (final (q, think, a) in llmWorkedExamples) ...[
+          {'role': 'user', 'content': llmUser(q)},
+          {'role': 'assistant', 'content': '<think>$think</think>\n$a'},
+        ],
       for (final (q, a) in examples ?? pickExamples(prompt, type)) ...[
         {'role': 'user', 'content': llmUser(q)},
         {'role': 'assistant', 'content': a},
@@ -257,9 +311,9 @@ LlmJob startRemoteLlm(RemoteLlmSettings s, String prompt, StructureType type, vo
       ..headers.addAll(remoteHeaders(s))
       ..body = jsonEncode({
         'model': s.model.trim().isEmpty ? 'auto' : s.model.trim(),
-        'messages': remoteMessages(prompt, type, examples),
-        'temperature': 0.1,
-        'max_tokens': 600,
+        'messages': remoteMessages(prompt, type, examples, s.largePrompt),
+        if (!rejectsSampling(s.model)) 'temperature': 0.1,
+        'max_tokens': s.largePrompt ? 2000 : 600,
         'stream': true,
       });
     final resp = await c.send(req).timeout(Duration(seconds: s.timeoutS));

@@ -942,3 +942,21 @@ const List<TradeTerm> glossary = [
       'Recipiente, caldera o tubería con más de 0,5 bar: proyecto según EN 13445, marcado CE y Reglamento de equipos a presión.',
       ['recipiente a presión', 'calderín', 'autoclave']),
 ];
+
+/// Expresiones del texto (normalizado) que el vocabulario del oficio traduce a
+/// su término canónico: (como lo dices, cómo se entiende). Regionalismos,
+/// sinónimos y formas de hablar que la lectura tiene que reconocer.
+List<(String, String)> vocabularyHits(String t, {int max = 6}) {
+  final out = <(String, String)>[];
+  final seen = <String>{};
+  for (final r in _termRules) {
+    if (out.length >= max) break;
+    for (final m in RegExp('(?<![a-z])(?:${r.$1})(?![a-z])').allMatches(t)) {
+      final said = m[0]!.trim();
+      if (said == r.$2 || r.$2.contains(r'$') || !seen.add(said)) continue;
+      out.add((said, r.$2));
+      break;
+    }
+  }
+  return out;
+}
