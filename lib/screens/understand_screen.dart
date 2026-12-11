@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../ai/remote_settings.dart';
 import '../ai/comprehension.dart';
+import '../ai/knowledge_store.dart';
 import '../ai/learned_examples.dart';
 import '../ai/local_text.dart';
 import '../ai/model_gate.dart';
@@ -12,6 +13,7 @@ import '../engine/designer.dart';
 import '../engine/domain_embedding.dart';
 import '../engine/model.dart';
 import '../engine/parser.dart' show stairForms, railForms;
+import '../engine/reading_flow.dart';
 import '../engine/summary.dart';
 import '../engine/understanding.dart';
 import '../engine/validation.dart';
@@ -165,7 +167,14 @@ class _UnderstandScreenState extends State<UnderstandScreen> {
   /// Si el usuario ha corregido la ficha, la guarda como ejemplo para el LLM
   /// (con lo que dice el texto y lo cambiado; no los valores de serie).
   void _learn() {
+    // autoaprendizaje: lo que se calcula queda como ficha confirmada (sin los valores de serie)
+    KnowledgeStore.instance.confirm(widget.prompt, fichaJson(u.type, _ficha(const {DataSource.text, DataSource.user, DataSource.deduced, DataSource.ai}))).ignore();
     if (_overrides.isEmpty && _forced == null) return;
+    LearnedExamples.instance.add(widget.prompt, fichaJson(u.type, _ficha(const {DataSource.user, DataSource.text}))).ignore();
+  }
+
+  /// Datos de la ficha cuyo origen está en [keepFrom].
+  Map<String, Object> _ficha(Set<DataSource> keepFrom) {
     final s = u.spec;
     final all = <String, Object>{
       'length': s.length,
@@ -179,11 +188,10 @@ class _UnderstandScreenState extends State<UnderstandScreen> {
       'levels': s.levels,
       'variant': s.variant.split(' · ').first.trim(),
     };
-    final keep = <String, Object>{
+    return <String, Object>{
       for (final e in all.entries)
-        if (u.sources[e.key] == DataSource.user || u.sources[e.key] == DataSource.text) e.key: e.value
+        if (keepFrom.contains(u.sources[e.key])) e.key: e.value
     };
-    LearnedExamples.instance.add(widget.prompt, fichaJson(u.type, keep)).ignore();
   }
 
   // --- edición de la ficha ----------------------------------------------------
@@ -722,6 +730,50 @@ class _UnderstandScreenState extends State<UnderstandScreen> {
                           ]),
                         ],
                       ]),
+                    ),
+                  ),
+                if (u.flow.notes.isNotEmpty)
+                  Card(
+                    key: const ValueKey('reading-flow'),
+                    child: ExpansionTile(
+                      leading: Icon(u.flow.hasDoubts ? Icons.help_outline : Icons.fact_check_outlined),
+                      title: const Text('Cómo he leído tu texto'),
+                      subtitle: Text(u.flow.hasDoubts ? 'Siete pasos · hay datos que revisar' : 'Siete pasos · sin dudas',
+                          style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+                      childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (final step in FlowStep.values)
+                          if (u.flow.of(step).isNotEmpty) ...[
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6, bottom: 2),
+                              child: Text(step.label, style: Theme.of(context).textTheme.labelLarge),
+                            ),
+                            for (final n in u.flow.of(step))
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 3),
+                                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                  Icon(
+                                    switch (n.level) {
+                                      FlowLevel.ok => Icons.check_circle_outline,
+                                      FlowLevel.info => Icons.info_outline,
+                                      FlowLevel.doubt => Icons.help_outline,
+                                      FlowLevel.conflict => Icons.error_outline,
+                                    },
+                                    size: 16,
+                                    color: switch (n.level) {
+                                      FlowLevel.ok => Colors.green.shade700,
+                                      FlowLevel.info => cs.onSurfaceVariant,
+                                      FlowLevel.doubt => Colors.orange.shade800,
+                                      FlowLevel.conflict => cs.error,
+                                    },
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(child: Text(n.text, style: const TextStyle(fontSize: 13))),
+                                ]),
+                              ),
+                          ],
+                      ],
                     ),
                   ),
                 if (u.notes.isNotEmpty || s.notes.isNotEmpty)

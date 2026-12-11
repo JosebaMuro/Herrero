@@ -332,7 +332,9 @@ List<String> coherenceWarnings(StructureSpec s, List<Fact> facts) {
   if (s.liveLoad > 15) {
     w.add('La sobrecarga de ${_fmt(s.liveLoad * 100)} kg/m² es muy alta: confirma la carga.');
   }
-  if (s.length <= 0 || s.width <= 0 || s.height <= 0) {
+  // las barandillas, vallas y cancelas no tienen ancho; las escaleras salen de su alto
+  final linear = const [StructureType.barandilla, StructureType.valla, StructureType.cancela].contains(s.type);
+  if ((s.length <= 0 && s.type != StructureType.escalera) || (s.width <= 0 && !linear) || s.height <= 0) {
     w.add('Hay medidas a cero: completa largo, ancho y alto.');
   }
   // terreno y apoyo

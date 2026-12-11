@@ -9,6 +9,7 @@ import 'ai/model_gate.dart';
 import 'ai/model_manager.dart';
 import 'ai/accel.dart';
 import 'ai/freellmapi_android.dart';
+import 'ai/knowledge_store.dart';
 import 'ai/remote_settings.dart';
 import 'screens/home_screen.dart';
 import 'services/cut_prefs.dart';
@@ -26,6 +27,8 @@ Future<void> main() async {
   // Linux: despertar la gráfica NVIDIA desde el arranque (también sin escritorio), para
   // que CUDA la encuentre lista en la primera petición a la IA.
   if (Platform.isLinux) GpuPacks.instance.load();
+  // lo aprendido de los libros y de las fichas confirmadas
+  unawaited(KnowledgeStore.instance.load().then((_) {}, onError: (_) {}));
   _freeLlmApi();
   runApp(const HerreroApp());
 }

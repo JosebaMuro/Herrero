@@ -9,6 +9,7 @@ import 'dart:io';
 
 import 'package:herrero/ai/comprehension_core.dart';
 import 'package:herrero/ai/download.dart';
+import 'package:herrero/ai/knowledge_files.dart';
 import 'package:herrero/ai/ort_core.dart';
 import 'package:herrero/ai/remote_core.dart';
 import 'package:herrero/engine/budget.dart';
@@ -50,6 +51,11 @@ Uso:
   herrero-tui --endpoint URL|integrado|app|no
                                        endpoint de IA (FreeLLMAPI, Infinito u otro OpenAI):
       --api-key CLAVE --modelo NOMBRE  su clave y su modelo (auto por defecto)
+  herrero-tui --leer-libro FICHERO...  lee libros o documentos (txt, doc, docx, pdf, xls, xlsx, epub…) y aprende
+  herrero-tui --copia-conocimientos [FICHERO]
+                                       guarda una copia de lo aprendido (libros y fichas confirmadas)
+  herrero-tui --restaurar-conocimientos FICHERO
+                                       junta una copia de conocimientos con lo que ya hay
   herrero-tui --gpu                    diagnóstico de la gráfica, CUDA y ONNX Runtime
   herrero-tui --descargar-modelos      descarga los modelos de comprensión y razonamiento
   herrero-tui --descargar-cuda CARPETA descarga los ficheros del paquete CUDA (sin instalar)
@@ -110,6 +116,15 @@ Future<void> _main(List<String> args) async {
   }
   if (!enginesForPlatform().contains(engine)) engine = AiEngine.auto;
 
+  // lo aprendido (la misma carpeta que la app de escritorio)
+  final kf = KnowledgeFiles(() async => Directory(herreroDataDir()));
+  try {
+    await kf.load();
+  } catch (_) {}
+  if (args.contains('--leer-libro') || args.contains('--copia-conocimientos') || args.contains('--restaurar-conocimientos')) {
+    exitCode = await _knowledge(kf, args);
+    return;
+  }
   if (args.contains('--gpu')) {
     exitCode = await _gpu(engine);
     return;
@@ -420,6 +435,51 @@ Future<int> _calc(String text, String modelsDir, AiEngine engine,
     }
   }
   return 0;
+}
+
+/// «Leer libro», copia y restauración de lo aprendido desde la línea de órdenes.
+Future<int> _knowledge(KnowledgeFiles kf, List<String> args) async {
+  if (args.contains('--leer-libro')) {
+    final files = args.skip(args.indexOf('--leer-libro') + 1).takeWhile((a) => !a.startsWith('--')).toList();
+    if (files.isEmpty) {
+      stderr.writeln('Falta el fichero: --leer-libro manual.pdf');
+      return 2;
+    }
+    var code = 0;
+    for (final f in files) {
+      try {
+        final l = await kf.readBook(await File(f).readAsBytes(), f);
+        stdout.writeln('Aprendido: ${l.summary}');
+        for (final w in l.info.warnings) {
+          stdout.writeln('  Aviso: $w');
+        }
+      } catch (e) {
+        stderr.writeln('No se pudo leer $f: $e');
+        code = 1;
+      }
+    }
+    return code;
+  }
+  if (args.contains('--copia-conocimientos')) {
+    final (bytes, name) = await kf.exportBackup();
+    final out = File(_opt(args, '--copia-conocimientos') ?? '${defaultExportDir()}${Platform.pathSeparator}$name');
+    await out.parent.create(recursive: true);
+    await out.writeAsBytes(bytes);
+    stdout.writeln('Copia guardada en ${out.path}');
+    return 0;
+  }
+  final from = _opt(args, '--restaurar-conocimientos');
+  if (from == null) {
+    stderr.writeln('Falta el fichero: --restaurar-conocimientos copia.json');
+    return 2;
+  }
+  try {
+    stdout.writeln('Copia restaurada: ${await kf.restore(await File(from).readAsBytes())}');
+    return 0;
+  } catch (e) {
+    stderr.writeln('No se pudo restaurar: $e');
+    return 1;
+  }
 }
 
 String normalizeLabel(String s) => s.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();

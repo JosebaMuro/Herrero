@@ -79,6 +79,7 @@ dependencies:
   ffi: $(ver ffi)
   http: $(ver http)
   crypto: $(ver crypto)
+  archive: $(ver archive)
   pdf: $(ver pdf)
   vector_math: $(ver vector_math)
 EOF

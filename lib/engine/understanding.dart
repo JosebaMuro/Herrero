@@ -4,9 +4,11 @@ import 'dart:math' as math;
 import 'composition.dart';
 import 'comprehension_aids.dart';
 import 'domain_embedding.dart';
+import 'knowledge.dart';
 import 'material_catalog.dart';
 import 'model.dart';
 import 'parser.dart';
+import 'reading_flow.dart';
 import 'reasoning.dart';
 import 'spanish.dart';
 import 'validation.dart';
@@ -43,6 +45,7 @@ class Understanding {
   final Composition composition; // piezas y relaciones de una descripción compuesta
   final List<SpecCheck> checks; // norma y geometría que no cuadran
   final String? learnedFrom; // corrección parecida que se ha aplicado
+  final ReadingFlow flow; // lectura paso a paso: piezas, tipología, datos, dudas, oficio, preguntas, verificación
   Understanding(this.prompt, this.type, this.typeSource, this.ranking, this.llm, this.spec, this.sources, this.notes,
       this.enriched,
       {this.facts = const [],
@@ -50,7 +53,8 @@ class Understanding {
       this.questions = const [],
       this.composition = Composition.empty,
       this.checks = const [],
-      this.learnedFrom});
+      this.learnedFrom,
+      this.flow = ReadingFlow.empty});
 
   /// Hay algo que no cumple la norma o medidas que no pueden ser.
   bool get blocked => checks.any((c) => c.blocking);
@@ -72,8 +76,34 @@ final llmExamples = llmExamplePool.take(2).toList();
 /// Mensaje del usuario: la petición, los datos que ya han leído las reglas
 /// (extracción en dos pasos) y el glosario de los términos que usa.
 String llmUser(String prompt) =>
-    'Petición: ${prompt.trim()}${factsForLlm(readFacts(prompt))}${decompose(prompt).forLlm}${glossaryForLlm(prompt)}'
-    '${materialsForLlm(prompt, max: 3)}';
+    'Petición: ${prompt.trim()}${factsForLlm(readFacts(prompt))}${decompose(prompt).forLlm}${preReading(prompt)}'
+    '${glossaryForLlm(prompt)}${materialsForLlm(prompt, max: 3)}${knowledgeForLlm(prompt, type: ruleType(prompt).$1)}';
+
+/// Tipología de una frase de un libro si se reconoce con seguridad (la nombra
+/// o dice su finalidad) y trae al menos dos medidas: así se aprende de las
+/// descripciones de estructuras que traen los libros.
+StructureType? describeType(String sentence) {
+  final text = spellNumbers(sentence);
+  final (t, w) = ruleType(text);
+  if (t == null || w <= 1) return null;
+  return mentionedLengths(text).length >= 2 ? t : null;
+}
+
+/// Pasos 1 a 4 del flujo de lectura hechos por la app (contradicciones,
+/// autocorrecciones, unidades, regionalismos y cifras sin sentido claro).
+String preReading(String prompt) {
+  final text = spellNumbers(prompt);
+  final type = ruleType(text).$1 ?? detectType(canonicalize(text), <String>[]);
+  final facts = readFacts(text);
+  final comp = decompose(text, main: type);
+  final orig = parsePrompt(text, type: type);
+  final said = mentionedLengths(text);
+  final amb = readAmbiguities(text, type, facts, comp: comp, values: {
+    for (final (f, v) in [('length', orig.length), ('width', orig.width), ('height', orig.height)])
+      if (_isMentioned(said, v)) f: v,
+  });
+  return readingForLlm(amb, unusedNumbers(text, orig, facts, comp), vocabularyHits(normalize(text), max: 4));
+}
 
 /// Instrucciones y ejemplos resueltos (sin razonamiento).
 String llmPrefix([List<(String, String)>? examples]) {
@@ -103,9 +133,19 @@ String llmThinkChat(String prompt, StructureType type, [List<(String, String)>? 
 }
 
 /// Qué tiene que razonar el modelo antes de responder.
-const llmThinkHint = 'Antes de responder, razona en castellano y en pocas líneas: qué medida es cada número, '
-    'las unidades y qué dato no aparece. En naves y pórticos la luz es el ancho_m y el fondo o la longitud '
-    'es el largo_m; alto_m es la altura libre o al alero. Luego escribe solo la ficha JSON.';
+const llmThinkHint = 'Antes de responder, razona en castellano y en pocas líneas, paso a paso: 1) piezas, '
+    '2) para qué es, 3) qué medida es cada número y su unidad, 4) contradicciones o autocorrecciones (vale lo último), '
+    '5) reglas del oficio, 6) qué falta (no lo inventes), 7) que cada valor esté en el texto. En naves y pórticos la luz '
+    'es el ancho_m y el fondo o la longitud es el largo_m; alto_m es la altura libre o al alero. Luego escribe solo la '
+    'ficha JSON.';
+
+/// Instrucciones para modelos grandes (Claude Fable u Opus, GPT, Gemini… por el
+/// endpoint): el flujo de lectura completo, con dudas y origen de cada dato.
+String llmSystemLarge() => '${llmSystem()}\n'
+    'Lee la petición como un técnico de oficina técnica, siguiendo estos pasos:\n${llmWorkflowText()}\n'
+    'Razona los pasos dentro de <think>…</think>, en pocas líneas, y después escribe solo la ficha JSON en una línea. '
+    'Añade "dudas" (lista de frases, solo las que cambian el diseño; vacía si no hay) y "origen" (para cada campo: '
+    '"literal" si está escrito, "deducido" si sale del texto sin dudas). No pongas campos supuestos.';
 
 /// Comienzo forzado del razonamiento: así piensa en castellano y dato a dato.
 const llmThinkStart = 'Razono en castellano, dato a dato:\n-';
@@ -201,6 +241,15 @@ const _purposes = <(String, StructureType)>[
       StructureType.portico),
 ];
 
+/// Tipología que dice la finalidad del texto («para subir al altillo»), o null.
+StructureType? purposeType(String prompt) {
+  final t = canonicalize(normalize(prompt));
+  for (final (re, ty) in _purposes) {
+    if (RegExp(re).hasMatch(t)) return ty;
+  }
+  return null;
+}
+
 /// Tipología reconocida por palabras clave y por la finalidad, con el peso
 /// de la palabra (0 si no hay).
 (StructureType?, int) ruleType(String prompt) {
@@ -266,9 +315,22 @@ Understanding understand(String prompt,
 
   StructureType type;
   DataSource typeSource;
+  // un término aprendido de tus libros que es el núcleo de la frase (va antes
+  // que la palabra clave y no hay finalidad que diga otra cosa) decide
+  final learnedTerm = KnowledgeBase.active.typeFromTerms(text);
+  final bookHead = learnedTerm != null && purposeType(text) == null && () {
+    final t = canonicalize(normalize(text));
+    final at = keywordType(t).$3;
+    final m = RegExp('(?<![a-z])${RegExp.escape(normalize(learnedTerm.$1.term))}').firstMatch(t);
+    return rType == null || (m != null && m.start < at && keywordType(normalize(learnedTerm.$1.term)).$1 == null);
+  }();
   if (forceType != null) {
     type = forceType;
     typeSource = DataSource.user;
+  } else if (bookHead) {
+    type = learnedTerm.$2;
+    typeSource = DataSource.deduced;
+    notes.add('«${learnedTerm.$1.term}» es ${type.label.toLowerCase()} según lo aprendido de «${learnedTerm.$1.source}».');
   } else if (rType != null && (rWeight > 1 || eType == null || eType == rType || eMargin < 0.01)) {
     type = rType;
     typeSource = DataSource.text;
@@ -341,15 +403,56 @@ Understanding understand(String prompt,
     src['height'] = DataSource.text;
     fromFacts.add('${hi.label} ${_f(hi.value)} m');
   }
+  // 0b) flujo de lectura (paso 4): contradicciones, autocorrecciones y unidades que no cuadran
+  final amb = [
+    for (final a in readAmbiguities(text, type, facts, comp: decompose(text, main: type), values: {
+      for (final f in const ['length', 'width', 'height'])
+        if (fromText(f)) f: switch (f) { 'length' => orig.length, 'width' => orig.width, _ => orig.height },
+    }))
+      if (a.field == null || !overrides.containsKey(a.field)) a
+  ];
+  final resolved = <String>{};
+  for (final a in amb) {
+    final r = a.resolved;
+    if (r == null || a.field == null) continue;
+    extra.add(fieldPhrase(a.field!, r));
+    src[a.field!] = a.kind == 'autocorreccion' ? DataSource.text : DataSource.deduced;
+    resolved.add(a.field!);
+    notes.add(a.text);
+  }
   for (final f in facts) {
     final field = f.field;
-    if (field == null || src[field] == DataSource.text || overrides.containsKey(field)) continue;
+    if (field == null || overrides.containsKey(field) || resolved.contains(field)) continue;
+    if (src[field] == DataSource.text) {
+      // paso 7: el intérprete ha tomado otra cifra para un dato que el texto dice con su nombre
+      // («pórticos cada 5 m, 7 m al alero» no es una altura de 5 m)
+      final got = switch (field) { 'length' => orig.length, 'width' => orig.width, 'height' => orig.height, _ => null };
+      if (got == null || facts.any((o) => o.field == field && _isMentioned({o.value}, got)) ||
+          amb.any((a) => a.field == field) || facts.where((o) => o.field == field).length > 1) {
+        continue;
+      }
+      if (!f.label.startsWith('altura al alero') && !f.label.startsWith('luz') && !f.label.startsWith('fondo')) continue;
+    }
     if (field == 'height' && facts.any((o) => o.field == 'height' && o.value > f.value)) continue;
     extra.add(field == 'liveLoad' ? 'sobrecarga ${_f(f.value)} kg/m2' : fieldPhrase(field, f.value));
     src[field] = DataSource.text;
     fromFacts.add('${f.label} ${_f(f.value)} ${f.unit}');
   }
   if (fromFacts.isNotEmpty) notes.add('Leído de tu texto: ${fromFacts.join(', ')}.');
+  // 0c) paso 7 antes de tiempo: en una valla o barandilla, unos metros sueltos
+  // que no son otra medida son su longitud («…para el colegio, 80 metros»)
+  if (!src.containsKey('length') && !overrides.containsKey('length') &&
+      const [StructureType.valla, StructureType.barandilla].contains(type)) {
+    final t = normalize(text);
+    for (final raw in unusedNumbers(text, orig, facts, decompose(text, main: type))) {
+      final v = double.tryParse(raw.replaceAll(',', '.'));
+      if (v == null || v <= 0 || !RegExp('(?<![0-9.,])${RegExp.escape(raw)}\\s*(?:m|metros?)(?![a-z])').hasMatch(t)) continue;
+      extra.add(fieldPhrase('length', v));
+      src['length'] = DataSource.deduced;
+      notes.add('Los ${_f(v)} m sueltos de tu texto se toman como la longitud de la ${type == StructureType.valla ? 'valla' : 'barandilla'}.');
+      break;
+    }
+  }
   // 1) cambios del usuario
   overrides.forEach((f, v) {
     extra.add(fieldPhrase(f, v));
@@ -378,22 +481,18 @@ Understanding understand(String prompt,
     }
 
     final cand = <String, Object?>{
-      'length': n('largo_m'),
-      'width': n('ancho_m'),
-      'height': n('alto_m'),
-      'roofing': str('cubierta'),
-      'cladding': str('cerramiento'),
-      'grade': str('acero'),
-      'finish': str('acabado'),
-      'city': str('ubicacion'),
-      'use': str('uso'),
-      'liveLoad': n('carga_kg_m2'),
-      'levels': n('niveles'),
-      'site': str('terreno'),
+      for (final e in _llmKeys.entries)
+        e.key: const {'length', 'width', 'height', 'liveLoad', 'levels'}.contains(e.key) ? n(e.value) : str(e.value),
     };
+    // modelos grandes: el origen de cada dato; lo «supuesto» no entra en la ficha
+    final origen = llm['origen'];
     final ignored = <String>[];
     cand.forEach((f, v) {
       if (v == null || src.containsKey(f)) return;
+      if (origen is Map && '${origen[_llmKeys[f]] ?? ''}'.toLowerCase().startsWith('supuest')) {
+        ignored.add(f);
+        return;
+      }
       final ok = v is double ? v > 0 && _isMentioned(said, v) : _backedByText(text, v as String);
       if (!ok) {
         ignored.add(f);
@@ -417,13 +516,203 @@ Understanding understand(String prompt,
   final assumed = {for (final e in src.entries) if (e.value == DataSource.assumed) e.key};
   final comp = decompose(text, main: type);
   if (comp.compound) notes.add('Piezas: ${comp.lines.join(' · ')}.');
+  final warnings = [
+    ...coherenceWarnings(spec, facts),
+    for (final a in amb)
+      if (a.kind == 'contradiccion') a.text,
+  ];
+  // paso 6: primero lo que el texto deja en duda, luego los datos clave que faltan
+  final questions = [
+    for (final a in amb)
+      if (a.ask && a.field != null) Question(a.field!, a.text, a.options),
+    ...clarifyingQuestions(type, assumed),
+  ].take(3).toList();
+  final checks = validateSpec(spec, prompt: text, comp: comp, facts: facts);
+  final llmDoubts = [
+    if (llm?['dudas'] case final List d)
+      for (final x in d)
+        if (x is String && x.trim().isNotEmpty) x.trim()
+  ];
+  final flow = _readingFlow(text, type, typeSource, rType, rWeight, ranking, spec, src, facts, comp, amb, warnings,
+      checks, questions, llmDoubts, notes);
   return Understanding(prompt, type, typeSource, ranking, llm, spec, src, notes, enriched,
       facts: facts,
-      warnings: coherenceWarnings(spec, facts),
-      questions: clarifyingQuestions(type, assumed),
+      warnings: warnings,
+      questions: questions,
       composition: comp,
-      checks: validateSpec(spec, prompt: text, comp: comp, facts: facts),
-      learnedFrom: learnedFrom);
+      checks: checks,
+      learnedFrom: learnedFrom,
+      flow: flow);
+}
+
+/// Campos de la ficha y su nombre en el JSON del LLM.
+const _llmKeys = {
+  'length': 'largo_m',
+  'width': 'ancho_m',
+  'height': 'alto_m',
+  'roofing': 'cubierta',
+  'cladding': 'cerramiento',
+  'grade': 'acero',
+  'finish': 'acabado',
+  'city': 'ubicacion',
+  'use': 'uso',
+  'liveLoad': 'carga_kg_m2',
+  'levels': 'niveles',
+  'site': 'terreno',
+};
+
+/// Valor de un campo tal como queda en la ficha, para el paso 3.
+String _fieldValue(StructureSpec s, String f) => switch (f) {
+      'length' => '${_f(s.length)} m',
+      'width' => '${_f(s.width)} m',
+      'height' => '${_f(s.height)} m',
+      'roofing' => s.roofing,
+      'cladding' => s.cladding,
+      'grade' => s.grade.name,
+      'finish' => s.finish,
+      'city' => 'nieve ${_f(s.snow)} kN/m², viento ${_f(s.wind)} kN/m²',
+      'use' => s.use,
+      'liveLoad' => '${_f(s.liveLoad * 100)} kg/m²',
+      'levels' => '${s.levels}',
+      'variant' => s.variant,
+      'site' => s.site.summary,
+      _ => '',
+    };
+
+/// Los siete pasos de la lectura con lo que ha encontrado cada uno.
+ReadingFlow _readingFlow(
+    String text,
+    StructureType type,
+    DataSource typeSource,
+    StructureType? rType,
+    int rWeight,
+    List<(StructureType, double)> ranking,
+    StructureSpec spec,
+    Map<String, DataSource> src,
+    List<Fact> facts,
+    Composition comp,
+    List<Ambiguity> amb,
+    List<String> warnings,
+    List<SpecCheck> checks,
+    List<Question> questions,
+    List<String> llmDoubts,
+    List<String> notes) {
+  final out = <FlowNote>[];
+  void add(FlowStep s, String t, [FlowLevel l = FlowLevel.info]) => out.add(FlowNote(s, l, t));
+  // 1. piezas
+  if (comp.compound) {
+    add(FlowStep.piezas, comp.lines.join(' · '));
+  } else {
+    add(FlowStep.piezas, 'Una sola pieza: ${type.label.toLowerCase()}.', FlowLevel.ok);
+  }
+  // 2. tipología
+  final eType = ranking.isEmpty ? null : ranking.first.$1;
+  switch (typeSource) {
+    case DataSource.user:
+      add(FlowStep.tipologia, '«${type.label}», elegida por ti.', FlowLevel.ok);
+    case DataSource.text:
+      add(
+          FlowStep.tipologia,
+          purposeType(text) == type
+              ? '«${type.label}» por la finalidad que describes (para qué es), no por una palabra suelta.'
+              : '«${type.label}» porque la nombras${eType == null || eType == type ? ' y el significado lo confirma' : ''}.',
+          FlowLevel.ok);
+      if (eType != null && eType != type) {
+        add(FlowStep.tipologia, 'Por el significado también podría ser «${eType.label}».', FlowLevel.doubt);
+      }
+    case DataSource.ai:
+      add(FlowStep.tipologia,
+          '«${type.label}» por el significado de la petición${rType == null ? ' (no nombras la estructura)' : ''}.');
+    case DataSource.deduced:
+      add(FlowStep.tipologia, notes.any((n) => n.contains('según lo aprendido'))
+          ? '«${type.label}» por un término aprendido de tus libros.'
+          : '«${type.label}» como en una corrección tuya parecida.');
+    case DataSource.assumed:
+      add(FlowStep.tipologia, 'No se reconoce la tipología: se toma «${type.label}». Cámbiala si no es.', FlowLevel.doubt);
+  }
+  // 3. datos con su unidad y su origen
+  final said = <String>[], deduced = <String>[], ai = <String>[], assumed = <String>[];
+  for (final e in src.entries) {
+    final v = _fieldValue(spec, e.key);
+    final name = _fieldName[e.key] ?? e.key;
+    switch (e.value) {
+      case DataSource.text || DataSource.user:
+        if (v.isNotEmpty) said.add('$name $v');
+      case DataSource.deduced:
+        if (v.isNotEmpty) deduced.add('$name $v');
+      case DataSource.ai:
+        if (v.isNotEmpty) ai.add('$name $v');
+      case DataSource.assumed:
+        if (const {'length', 'width', 'height', 'roofing', 'finish', 'liveLoad'}.contains(e.key)) assumed.add(name);
+    }
+  }
+  if (said.isNotEmpty) add(FlowStep.datos, 'Literal: ${said.join(', ')}.', FlowLevel.ok);
+  if (deduced.isNotEmpty) add(FlowStep.datos, 'Deducido: ${deduced.join(', ')}.');
+  if (ai.isNotEmpty) add(FlowStep.datos, 'Leído por la IA (respaldado por el texto): ${ai.join(', ')}.');
+  if (assumed.isNotEmpty) add(FlowStep.datos, 'Supuesto (valor habitual): ${assumed.join(', ')}.');
+  final fixes = spanishNote(normalize(text));
+  if (fixes != null) add(FlowStep.datos, fixes);
+  final learnedTerms = KnowledgeBase.active.termsIn(text);
+  if (learnedTerms.isNotEmpty) {
+    add(FlowStep.datos,
+        'Aprendido de tus libros: ${learnedTerms.take(3).map((t) => '«${t.term}» (${t.source})').join(', ')}.');
+  }
+  final vocab = vocabularyHits(normalize(text));
+  if (vocab.isNotEmpty) add(FlowStep.datos, 'Se entiende ${vocab.map((v) => '«${v.$1}» como ${v.$2}').join(', ')}.');
+  // 4. ambigüedades y contradicciones
+  for (final a in amb) {
+    add(FlowStep.dudas, a.text, a.kind == 'contradiccion' ? FlowLevel.conflict : a.ask ? FlowLevel.doubt : FlowLevel.info);
+  }
+  for (final w in warnings) {
+    if (!amb.any((a) => a.text == w)) add(FlowStep.dudas, w, FlowLevel.doubt);
+  }
+  if (amb.isEmpty && warnings.isEmpty) add(FlowStep.dudas, 'Los datos no se contradicen.', FlowLevel.ok);
+  // 5. oficio y norma
+  if (deduced.isNotEmpty) {
+    add(FlowStep.oficio, 'Deducciones de oficio aplicadas a lo que no dice el texto.');
+  }
+  for (final c in checks) {
+    add(FlowStep.oficio, '${c.rule}: ${c.text}', c.blocking ? FlowLevel.conflict : FlowLevel.doubt);
+  }
+  if (checks.isEmpty) add(FlowStep.oficio, 'Cumple las comprobaciones de norma y geometría de la ficha.', FlowLevel.ok);
+  // 6. dudas que cambian el diseño
+  for (final q in questions) {
+    add(FlowStep.preguntas, q.text, FlowLevel.doubt);
+  }
+  for (final d in llmDoubts) {
+    add(FlowStep.preguntas, 'La IA pregunta: $d', FlowLevel.doubt);
+  }
+  if (questions.isEmpty && llmDoubts.isEmpty) {
+    add(FlowStep.preguntas, 'Nada que preguntar: lo que falta no cambia el diseño.', FlowLevel.ok);
+  }
+  // 7. verificación cruzada con el texto
+  final bad = <String>[];
+  double val(String f) => switch (f) { 'length' => spec.length, 'width' => spec.width, _ => spec.height };
+  for (final f in facts) {
+    final field = f.field;
+    if (field == null || !const {'length', 'width', 'height'}.contains(field)) continue;
+    if (src[field] == DataSource.user || amb.any((a) => a.field == field)) continue;
+    if (f.label.startsWith('altura en la parte baja')) continue;
+    if (field == 'height' && facts.any((o) => o.field == 'height' && o.value > f.value)) continue;
+    if ((val(field) - f.value).abs() > 0.011) {
+      bad.add('tu texto dice ${f.label} ${_f(f.value)} ${f.unit} y la ficha tiene ${_f(val(field))} m');
+    }
+  }
+  for (final b in bad) {
+    add(FlowStep.verificacion, '${b[0].toUpperCase()}${b.substring(1)}: revisa ese dato.', FlowLevel.conflict);
+  }
+  final unused = unusedNumbers(text, spec, facts, comp);
+  if (unused.isNotEmpty) {
+    add(FlowStep.verificacion,
+        'Cifras de tu texto que no se han usado: ${unused.join(', ')}. Si son medidas, dilas con su nombre (largo, ancho, alto…).',
+        FlowLevel.doubt);
+  }
+  final dropped = notes.where((n) => n.startsWith('Se descartan datos que la IA')).firstOrNull;
+  if (dropped != null) add(FlowStep.verificacion, dropped);
+  if (bad.isEmpty && unused.isEmpty) {
+    add(FlowStep.verificacion, 'Cada medida de la ficha está en tu texto o va marcada como deducida o supuesta.', FlowLevel.ok);
+  }
+  return ReadingFlow(out, ambiguities: amb, unused: unused);
 }
 
 const _fieldName = {

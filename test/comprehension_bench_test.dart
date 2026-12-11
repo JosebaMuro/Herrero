@@ -22,6 +22,11 @@ class Case {
   // comprobaciones de norma y geometría que deben saltar (trozo de la regla) o ninguna
   final List<String> checks;
   final bool noChecks;
+  // flujo de lectura: ambigüedades que deben salir («contradiccion:height»), ninguna, o preguntas
+  final List<String> ambiguities;
+  final bool noAmbiguity;
+  final List<String> asks; // campos por los que tiene que preguntar primero
+  final bool unusedNumber; // tiene que avisar de una cifra sin usar
   const Case(this.prompt, this.type,
       {this.length,
       this.width,
@@ -42,7 +47,11 @@ class Case {
       this.pieces = const [],
       this.relations = const [],
       this.checks = const [],
-      this.noChecks = false});
+      this.noChecks = false,
+      this.ambiguities = const [],
+      this.noAmbiguity = false,
+      this.asks = const [],
+      this.unusedNumber = false});
 }
 
 const joseba = 'Barandilla de balcon formada por 5 listones frontales de 20×50 mm horizontales, con llanta de 30×5 mm '
@@ -295,7 +304,7 @@ const cases = <Case>[
   Case('caseta de obra de 6 x 2,4 m y 2,6 m de alto', StructureType.nave, length: 6, width: 2.4, height: 2.6),
   Case('escalera de emergencia exterior de 9 m de altura en U', StructureType.escalera, height: 9, variant: 'en u'),
   Case('pasarela entre dos edificios de 6 m de largo y 1,2 de ancho', StructureType.pasarela, length: 6, width: 1.2),
-  Case('valla metálica de 2 m de alto para el colegio, 80 metros', StructureType.valla, height: 2),
+  Case('valla metálica de 2 m de alto para el colegio, 80 metros', StructureType.valla, height: 2, length: 80),
   Case('marquesina de parada de autobus de 4 x 1,5 con vidrio', StructureType.marquesina,
       length: 4, width: 1.5, roofing: 'vidrio'),
   Case('altillo de 3 x 2,5 para trastero a 2,4 m con suelo de tablero', StructureType.entreplanta,
@@ -388,6 +397,41 @@ const cases = <Case>[
   Case('reja de 900 x 900 mm con cuadradillo de 16 mm', StructureType.valla, length: 0.9, height: 0.9),
   Case('torre de 6 m para antena', StructureType.torre, height: 6),
   Case('poste de 8 m para bandera', StructureType.poste, height: 8),
+  // --- Flujo de lectura: ambigüedades, contradicciones, unidades y dudas ------
+  Case('marquesina de 5 x 3 m y 3 m de alto, aunque la quiero de 2,5 m de alto', StructureType.marquesina,
+      length: 5, width: 3, height: 2.5, ambiguities: ['autocorreccion:height']),
+  Case('barandilla de 6 m de largo y 1 m de alto, perdón, de 1,10 m de alto', StructureType.barandilla,
+      length: 6, height: 1.1, ambiguities: ['autocorreccion:height']),
+  Case('nave de 20 m de luz y 40 de fondo, 6 m al alero, y que tenga 7 m de alto para el camión', StructureType.nave,
+      length: 40, width: 20, ambiguities: ['contradiccion:height'], asks: ['height']),
+  Case('marquesina de 5 x 3 m y 3 m de alto, que tenga 2,5 m de alto', StructureType.marquesina,
+      length: 5, width: 3, ambiguities: ['contradiccion:height'], asks: ['height']),
+  Case('barandilla de 90 de alto y 6 m de largo', StructureType.barandilla,
+      length: 6, height: 0.9, ambiguities: ['unidad:height'], asks: ['height']),
+  Case('escalera para subir al altillo de 3 m, 7 de ancho', StructureType.escalera,
+      height: 3, width: 0.7, ambiguities: ['unidad:width'], asks: ['width']),
+  Case('altillo de 6 x 4 a 2.800 mm para almacén', StructureType.entreplanta,
+      length: 6, width: 4, height: 2.8, ambiguities: ['unidad:height']),
+  Case('marquesina de 5 x 3 de 25 m de alto', StructureType.marquesina,
+      length: 5, width: 3, ambiguities: ['unidad:height'], asks: ['height']),
+  Case('valla de 2 m de alto para cerrar la parcela, 45 metros', StructureType.valla,
+      length: 45, height: 2, noAmbiguity: true),
+  Case('nave de 20 m de luz y 40 de fondo, pórticos cada 5 m, 7 m al alero y 12 de algo', StructureType.nave,
+      length: 40, width: 20, height: 7, unusedNumber: true),
+  Case('pasarela de 12 m de luz y 1,5 de ancho, a 4 m de altura', StructureType.pasarela,
+      length: 12, width: 1.5, height: 4, noAmbiguity: true),
+  Case('escalera de 3 m de alto con barandilla de 1 m de alto', StructureType.escalera,
+      height: 3, pieces: ['barandilla'], noAmbiguity: true),
+  Case('Marquesina para 2 coches de 5,5 x 5 m y 2,4 m de alto, panel sándwich, galvanizada en Burgos',
+      StructureType.marquesina, length: 5.5, width: 5, height: 2.4, noAmbiguity: true),
+  Case('nave de 25 x 12, 6 m al alero y cumbrera a 8, chapa grecada', StructureType.nave,
+      length: 25, width: 12, height: 6, noAmbiguity: true),
+  Case('pérgola de 4 por 3, la parte alta a 2,7 y la baja a 2,3, con policarbonato', StructureType.marquesina,
+      length: 4, width: 3, height: 2.7, noAmbiguity: true),
+  Case('cancela corredera de 4 m de hueco y 180 de alto', StructureType.cancela,
+      length: 4, height: 1.8, ambiguities: ['unidad:height']),
+  Case('altillo de 5 x 4 a 3 m del suelo, mejor dicho a 2,8 m del suelo, para oficina', StructureType.entreplanta,
+      length: 5, width: 4, height: 2.8, ambiguities: ['autocorreccion:height']),
 ];
 
 /// Puntúa la ficha [u] frente a lo esperado en [c]: (aciertos, datos, fallos).
@@ -434,6 +478,16 @@ const cases = <Case>[
     check('comprobación $k', u.checks.any((x) => x.rule.contains(k)), u.checks.map((x) => x.rule).toList());
   }
   if (c.noChecks) check('sin avisos de norma', u.checks.isEmpty, u.checks.map((x) => x.text).toList());
+  final amb = u.flow.ambiguities.map((a) => a.id).toList();
+  for (final a in c.ambiguities) {
+    check('ambigüedad $a', amb.contains(a), amb);
+  }
+  if (c.noAmbiguity) check('sin ambigüedades', amb.isEmpty && u.flow.unused.isEmpty, [...amb, ...u.flow.unused]);
+  for (final f in c.asks) {
+    check('pregunta primero por $f', u.questions.isNotEmpty && u.questions.first.field == f,
+        u.questions.map((q) => q.field).toList());
+  }
+  if (c.unusedNumber) check('cifra sin usar', u.flow.unused.isNotEmpty, u.flow.unused);
   for (final o in c.obstacles) {
     check('obstáculo $o', st.obstacles.any((x) => x.kind == o), st.obstacles.map((x) => x.kind).toList());
   }
@@ -453,10 +507,11 @@ void main() {
     // ignore: avoid_print
     print('Comprensión por reglas: ${cases.length} descripciones, $ok / $total datos '
         '(${(100 * ok / total).toStringAsFixed(1)} %)\n${fails.join('\n')}');
-    expect(cases.length, greaterThanOrEqualTo(205));
+    expect(cases.length, greaterThanOrEqualTo(228));
     // v4.3.0-c daba 92,8 % en este banco; con el catálogo y las secciones de perfil, 100 %.
     // v4.3.0-n: prontuario completo, aceros nuevos y descripciones sin nombre de estructura (embedding del oficio).
     // v4.3.0-o: prontuario ampliado (variantes IPE/HE, UB/UC/W, sigma, pulgadas, regionalismos de América).
+    // v4.4.0-a: flujo de lectura en 7 pasos (contradicciones, autocorrecciones, unidades, dudas y verificación).
     expect(ok / total, greaterThanOrEqualTo(0.97));
   });
 }
