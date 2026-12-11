@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:herrero/engine/designer.dart';
 import 'package:herrero/engine/understanding.dart';
+import 'package:herrero/plans/pdf_text.dart';
 import 'package:herrero/tui/headless.dart';
 import 'package:herrero/tui/png.dart';
 import 'package:herrero/tui/server.dart';
@@ -42,6 +43,11 @@ void main() {
     final weld = await sectionsPdf(d, [ProjectSection.soldadura]);
     expect(weld.length, lessThan(all.length));
     expect(ascii.decode((await cadPdf(d, monochrome: true)).sublist(0, 4)), '%PDF');
+    // la TUI genera el mismo dossier apaisado que la app: todo A3 horizontal
+    for (final (w, h) in PdfTextReader(all).mediaBoxes()) {
+      expect(w, closeTo(420 * 72 / 25.4, 1));
+      expect(h, closeTo(297 * 72 / 25.4, 1));
+    }
   });
 
   test('modelo 3D (DXF y SketchUp)', () {

@@ -1,5 +1,15 @@
 # Historial de versiones
 
+## Próxima versión (sin publicar)
+
+- **Dossier en PDF apaisado**: todas las hojas del PDF del proyecto y de los apartados salen en
+  horizontal, igual que los planos. Si el PDF lleva planos, todo va en **A3 apaisado** (un solo
+  tamaño y una sola orientación al encuadernar); los apartados sin planos (resumen, cálculo,
+  presupuesto) van en **A4 apaisado**. Margen de **encuadernación de 20 mm a la izquierda** en todas
+  las hojas, el mismo que deja el recuadro de los planos, y 10 mm en los demás bordes. El resumen pone
+  la imagen y las cifras lado a lado, y montaje la isométrica junto a la vista final. Al imprimir, el
+  diálogo propone ya el papel y la orientación correctos.
+
 ## 4.3.0-s (2026-12-10)
 
 Corrección de la 4.3.0:

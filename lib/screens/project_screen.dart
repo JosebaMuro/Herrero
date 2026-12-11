@@ -181,7 +181,8 @@ class _ProjectScreenState extends State<ProjectScreen> with SingleTickerProvider
     if (b == null) return;
     await Printing.layoutPdf(
         onLayout: (_) => buildSectionsPdf(d, const [ProjectSection.presupuesto], budget: b, info: _info, finish: _finish),
-        name: 'Presupuesto ${_info.name}');
+        name: 'Presupuesto ${_info.name}',
+        format: dossierFormat(const [ProjectSection.presupuesto]));
     if (_rec != null && _rec!.status == ProjectStatus.borrador) {
       _rec!
         ..status = ProjectStatus.presupuestado
@@ -204,7 +205,9 @@ class _ProjectScreenState extends State<ProjectScreen> with SingleTickerProvider
 
   Future<void> _printPdf() async {
     await Printing.layoutPdf(
-        onLayout: (_) => buildPdf(d, finish: _finish, aiPhoto: _aiPhoto, budget: _budget, info: _info), name: 'Herrero');
+        onLayout: (_) => buildPdf(d, finish: _finish, aiPhoto: _aiPhoto, budget: _budget, info: _info),
+        name: 'Herrero',
+        format: dossierFormat(ProjectSection.values)); // A3 apaisado, como los planos
   }
 
   Future<void> _exportCsv() async {
