@@ -119,6 +119,8 @@ perfil del terreno con sus cotas; en la planta de cimentación, la cota de cada 
 
 ### 1.1 Dibujar la estructura (editor gráfico, v4.3.0-m)
 
+> Manual completo paso a paso: [Manual del editor de estructuras 3D](manual-editor-3d.md).
+
 En el inicio, **Dibujar la estructura (editor gráfico)**. Se dibuja en alzado y en metros reales:
 
 - **Qué se dibuja**: un pórtico (nave, marquesina, entreplanta, cercha…) que se repite en *N
