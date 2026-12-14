@@ -11,6 +11,8 @@ import 'ai/accel.dart';
 import 'ai/freellmapi_android.dart';
 import 'ai/knowledge_store.dart';
 import 'ai/remote_settings.dart';
+import 'avatar/avatar_activity.dart';
+import 'avatar/avatar_view.dart';
 import 'screens/home_screen.dart';
 import 'services/cut_prefs.dart';
 import 'ui/touch.dart';
@@ -30,6 +32,9 @@ Future<void> main() async {
   // lo aprendido de los libros y de las fichas confirmadas
   unawaited(KnowledgeStore.instance.load().then((_) {}, onError: (_) {}));
   _freeLlmApi();
+  // avatar animado de la IA (paquetes de Infinito Avatares): se despierta al abrir
+  unawaited(AppAvatars.instance.load().catchError((_) {}));
+  AvatarActivity.instance.wake();
   runApp(const HerreroApp());
 }
 

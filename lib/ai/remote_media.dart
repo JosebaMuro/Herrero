@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
+import '../avatar/avatar_activity.dart';
 
 import '../engine/comprehension_aids.dart';
 import '../engine/model.dart';
@@ -40,7 +41,7 @@ Float32List _unit(List<dynamic> v) {
 }
 
 /// Embeddings de [texts] por `/v1/embeddings`, normalizados (como los locales).
-Future<List<Float32List>> remoteEmbed(RemoteLlmSettings s, List<String> texts, {http.Client? client}) async {
+Future<List<Float32List>> remoteEmbed(RemoteLlmSettings s, List<String> texts, {http.Client? client}) => AvatarActivity.instance.run('working', celebrate: false, () async {
   final c = client ?? http.Client();
   try {
     final r = await c
@@ -58,7 +59,7 @@ Future<List<Float32List>> remoteEmbed(RemoteLlmSettings s, List<String> texts, {
   } finally {
     if (client == null) c.close();
   }
-}
+});
 
 /// Tipologías por parecido de significado con embeddings del endpoint. El
 /// índice de frases de ejemplo se calcula una vez por endpoint.
@@ -94,7 +95,7 @@ class RemoteRanker {
 
 /// Genera una imagen por `/v1/images/generations` (PNG/JPEG en bytes).
 Future<Uint8List> remoteImage(RemoteLlmSettings s, String prompt,
-    {String size = '1024x1024', http.Client? client}) async {
+    {String size = '1024x1024', http.Client? client}) => AvatarActivity.instance.run('making_something', () async {
   final c = client ?? http.Client();
   try {
     final r = await c
@@ -108,12 +109,12 @@ Future<Uint8List> remoteImage(RemoteLlmSettings s, String prompt,
   } finally {
     if (client == null) c.close();
   }
-}
+});
 
 /// Edita [image] (PNG) por `/v1/images/edits` con [mask] (PNG con alfa 0 donde
 /// se puede cambiar): para la foto fiel, el fondo es editable y la estructura no.
 Future<Uint8List> remoteImageEdit(RemoteLlmSettings s, Uint8List image, Uint8List mask, String prompt,
-    {String size = '512x512', http.Client? client}) async {
+    {String size = '512x512', http.Client? client}) => AvatarActivity.instance.run('making_something', () async {
   final c = client ?? http.Client();
   try {
     final req = http.MultipartRequest('POST', Uri.parse('${normalizeBaseUrl(s.baseUrl)}/images/edits'))
@@ -129,7 +130,7 @@ Future<Uint8List> remoteImageEdit(RemoteLlmSettings s, Uint8List image, Uint8Lis
   } finally {
     if (client == null) c.close();
   }
-}
+});
 
 Future<Uint8List> _imageFrom(http.Client c, http.Response r) async {
   if (r.statusCode != 200) throw Exception(remoteHttpError(r.statusCode, utf8.decode(r.bodyBytes)));
@@ -150,7 +151,7 @@ Future<Uint8List> _imageFrom(http.Client c, http.Response r) async {
 
 /// Pregunta a un modelo con visión sobre una imagen ([image]: PNG, JPEG o WebP).
 Future<String> remoteVision(RemoteLlmSettings s, Uint8List image, String instruction,
-    {String? system, int maxTokens = 1500, http.Client? client}) async {
+    {String? system, int maxTokens = 1500, http.Client? client}) => AvatarActivity.instance.run('making_something', () async {
   final mime = imageMime(image) ?? 'image/png';
   final c = client ?? http.Client();
   try {
@@ -195,7 +196,7 @@ Future<String> remoteVision(RemoteLlmSettings s, Uint8List image, String instruc
   } finally {
     if (client == null) c.close();
   }
-}
+});
 
 /// Instrucción para transcribir planos: una línea de texto por renglón.
 const planTranscribe = 'Transcribe todo el texto escrito en este plano o croquis de estructura metálica: '

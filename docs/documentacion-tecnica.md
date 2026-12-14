@@ -470,6 +470,44 @@ no tener varios documentos en memoria. `buildPdf` (proyecto completo) usa todos 
   entreplanta 3D) y `test/structure_editor_test.dart` (copiar/pegar con teclado, duplicar,
   rectángulo, vista 3D, órbita, barra entre fondos, plano de trabajo).
 
+### 9.1 Avatares animados (`avatar/`, v4.4.0-b)
+
+Compatibles con **Infinito Avatares** (JosebaMuro/9000-tokens, `avatar.go`, `avatar_anim.go`,
+`avatarVersion` 1.9.0.a / Infinito 1.10.0).
+
+- `avatar/avatar_pack.dart` (Dart puro, app y TUI): paquete Muse en `<datos>/avatares/<id>/`
+  (`avatar.json` con `format: muse-avatar`, `version: 1`, `still`, `states`, `dark`, `source`,
+  `created`; clips en `animations/<estado-con-guiones>[-dark].<ext>`). `statesFromName`, `_groupKey`
+  e importación son los de Infinito: ZIP o archivos sueltos, un avatar por carpeta, `__MACOSX` y
+  ocultos fuera, 200 MB por archivo y 1 GB en total, un clip sin estado hace de `idle`. Un clip
+  compartido (`idle-and-connecting`) se copia una vez con el nombre del primer estado en el orden de
+  Muse. `clip()` aplica los respaldos (`connecting`/`waking`/`milestone`→`idle`,
+  `waiting`/`making`→`working`→`idle`). `file()` nunca sale de la carpeta. `exportZip` escribe el
+  mismo ZIP que `ExportAvatar` de Infinito. Los avatares de Infinito se leen de
+  `dirname(infinitoConfigPath())/avatares` (solo escritorio) con la clave `infinito:<id>`; su elegido
+  es `avatar_ia` de su `config.json`.
+- `avatar/avatar_activity.dart`: estado actual. `begin(estado)` / `run` / `track`; prioridad
+  `making_something` > `waiting_for_subagents` > `working` > `connecting`; al acabar bien el último
+  trabajo, `milestone_level_up` 2,4 s (no con `celebrate: false`: conectar, embeddings, `understand`).
+  Sin temporizadores: los estados de una vez caducan al leer `state` (las pruebas de widgets no dejan
+  timers pendientes). Ganchos: `ModelGate.hold/run` (`avatarStateFor`: understand/reason → working;
+  photo/plans/sketch → making_something), `startRemoteLlm`, `remoteEmbed/Image/ImageEdit/Vision`
+  y `EmbeddedFreeLlmApi.endpoint` (connecting).
+- `avatar/avatar_motion.dart`: las poses de `motions` de Infinito (escala, giro, desplazamiento,
+  opacidad por estado). `avatar/avatar_view.dart`: `AnimatedAvatar` enseña GIF/WebP animados con
+  `Image.file`; sin clip o con vídeo, la imagen fija con la pose en directo y los adornos de
+  Infinito en un `CustomPainter` (bocadillo, satélites, chispas, confeti, anillo). Sin avatar:
+  `Icons.engineering`. En `flutter test` no se anima en bucle (`AnimatedAvatar.animate`).
+  `AppAvatars`: prefs `avatar.ia` (''/`infinito`/id/`infinito:id`) y `avatar.enabled`.
+- Pantallas: `screens/avatars_screen.dart` (Ajustes → Avatares animados y «Estados y clips»;
+  `squareAvatarPng` recorta con `dart:ui`, en retratos algo arriba como Infinito, a 480 px).
+- TUI: `avatarFace` (ASCII) en la cabecera; `--avatares`, `--importar-avatar`.
+- Compatibilidad comprobada: un avatar creado y exportado por Infinito Avatares 1.10.0 (GIF) se
+  importa con `herrero-tui --importar-avatar`, y el ZIP que exporta Herrero lo importa Infinito
+  (`POST /app/upload/avatar`, `mode=import`).
+- Pruebas: `test/avatar_test.dart` y `test/avatars_screen_test.dart` (`HERRERO_OUT=<carpeta>` guarda
+  una captura de la pantalla).
+
 ## 10. Plataformas, compilación y publicación
 
 - `flutter pub get`, `python3 scripts/ort_runtime.py <android|windows|linux|ios>`, `flutter build …`.

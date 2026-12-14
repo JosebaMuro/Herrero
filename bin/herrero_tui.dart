@@ -8,6 +8,7 @@ import 'dart:ffi' as ffi;
 import 'dart:io';
 
 import 'package:herrero/ai/comprehension_core.dart';
+import 'package:herrero/avatar/avatar_pack.dart';
 import 'package:herrero/ai/download.dart';
 import 'package:herrero/ai/knowledge_files.dart';
 import 'package:herrero/ai/ort_core.dart';
@@ -56,6 +57,9 @@ Uso:
                                        guarda una copia de lo aprendido (libros y fichas confirmadas)
   herrero-tui --restaurar-conocimientos FICHERO
                                        junta una copia de conocimientos con lo que ya hay
+  herrero-tui --avatares               avatares animados de la IA (los de la app y los de Infinito)
+  herrero-tui --importar-avatar FICHERO...
+                                       importa paquetes de Infinito Avatares (.zip, o la imagen y los clips)
   herrero-tui --gpu                    diagnóstico de la gráfica, CUDA y ONNX Runtime
   herrero-tui --descargar-modelos      descarga los modelos de comprensión y razonamiento
   herrero-tui --descargar-cuda CARPETA descarga los ficheros del paquete CUDA (sin instalar)
@@ -123,6 +127,10 @@ Future<void> _main(List<String> args) async {
   } catch (_) {}
   if (args.contains('--leer-libro') || args.contains('--copia-conocimientos') || args.contains('--restaurar-conocimientos')) {
     exitCode = await _knowledge(kf, args);
+    return;
+  }
+  if (args.contains('--avatares') || args.contains('--importar-avatar')) {
+    exitCode = await _avatars(args);
     return;
   }
   if (args.contains('--gpu')) {
@@ -554,4 +562,48 @@ Future<int> _serve(List<String> args, String modelsDir, AiEngine engine) async {
   await server.close();
   stdout.writeln('Servidor parado.');
   return 0;
+}
+
+
+/// Avatares de Infinito Avatares: lista e importación (los mismos que ve la app).
+Future<int> _avatars(List<String> args) async {
+  final store = AvatarStore(() async => '${herreroDataDir()}${Platform.pathSeparator}avatares',
+      infinitoDir: () => infinitoAvatarsDirFrom(infinitoConfigPath()));
+  var code = 0;
+  if (args.contains('--importar-avatar')) {
+    final files = args.skip(args.indexOf('--importar-avatar') + 1).takeWhile((a) => !a.startsWith('--')).toList();
+    if (files.isEmpty) {
+      stderr.writeln('Falta el fichero: --importar-avatar avatar.zip');
+      return 2;
+    }
+    final loose = <AvatarFile>[];
+    try {
+      for (final f in files) {
+        final b = await File(f).readAsBytes();
+        if (f.toLowerCase().endsWith('.zip')) {
+          for (final a in await store.importZip(b)) {
+            stdout.writeln('Importado: ${a.name} (${a.id})');
+          }
+        } else {
+          loose.add(AvatarFile(f.split(RegExp(r'[\\/]')).last, b));
+        }
+      }
+      if (loose.isNotEmpty) {
+        for (final a in await store.importFiles(loose)) {
+          stdout.writeln('Importado: ${a.name} (${a.id})');
+        }
+      }
+    } catch (e) {
+      stderr.writeln('No se pudo importar: $e');
+      code = 1;
+    }
+  }
+  final all = await store.list();
+  if (all.isEmpty) stdout.writeln('Sin avatares. Elige el de la IA en la app: Ajustes → Avatares animados.');
+  for (final a in all) {
+    final clips = [for (final s in avatarStates) if ((a.states[s] ?? '').isNotEmpty) avatarStateLabel[s]];
+    stdout.writeln('${a.key}  ${a.name}${a.fromInfinito ? '  (de Infinito)' : ''}  ·  '
+        '${clips.isEmpty ? 'imagen animada' : clips.join(', ')}');
+  }
+  return code;
 }

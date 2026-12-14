@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../avatar/avatar_activity.dart';
 import 'model_manager.dart';
 
 /// Paso del flujo de trabajo en que está el usuario. Cada paso usa unos
@@ -38,6 +39,13 @@ bool needsMemorySaving(MemoryMode mode, double ramGb) => switch (mode) {
       MemoryMode.siempre => true,
       MemoryMode.nunca => false,
       MemoryMode.automatico => ramGb > 0 && ramGb < lowRamGb,
+    };
+
+/// Estado del avatar de la IA mientras trabaja un modelo: pensando al leer
+/// la petición, creando algo al hacer la foto o leer un plano o un croquis.
+String avatarStateFor(ModelTask t) => switch (t) {
+      ModelTask.understand || ModelTask.reason => 'working',
+      ModelTask.photo || ModelTask.plans || ModelTask.sketch => 'making_something',
     };
 
 class _Ticket {
@@ -139,12 +147,19 @@ class ModelGate {
     _makeRoom(task);
     final t = _Ticket(task, cancel);
     _active.add(t);
-    return () => _active.remove(t);
+    final end = AvatarActivity.instance.begin(avatarStateFor(task), celebrate: task != ModelTask.understand);
+    return () {
+      _active.remove(t);
+      end();
+    };
   }
 
   /// Ejecuta un trabajo corto con modelo (OCR, embeddings). En modo ahorro
   /// van de uno en uno.
-  Future<T> run<T>(ModelTask task, Future<T> Function() job) {
+  Future<T> run<T>(ModelTask task, Future<T> Function() job) =>
+      AvatarActivity.instance.run(avatarStateFor(task), () => _run(task, job), celebrate: task != ModelTask.understand);
+
+  Future<T> _run<T>(ModelTask task, Future<T> Function() job) {
     if (!saving) return job();
     _makeRoom(task);
     final c = Completer<T>();
