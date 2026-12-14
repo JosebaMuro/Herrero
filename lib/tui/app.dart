@@ -26,6 +26,7 @@ import 'ai_bridge.dart';
 import 'headless.dart';
 import 'support.dart';
 import 'term.dart';
+import '../avatar/avatar_activity.dart';
 
 enum Screen { prompt, ficha, result, gpu, help, projects, catalog }
 
@@ -153,6 +154,7 @@ class TuiApp {
   Timer? _ticker;
   StreamSubscription<Key>? _keys;
   final _done = Completer<void>();
+  StreamSubscription<String>? _avatarSub;
 
   int get threads => math.max(1, math.min(8, Platform.numberOfProcessors - 1));
 
@@ -170,6 +172,13 @@ class TuiApp {
     term.onInterrupt = quit;
     packs.addListener(redraw);
     _keys = term.keys.listen(_onKey);
+    _avatarSub = AvatarActivity.instance.changes.listen((_) {
+      redraw();
+      // despertar y ¡hecho! duran un momento: luego vuelve la carita de reposo
+      final left = AvatarActivity.instance.onceRemaining;
+      if (left > Duration.zero) Timer(left + const Duration(milliseconds: 50), redraw);
+    });
+    AvatarActivity.instance.wake();
     _ticker = Timer.periodic(const Duration(milliseconds: 150), (_) {
       if (busy) {
         _spin++;
@@ -183,6 +192,7 @@ class TuiApp {
     } finally {
       _ticker?.cancel();
       await _keys?.cancel();
+      await _avatarSub?.cancel();
       _job?.cancel();
       term.stop();
     }
@@ -806,6 +816,14 @@ class TuiApp {
     });
   }
 
+  /// Estado del avatar de la IA (paquetes de Infinito Avatares): en la TUI, su carita.
+  String get _avatarState {
+    final act = AvatarActivity.instance;
+    if (act.busy) return act.state;
+    if (embedBusy || llmBusy || benchBusy) return 'working';
+    return act.state;
+  }
+
   String get _spinner {
     const f = ['|', '/', '-', '\\'];
     return f[_spin % f.length];
@@ -834,7 +852,7 @@ class TuiApp {
     final lines = <Line>[];
     // cabecera
     final title = ' HERRERO · oficina técnica de estructuras metálicas ';
-    final badge = ' ${_gpuBadge()} ';
+    final badge = ' ${avatarFace(_avatarState)} ${_gpuBadge()} ';
     final gap = math.max(1, w - textWidth(title) - textWidth(badge));
     lines.add(Line([Seg(title, St.header), Seg(' ' * gap, St.header), Seg(badge, St.header)]));
     // migas

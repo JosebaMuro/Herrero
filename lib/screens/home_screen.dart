@@ -22,6 +22,8 @@ import 'sketch_screen.dart';
 import 'structure_editor_screen.dart';
 import 'understand_screen.dart';
 import '../ui/touch.dart';
+import '../avatar/avatar_view.dart';
+import 'avatars_screen.dart';
 
 const examples = [
   'Nave a dos aguas de 30 x 15 m, 6 m de altura al alero, pórticos cada 6 m, panel sándwich, en Vitoria',
@@ -255,10 +257,10 @@ class _HomeScreenState extends State<HomeScreen> {
     final touch = touchActive(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Row(children: [
-          Icon(Icons.construction),
-          SizedBox(width: 10),
-          Flexible(child: Text('Herrero · Oficina técnica', overflow: TextOverflow.ellipsis)),
+        title: Row(children: [
+          LiveAvatar(size: 36, onTap: () => _go(const AvatarsScreen())),
+          const SizedBox(width: 10),
+          const Flexible(child: Text('Herrero · Oficina técnica', overflow: TextOverflow.ellipsis)),
         ]),
         actions: touch
             ? [

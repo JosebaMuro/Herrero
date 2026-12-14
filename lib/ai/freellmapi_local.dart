@@ -9,6 +9,8 @@ import 'dart:math';
 
 import 'package:http/http.dart' as http;
 
+import '../avatar/avatar_activity.dart';
+
 /// Dónde está el FreeLLMAPI del paquete.
 class FreeLlmApiBundle {
   const FreeLlmApiBundle({required this.node, required this.appDir, this.env = const {}, this.version = ''});
@@ -103,7 +105,7 @@ class EmbeddedFreeLlmApi {
   Future<(String, String)> endpoint() {
     final k = _apiKey, p = _port;
     if (k != null && p != null && _state == FreeLlmApiState.running) return Future.value(('http://127.0.0.1:$p/v1', k));
-    return _starting ??= _start().whenComplete(() => _starting = null);
+    return _starting ??= AvatarActivity.instance.track('connecting', _start(), celebrate: false).whenComplete(() => _starting = null);
   }
 
   Future<String> _data() async {

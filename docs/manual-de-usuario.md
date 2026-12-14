@@ -405,3 +405,46 @@ proveedores que tenga configurados). Desmarca los pasos que quieras mantener en 
   Queda el servicio «Herrero» (arranca solo y se reinicia si falla), `herrero-tui` en el PATH y los
   datos en `C:\ProgramData\Herrero`. `-Desinstalar` lo quita y conserva los datos.
 - **Linux sin escritorio**: `herrero-servidor.service` (systemd), con las instrucciones dentro.
+
+## 12. Avatares animados (Infinito Avatares, v4.4.0-b)
+
+La IA de Herrero tiene un **avatar animado** que enseña lo que está haciendo, con los mismos estados que
+**Infinito Avatares** (el editor de avatares de Infinito):
+
+| Estado | Cuándo se ve en Herrero |
+| --- | --- |
+| Despertando | Al abrir la app, una vez |
+| En reposo | Sin hacer nada |
+| Conectando | Mientras arranca FreeLLMAPI |
+| Pensando | Mientras lee y razona tu petición (IA local o endpoint) |
+| Creando algo | Foto IA, importar un plano, croquis o factura |
+| ¡Hecho! | Al terminar, una vez |
+
+Se ve a la izquierda del título en la pantalla de inicio (púlsalo para abrir sus ajustes) y en «Lo que
+he entendido» mientras la IA lee tu petición.
+
+**Ajustes → Avatares animados**:
+
+- **Importar paquete**: el `.zip` que exporta Infinito Avatares, o los archivos sueltos (la imagen y los
+  clips). Reconoce los nombres de los paquetes de la comunidad (`idle.mp4`, `making-something.mp4`,
+  `milestone.mp4`, `idle-and-connecting.mp4`, `…_dark.mp4`). Un ZIP con varias carpetas da un avatar
+  por carpeta.
+- **Crear desde una imagen**: elige una foto o un dibujo; se recorta en cuadrado y se anima con un
+  movimiento para cada estado (respirar, mecerse con un bocadillo, chispas, confeti…), sin IA ni
+  internet. Para poses distintas hechas con IA o clips propios, usa **Infinito Avatares** y
+  luego importa su `.zip`.
+- Toca un avatar para que lo use la IA. En su menú: **Estados y clips** (ver cada estado, poner un clip
+  `.gif`, `.webp`, `.mp4` o `.webm`, o quitarlo), **Exportar** (`.zip` que Infinito importa),
+  **Renombrar** y **Borrar**.
+- En el PC, si tienes Infinito instalado, salen también **sus avatares** (sin copiarlos) y la opción
+  **«El mismo que Infinito»**, que sigue al avatar de la IA que elijas allí. «Copiar a Herrero» hace una
+  copia para cambiarla aquí.
+- **Mostrar el avatar de la IA**: apágalo si no lo quieres ver.
+
+Los GIF y WebP animados se ven tal cual. Los vídeos MP4/WebM se guardan y se exportan, pero la app
+enseña la imagen fija con el movimiento del estado (no lleva reproductor de vídeo). Si un estado no
+tiene clip usa el de respaldo, como Muse: conectando → en reposo, esperando → pensando, creando algo →
+pensando.
+
+En la terminal: la cabecera de `herrero-tui` lleva una carita según el estado; `herrero-tui --avatares`
+lista los avatares y `herrero-tui --importar-avatar avatar.zip` importa uno.

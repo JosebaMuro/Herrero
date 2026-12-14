@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
+import '../avatar/avatar_activity.dart';
 
 import '../engine/comprehension_aids.dart';
 import '../engine/model.dart';
@@ -300,6 +301,8 @@ LlmJob startRemoteLlm(RemoteLlmSettings s, String prompt, StructureType type, vo
   final c = client ?? http.Client();
   final completer = Completer<LlmResult>();
   final sw = Stopwatch()..start();
+  // el avatar de la IA piensa mientras dura
+  AvatarActivity.instance.track('working', completer.future).ignore();
   StreamSubscription<String>? sub;
   void done() {
     sub?.cancel();

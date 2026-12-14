@@ -6,6 +6,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../ai/remote_settings.dart';
 import '../engine/model.dart';
+import '../avatar/avatar_view.dart';
+import 'avatars_screen.dart';
 import 'models_screen.dart';
 import '../ui/touch.dart';
 
@@ -413,6 +415,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
                 const TouchSettingsCard(),
+                Card(
+                  child: ListTile(
+                    leading: const LiveAvatar(size: 40),
+                    title: const Text('Avatares animados'),
+                    subtitle: const Text('El avatar de la IA (Infinito Avatares): importar, crear y elegir'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () =>
+                        Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AvatarsScreen())),
+                  ),
+                ),
                 Card(
                   child: ListTile(
                     leading: const Icon(Icons.download_for_offline_outlined),

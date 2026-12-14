@@ -1,5 +1,26 @@
 # Historial de versiones
 
+## 4.4.0-b (2026-12-14)
+
+Corrección de la 4.4.0:
+
+- **Avatares animados de Infinito Avatares**: la IA de Herrero tiene un avatar que cambia con lo que
+  hace, con los estados de Infinito (formato Muse): **despertando** al abrir, **pensando** mientras lee
+  tu petición, **creando algo** con la foto IA, al leer un plano, un croquis o una factura,
+  **conectando** al arrancar FreeLLMAPI y **¡hecho!** al terminar. Se ve en la barra de inicio y en
+  «Lo que he entendido» mientras razona.
+- **Ajustes → Avatares animados**: importar paquetes de Infinito Avatares (el `.zip` que exporta, o los
+  de la comunidad con `idle.mp4`, `working.gif`, `idle-and-connecting.mp4`, `…_dark.mp4`; un ZIP con
+  varias carpetas da un avatar por carpeta), **crear uno desde una foto** (se recorta en cuadrado y se
+  anima con los mismos movimientos que Infinito, sin IA ni internet), elegir el de la IA, ver cada
+  estado, poner o quitar clips, renombrar, borrar y **exportar** en el formato de Infinito.
+- En el PC, Herrero ve los **avatares de Infinito** del mismo equipo sin copiarlos, y puede seguir al
+  que tenga elegido Infinito («El mismo que Infinito»).
+- Los GIF y WebP animados se ven tal cual; los vídeos (MP4, WebM) se guardan para exportarlos y en la
+  app se anima la imagen fija con el movimiento del estado.
+- TUI: carita del avatar en la cabecera según el estado; `--avatares` (lista) e
+  `--importar-avatar FICHERO…`.
+
 ## 4.4.0-a (2026-12-10)
 
 Versión nueva:

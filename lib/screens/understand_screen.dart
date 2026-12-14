@@ -19,6 +19,7 @@ import '../engine/understanding.dart';
 import '../engine/validation.dart';
 import 'models_screen.dart';
 import 'project_screen.dart';
+import '../avatar/avatar_view.dart';
 
 /// Ficha de interpretación: lo que la app ha entendido de la petición, con el
 /// origen de cada dato, antes de calcular. Sale al instante con las reglas y
@@ -575,7 +576,7 @@ class _UnderstandScreenState extends State<UnderstandScreen> {
                       padding: const EdgeInsets.all(12),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Row(children: [
-                          const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                          const _BusyAvatar(),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(_embedBusy
@@ -814,4 +815,18 @@ class _UnderstandScreenState extends State<UnderstandScreen> {
       ),
     );
   }
+}
+
+
+/// Avatar de la IA pensando (o, si está apagado, la ruedita de siempre).
+class _BusyAvatar extends StatelessWidget {
+  const _BusyAvatar();
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+        valueListenable: AppAvatars.instance.enabled,
+        builder: (_, on, _) => on
+            ? const LiveAvatar(size: 44)
+            : const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+      );
 }
