@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../avatar/avatar_activity.dart';
 import '../engine/autocomplete.dart';
 import '../engine/voice_sketch.dart';
 import '../services/dictation.dart';
@@ -148,6 +149,8 @@ class _HomeScreenState extends State<HomeScreen> {
     await Future<void>.delayed(const Duration(milliseconds: 30));
     try {
       await _saveHistory(p);
+      // si nombra un estado propio del avatar (alegría, fiesta…), lo verá al terminar
+      AvatarActivity.instance.hear(p);
       if (!mounted) return;
       await _go(UnderstandScreen(prompt: p));
     } catch (e) {

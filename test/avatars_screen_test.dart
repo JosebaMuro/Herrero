@@ -146,4 +146,88 @@ void main() {
     await tester.pump();
     expect(find.byTooltip('Herrero: ¡hecho!'), findsOneWidget);
   });
+
+  testWidgets('estados propios y cara en «Estados y clips»; el avatar los usa al terminar', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(1000, 2200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    late AvatarPack a;
+    await tester.runAsync(() async {
+      a = await AppAvatars.instance.store.createFromStill('Mi herrero', _png);
+      await AppAvatars.instance.store.saveCustom(a, name: 'De fiesta', triggers: ['cumpleaños']);
+      await AppAvatars.instance.use(a.key);
+      await AppAvatars.instance.load();
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(fontFamily: 'Roboto'),
+        home: AvatarStatesScreen(pack: AppAvatars.instance.chosen.value!),
+      ),
+    );
+    await settle(tester, 6);
+    expect(find.text('Escenas y estados de ánimo propios'), findsOneWidget);
+    expect(find.text('De fiesta'), findsOneWidget);
+    expect(find.textContaining('Fiesta (baila con confeti)'), findsOneWidget);
+    expect(find.byKey(const ValueKey('avatar-cara')), findsOneWidget);
+    expect(find.textContaining('Sin marcar'), findsOneWidget);
+
+    // nuevo estado propio
+    await tester.tap(find.byKey(const ValueKey('avatar-propio-nuevo')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('propio-nombre')), 'Cansado');
+    await tester.enterText(find.byKey(const ValueKey('propio-palabras')), 'agotado, sueño');
+    await tester.tap(find.byKey(const ValueKey('propio-guardar')));
+    await settle(tester, 6);
+    expect(find.text('Cansado'), findsOneWidget);
+    final saved = AppAvatars.instance.chosen.value!;
+    expect(saved.customState('x-cansado')!.motion, 'cansancio');
+    expect(saved.customState('x-cansado')!.triggers, ['agotado', 'sueño', 'cansado']);
+
+    // el avatar vivo enseña el estado propio cuando la petición lo nombra
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: Center(child: LiveAvatar(size: 64)))));
+    AvatarActivity.instance.hear('Escenario para el cumpleaños del pueblo');
+    AvatarActivity.instance.begin('working')();
+    await tester.pump();
+    expect(find.byTooltip('Mi herrero: De fiesta'), findsOneWidget);
+  });
+
+  testWidgets('cara viva: parpadeo y labios sobre la foto (captura)', (tester) async {
+    final face = Platform.environment['HERRERO_FACE'];
+    if (out == null || face == null) return;
+    const marks = FaceMarks(lx: .3496, ly: .5293, rx: .6387, ry: .5215, mx: .4941, my: .8344, source: 'detectada');
+    final key = GlobalKey();
+    Widget cell(String label, double open, double mouth) => Column(mainAxisSize: MainAxisSize.min, children: [
+          FaceStill(path: face, face: marks, open: open, mouth: mouth, size: 200, fallback: const SizedBox()),
+          Text(label),
+        ]);
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(fontFamily: 'Roboto'),
+      home: Scaffold(
+        body: RepaintBoundary(
+          key: key,
+          child: ColoredBox(
+            color: Colors.white,
+            child: Wrap(spacing: 8, children: [
+              cell('ojos abiertos', 1, 0),
+              cell('parpadeo a medias', .5, 0),
+              cell('ojos cerrados', 0, 0),
+              cell('hablando', 1, .5),
+              cell('boca abierta', 1, 1),
+            ]),
+          ),
+        ),
+      ),
+    ));
+    for (var i = 0; i < 30; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+    }
+    await tester.runAsync(() async {
+      final b = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      final img = await b.toImage(pixelRatio: 1);
+      final bd = await img.toByteData(format: ui.ImageByteFormat.png);
+      File('$out/avatares-cara-viva.png').writeAsBytesSync(bd!.buffer.asUint8List());
+    });
+  });
 }

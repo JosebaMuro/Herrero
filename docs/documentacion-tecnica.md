@@ -473,7 +473,7 @@ no tener varios documentos en memoria. `buildPdf` (proyecto completo) usa todos 
 ### 9.1 Avatares animados (`avatar/`, v4.4.0-b)
 
 Compatibles con **Infinito Avatares** (JosebaMuro/9000-tokens, `avatar.go`, `avatar_anim.go`,
-`avatarVersion` 1.9.0.a / Infinito 1.10.0).
+`avatarVersion` 1.13.0.b desde v4.4.0-c; la primera integración, v4.4.0-b, era la 1.9.0.a).
 
 - `avatar/avatar_pack.dart` (Dart puro, app y TUI): paquete Muse en `<datos>/avatares/<id>/`
   (`avatar.json` con `format: muse-avatar`, `version: 1`, `still`, `states`, `dark`, `source`,
@@ -505,8 +505,34 @@ Compatibles con **Infinito Avatares** (JosebaMuro/9000-tokens, `avatar.go`, `ava
 - Compatibilidad comprobada: un avatar creado y exportado por Infinito Avatares 1.10.0 (GIF) se
   importa con `herrero-tui --importar-avatar`, y el ZIP que exporta Herrero lo importa Infinito
   (`POST /app/upload/avatar`, `mode=import`).
-- Pruebas: `test/avatar_test.dart` y `test/avatars_screen_test.dart` (`HERRERO_OUT=<carpeta>` guarda
-  una captura de la pantalla).
+- **Estados propios** (Infinito 1.10.0.a, `avatar_custom.go`): `CustomState` (`custom_states` del
+  manifiesto: `id`, `name`, `kind` animo/sentimiento/situacion/escena, `description`, `action`, `motion`,
+  `triggers`, `clip` = `animations/x-<id>.<ext>`, `pose` = `poses/<id>.png`); estado `x-<id>`,
+  `AvatarPack.clip('x-<id>')` y `customState`. Importación: solo los de id válido y con su clip en el
+  paquete (`poses/` va con su avatar en `_groupKey`). `AvatarStore.saveCustom` (sin IA; motion `auto` →
+  `guessCustomMotion`, palabras con `cleanTriggers`), `setCustomClip`, `removeCustom`. Movimientos:
+  `customMotions` y `customMotionPose` en `avatar_motion.dart`, adornos en `AvatarOverlayPainter`
+  (`motion`). Se juegan una vez (`motionOnce`). `moodState(pack, texto)` = `avMood` de Infinito
+  (palabras enteras o comienzos, sin tildes; Herrero anima también los que no tienen clip);
+  `AvatarActivity.hear(texto)` (home_screen al pedir) y `moodFor`/`moodDuration` (los pone
+  `AppAvatars.load`): al acabar bien se ve `x-<id>` en lugar de `milestone_level_up`.
+- **Cara** (Infinito 1.12.0.a, `avatar_face.go` y `lf*` de su GUI): `FaceMarks` (`face`: `lx ly rx ry mx my`
+  en fracciones del cuadrado de `squareBase`, `source` detectada/manual; `valid` como Infinito) y
+  `face_checked`. `avatar/avatar_face.dart`: `blinkEye`, `openMouth`, `faceFrame` (RGBA de 256 px, Dart
+  puro). `expressionAt`/`customExpression`/`blinkAt`/`talkAt` en `avatar_motion.dart`. `FaceStill`
+  (avatar_view) recorta la fija como `squareBase` (retratos: `(h-side)/5`), cachea fotogramas por
+  apertura (11 × 21 pasos) con `decodeImageFromPixels`. Solo sobre la imagen fija (no sobre poses).
+  No hay detección de caras en Herrero (se conserva la del paquete); `setFace` para marcarla a mano
+  (`FaceMarkDialog`).
+- Campos desconocidos del manifiesto: `AvatarPack.extra`, se reescriben al guardar y exportar; `rev`.
+- Sin **voz** (`/app/api/speak` de Infinito): Herrero no tiene reproductor de audio.
+- Compatibilidad 1.13.0.b comprobada: avatar con estado propio y cara creado y exportado por Infinito
+  (`CreateAvatarFromImage` + `GenerateCustomState` + `ExportAvatar`) → `herrero-tui
+  --importar-avatar`; ZIP de Herrero con estado propio y cara manual → `ImportAvatarPath` de Infinito
+  (conserva los dos estados y la cara `manual`).
+- Pruebas: `test/avatar_test.dart`, `test/avatar_infinito_113_test.dart` y
+  `test/avatars_screen_test.dart` (`HERRERO_OUT=<carpeta>` guarda una captura de la pantalla; con
+  `HERRERO_FACE=<foto>` también la de la cara viva).
 
 ## 10. Plataformas, compilación y publicación
 

@@ -8,6 +8,7 @@ import 'dart:ffi' as ffi;
 import 'dart:io';
 
 import 'package:herrero/ai/comprehension_core.dart';
+import 'package:herrero/avatar/avatar_motion.dart';
 import 'package:herrero/avatar/avatar_pack.dart';
 import 'package:herrero/ai/download.dart';
 import 'package:herrero/ai/knowledge_files.dart';
@@ -603,7 +604,13 @@ Future<int> _avatars(List<String> args) async {
   for (final a in all) {
     final clips = [for (final s in avatarStates) if ((a.states[s] ?? '').isNotEmpty) avatarStateLabel[s]];
     stdout.writeln('${a.key}  ${a.name}${a.fromInfinito ? '  (de Infinito)' : ''}  ·  '
-        '${clips.isEmpty ? 'imagen animada' : clips.join(', ')}');
+        '${clips.isEmpty ? 'imagen animada' : clips.join(', ')}'
+        '${a.face != null ? '  ·  parpadea y habla' : ''}');
+    for (final c in a.custom) {
+      stdout.writeln('    x-${c.id}  ${c.name} (${customKinds[c.kind] ?? c.kind}, '
+          '${customMotions[c.motion]?.label ?? c.motion})'
+          '${c.triggers.isEmpty ? '' : '  ·  palabras: ${c.triggers.join(', ')}'}');
+    }
   }
   return code;
 }

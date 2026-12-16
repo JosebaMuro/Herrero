@@ -10,6 +10,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../avatar/avatar_motion.dart';
 import '../avatar/avatar_pack.dart';
 import '../avatar/avatar_view.dart';
 import '../services/export.dart';
@@ -183,6 +184,8 @@ class _AvatarsScreenState extends State<AvatarsScreen> {
         [
           if (a.fromInfinito) 'de Infinito',
           clips == 0 ? 'imagen animada por Herrero' : '$clips ${clips == 1 ? 'clip' : 'clips'}',
+          if (a.custom.isNotEmpty) '${a.custom.length} ${a.custom.length == 1 ? 'estado propio' : 'estados propios'}',
+          if (a.face != null) 'parpadea y habla',
           if (a.source.isNotEmpty && !a.fromInfinito) a.source,
         ].join(' · '),
       ),
@@ -245,7 +248,9 @@ class _AvatarsScreenState extends State<AvatarsScreen> {
                                   Text(
                                     'El avatar de la IA cambia con lo que hace Herrero: pensando mientras lee tu petición, '
                                     'creando algo con la foto IA o al leer un plano, conectando al arrancar FreeLLMAPI y '
-                                    '¡hecho! al terminar. Usa los paquetes de Infinito Avatares (formato Muse).',
+                                    '¡hecho! al terminar. Si tu petición nombra una escena o un estado de ánimo propio del avatar, sale ese. '
+                                    'Con los ojos y la boca marcados, parpadea y mueve los labios. Usa los paquetes de '
+                                    'Infinito Avatares (formato Muse, compatible con la $infinitoAvatarsVersion).',
                                     style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant),
                                   ),
                                 ],
@@ -371,6 +376,9 @@ class _AvatarStatesScreenState extends State<AvatarStatesScreen> {
   AvatarPack get a => widget.pack;
   final _store = AppAvatars.instance.store;
 
+  /// Para volver a ver un estado propio al tocarlo.
+  final _replay = <String, int>{};
+
   Future<void> _setClip(String s, {bool dark = false}) async {
     final files = await FilePicker.pickFiles(
       dialogTitle: 'Clip para «${avatarStateLabel[s]}»',
@@ -392,6 +400,136 @@ class _AvatarStatesScreenState extends State<AvatarStatesScreen> {
     await AppAvatars.instance.refresh();
     if (mounted) setState(() {});
   }
+
+  Future<void> _guard(Future<void> Function() job) async {
+    try {
+      await job();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('$e'.replaceFirst('FormatException: ', '').replaceFirst('Bad state: ', ''))));
+      }
+    }
+    await AppAvatars.instance.refresh();
+    if (mounted) setState(() {});
+  }
+
+  /// Crear o cambiar un estado propio (sin IA: lo anima Herrero).
+  Future<void> _editCustom([CustomState? c]) async {
+    final r = await showDialog<_CustomSpec>(context: context, builder: (_) => _CustomStateDialog(initial: c));
+    if (r == null) return;
+    await _guard(() async {
+      await _store.saveCustom(a,
+          id: c?.id ?? '',
+          name: r.name,
+          kind: r.kind,
+          description: r.description,
+          action: r.action,
+          motion: r.motion,
+          triggers: r.triggers);
+    });
+  }
+
+  Future<void> _customClip(CustomState c) async {
+    final files = await FilePicker.pickFiles(
+      dialogTitle: 'Clip para «${c.name}»',
+      type: FileType.custom,
+      allowedExtensions: const ['gif', 'webp', 'mp4', 'webm'],
+    );
+    if (files.isEmpty) return;
+    await _guard(() async => _store.setCustomClip(a, c.id, files.first.name, await files.first.readAsBytes()));
+  }
+
+  Future<void> _deleteCustom(CustomState c) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('¿Borrar «${c.name}»?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Borrar')),
+        ],
+      ),
+    );
+    if (ok == true) await _guard(() => _store.removeCustom(a, c.id));
+  }
+
+  Future<void> _markFace() async {
+    final p = a.file(a.still);
+    if (p == null || !File(p).existsSync()) return;
+    final img = await faceSquareImage(p);
+    if (img == null || !mounted) return;
+    final f = await showDialog<FaceMarks>(context: context, builder: (_) => FaceMarkDialog(image: img, initial: a.face));
+    if (f != null) await _guard(() => _store.setFace(a, f));
+  }
+
+  Widget _faceCard(TextTheme t, ColorScheme cs) {
+    final f = a.face;
+    final hasStill = a.still.isNotEmpty;
+    return Card(
+      child: ListTile(
+        key: const ValueKey('avatar-cara'),
+        leading: const Icon(Icons.face_retouching_natural, size: 36),
+        title: const Text('Ojos y boca'),
+        subtitle: Text(f == null
+            ? (hasStill
+                ? 'Sin marcar: el avatar no parpadea ni mueve los labios. Márcalos aquí o deja que Infinito '
+                    'Avatares los detecte.'
+                : 'Hace falta una imagen fija para marcarlos.')
+            : 'Parpadea y mueve los labios al pensar y al terminar '
+                '(${f.source == 'manual' ? 'marcados a mano' : 'detectados por Infinito'}).'),
+        trailing: a.fromInfinito || !hasStill
+            ? null
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    key: const ValueKey('avatar-cara-marcar'),
+                    tooltip: 'Marcar los ojos y la boca',
+                    icon: const Icon(Icons.touch_app_outlined),
+                    onPressed: _markFace,
+                  ),
+                  if (f != null)
+                    IconButton(
+                      tooltip: 'Quitar',
+                      icon: const Icon(Icons.remove_circle_outline),
+                      onPressed: () => _guard(() => _store.setFace(a, null)),
+                    ),
+                ],
+              ),
+      ),
+    );
+  }
+
+  Widget _customTile(CustomState c) => Card(
+        child: ListTile(
+          key: ValueKey('avatar-propio-${c.id}'),
+          leading: AnimatedAvatar(key: ValueKey('ver-${c.id}-${_replay[c.id] ?? 0}'), pack: a, state: c.state, size: 56),
+          title: Text(c.name),
+          subtitle: Text([
+            customKinds[c.kind] ?? c.kind,
+            customMotions[c.motion]?.label ?? c.motion,
+            if (c.clip.isNotEmpty) c.clip else if (c.pose.isNotEmpty) 'pose de la IA',
+            if (c.triggers.isNotEmpty) 'palabras: ${c.triggers.join(', ')}',
+          ].join(' · ')),
+          onTap: () => setState(() => _replay[c.id] = (_replay[c.id] ?? 0) + 1),
+          trailing: a.fromInfinito
+              ? null
+              : PopupMenuButton<String>(
+                  tooltip: 'Opciones',
+                  onSelected: (v) => switch (v) {
+                    'edit' => _editCustom(c),
+                    'clip' => _customClip(c),
+                    _ => _deleteCustom(c),
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'edit', child: Text('Cambiar')),
+                    PopupMenuItem(value: 'clip', child: Text('Poner un clip')),
+                    PopupMenuItem(value: 'delete', child: Text('Borrar')),
+                  ],
+                ),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -441,10 +579,210 @@ class _AvatarStatesScreenState extends State<AvatarStatesScreen> {
                       ),
               ),
             ),
+          const SizedBox(height: 8),
+          _faceCard(t, cs),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 12, 4, 4),
+            child: Row(
+              children: [
+                Expanded(child: Text('Escenas y estados de ánimo propios', style: t.titleSmall)),
+                if (!a.fromInfinito)
+                  TextButton.icon(
+                    key: const ValueKey('avatar-propio-nuevo'),
+                    onPressed: () => _editCustom(),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Nuevo'),
+                  ),
+              ],
+            ),
+          ),
+          Text(
+            'Salen cuando tu petición nombra alguna de sus palabras clave (fiesta, cansado, gracias…), en lugar de '
+            '«¡hecho!». Herrero los anima con su movimiento; la pose dibujada por IA se hace en Infinito Avatares. '
+            'Toca uno para verlo.',
+            style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+          ),
+          for (final c in a.custom) _customTile(c),
         ],
       ),
     );
   }
+}
+
+class _CustomSpec {
+  _CustomSpec(this.name, this.kind, this.description, this.action, this.motion, this.triggers);
+  final String name, kind, description, action, motion;
+  final List<String> triggers;
+}
+
+/// Datos de un estado propio, como en el editor de Infinito Avatares.
+class _CustomStateDialog extends StatefulWidget {
+  const _CustomStateDialog({this.initial});
+  final CustomState? initial;
+  @override
+  State<_CustomStateDialog> createState() => _CustomStateDialogState();
+}
+
+class _CustomStateDialogState extends State<_CustomStateDialog> {
+  late final _name = TextEditingController(text: widget.initial?.name ?? '');
+  late final _desc = TextEditingController(text: widget.initial?.description ?? '');
+  late final _action = TextEditingController(text: widget.initial?.action ?? '');
+  late final _trig = TextEditingController(
+      text: (widget.initial?.triggers ?? const []).where((w) => w != widget.initial?.name.toLowerCase()).join(', '));
+  late String _kind = widget.initial?.kind ?? 'animo';
+  late String _motion = widget.initial?.motion ?? 'auto';
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.initial == null ? 'Nuevo estado propio' : 'Cambiar «${widget.initial!.name}»'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final e in customKinds.entries)
+                ChoiceChip(label: Text(e.value), selected: _kind == e.key, onSelected: (_) => setState(() => _kind = e.key)),
+            ]),
+            TextField(
+              key: const ValueKey('propio-nombre'),
+              controller: _name,
+              autofocus: widget.initial == null,
+              maxLength: 60,
+              decoration: const InputDecoration(labelText: 'Nombre', hintText: 'Alegre, Cansado, De fiesta…'),
+            ),
+            TextField(
+              controller: _desc,
+              maxLength: 400,
+              maxLines: 2,
+              decoration: const InputDecoration(labelText: 'Descripción (qué quieres ver)'),
+            ),
+            TextField(
+              controller: _action,
+              maxLength: 600,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                  labelText: 'Acción a representar (opcional)', helperText: 'Ayuda a elegir el movimiento'),
+            ),
+            DropdownButtonFormField<String>(
+              initialValue: _motion,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Movimiento'),
+              items: [
+                const DropdownMenuItem(value: 'auto', child: Text('Automático (según la descripción)')),
+                for (final e in customMotions.entries) DropdownMenuItem(value: e.key, child: Text(e.value.label)),
+              ],
+              onChanged: (v) => setState(() => _motion = v ?? 'auto'),
+            ),
+            TextField(
+              key: const ValueKey('propio-palabras'),
+              controller: _trig,
+              decoration: const InputDecoration(
+                  labelText: 'Palabras clave (separadas por comas)', helperText: 'El nombre también cuenta'),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
+        FilledButton(
+          key: const ValueKey('propio-guardar'),
+          onPressed: () => Navigator.pop(
+            context,
+            _CustomSpec(_name.text, _kind, _desc.text, _action.text, _motion,
+                _trig.text.split(',').map((w) => w.trim()).where((w) => w.isNotEmpty).toList()),
+          ),
+          child: Text(widget.initial == null ? 'Crear' : 'Guardar'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Marcar a mano los ojos y la boca: tres toques sobre la imagen (ojo
+/// izquierdo, ojo derecho y boca), como «Cara» en Infinito Avatares.
+class FaceMarkDialog extends StatefulWidget {
+  const FaceMarkDialog({super.key, required this.image, this.initial});
+  final ui.Image image;
+  final FaceMarks? initial;
+  @override
+  State<FaceMarkDialog> createState() => _FaceMarkDialogState();
+}
+
+class _FaceMarkDialogState extends State<FaceMarkDialog> {
+  late final List<Offset> _pts = widget.initial == null
+      ? []
+      : [
+          Offset(widget.initial!.lx, widget.initial!.ly),
+          Offset(widget.initial!.rx, widget.initial!.ry),
+          Offset(widget.initial!.mx, widget.initial!.my),
+        ];
+  static const _labels = ['el ojo izquierdo (en la imagen)', 'el ojo derecho', 'el centro de la boca'];
+
+  FaceMarks? get _marks {
+    if (_pts.length < 3) return null;
+    var l = _pts[0], r = _pts[1];
+    if (l.dx > r.dx) (l, r) = (r, l);
+    final f = FaceMarks(lx: l.dx, ly: l.dy, rx: r.dx, ry: r.dy, mx: _pts[2].dx, my: _pts[2].dy);
+    return f.valid ? f : null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const side = 280.0;
+    final m = _marks;
+    return AlertDialog(
+      title: const Text('Ojos y boca'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(_pts.length < 3 ? 'Toca ${_labels[_pts.length]}.' : (m == null ? 'Los puntos no encajan: vuelve a empezar.' : 'Listo.')),
+          const SizedBox(height: 8),
+          GestureDetector(
+            key: const ValueKey('cara-imagen'),
+            onTapUp: (d) => setState(() {
+              if (_pts.length >= 3) _pts.clear();
+              _pts.add(Offset((d.localPosition.dx / side).clamp(0, 1), (d.localPosition.dy / side).clamp(0, 1)));
+            }),
+            child: SizedBox(
+              width: side,
+              height: side,
+              child: CustomPaint(
+                foregroundPainter: _MarksPainter(_pts),
+                child: RawImage(image: widget.image, width: side, height: side, fit: BoxFit.fill),
+              ),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => setState(_pts.clear), child: const Text('Empezar de nuevo')),
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
+        FilledButton(
+          onPressed: m == null ? null : () => Navigator.pop(context, m),
+          child: const Text('Guardar'),
+        ),
+      ],
+    );
+  }
+}
+
+class _MarksPainter extends CustomPainter {
+  _MarksPainter(this.pts);
+  final List<Offset> pts;
+  @override
+  void paint(Canvas canvas, Size size) {
+    const cols = [Color(0xFF36A2EB), Color(0xFF36A2EB), Color(0xFFFF6384)];
+    for (var i = 0; i < pts.length && i < 3; i++) {
+      final c = Offset(pts[i].dx * size.width, pts[i].dy * size.height);
+      canvas.drawCircle(c, 7, Paint()..color = Colors.white);
+      canvas.drawCircle(c, 5, Paint()..color = cols[i]);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MarksPainter old) => true;
 }
 
 /// Recorta la imagen en un cuadrado (en retratos, centrado algo arriba, como

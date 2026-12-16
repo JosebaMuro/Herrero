@@ -2,6 +2,8 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
@@ -9,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../ai/remote_core.dart';
 import 'avatar_activity.dart';
+import 'avatar_face.dart';
 import 'avatar_motion.dart';
 import 'avatar_pack.dart';
 
@@ -43,6 +46,14 @@ class AppAvatars {
   static const _kOn = 'avatar.enabled';
 
   Future<void> load() async {
+    // estados propios del avatar elegido cuando la conversación los nombra
+    final act = AvatarActivity.instance;
+    act.moodFor = (text) => moodState(chosen.value, text);
+    act.moodDuration = (state) {
+      final c = chosen.value?.customState(state);
+      final secs = motionSeconds(state, motion: c?.motion ?? '');
+      return Duration(milliseconds: (math.max(2.4, secs) * 1000).round());
+    };
     try {
       final sp = await SharedPreferences.getInstance();
       key = sp.getString(_kKey) ?? '';
@@ -118,15 +129,22 @@ class _AnimatedAvatarState extends State<AnimatedAvatar> with SingleTickerProvid
   @override
   void didUpdateWidget(AnimatedAvatar old) {
     super.didUpdateWidget(old);
-    if (old.state != widget.state) _restart();
+    if (old.state != widget.state || old.pack != widget.pack) _restart();
   }
+
+  CustomState? get _custom => widget.pack?.customState(widget.state);
+
+  /// Movimiento del estado propio ('' en los de Muse).
+  String get _motion => widget.state.startsWith('x-') ? (_custom?.motion ?? 'calma') : '';
+
+  double get _seconds => motionSeconds(widget.state, motion: _motion);
 
   void _restart() {
     if (!AnimatedAvatar.animate) {
       _c.value = motionOnce(widget.state) ? 1 : .25;
       return;
     }
-    _c.duration = Duration(milliseconds: (motionSeconds(widget.state) * 1000).round());
+    _c.duration = Duration(milliseconds: (_seconds * 1000).round());
     if (motionOnce(widget.state)) {
       _c.forward(from: 0).then((_) {
         if (mounted) widget.onOnceDone?.call();
@@ -177,7 +195,15 @@ class _AnimatedAvatarState extends State<AnimatedAvatar> with SingleTickerProvid
       // el clip ya trae su movimiento
       return ClipRRect(borderRadius: radius, child: _image(p!.file(clip), cs));
     }
-    final still = _image(p?.file(p.still), cs);
+    // los estados propios con pose de la IA la animan a ella; si no, la fija
+    final pose0 = _custom?.pose ?? '';
+    final usePose = pose0.isNotEmpty && p!.file(pose0) != null && File(p.file(pose0)!).existsSync();
+    final stillPath = usePose ? p.file(pose0) : p?.file(p.still);
+    final face = usePose ? null : p?.face;
+    final live = AnimatedAvatar.animate && face != null && stillPath != null && File(stillPath).existsSync();
+    final still = live ? null : _image(stillPath, cs);
+    final motion = _motion;
+    final secs = _seconds;
     return SizedBox(
       width: s,
       height: s,
@@ -185,9 +211,17 @@ class _AnimatedAvatarState extends State<AnimatedAvatar> with SingleTickerProvid
         animation: _c,
         builder: (_, _) {
           final t = _c.value;
-          final pose = motionPose(widget.state, t);
+          final pose = motionPose(widget.state, t, motion: motion);
+          Widget img = still ?? const SizedBox.shrink();
+          if (live) {
+            // ojos y boca vivos (Infinito Avatares 1.12.0.a)
+            final (open, mouth) = motion.isEmpty
+                ? expressionAt(widget.state, t * secs, secs)
+                : customExpression(motion, t * secs, secs);
+            img = FaceStill(path: stillPath, face: face, open: open, mouth: mouth, size: s, fallback: _default(cs));
+          }
           return CustomPaint(
-            foregroundPainter: AvatarOverlayPainter(widget.state, t, cs.primary),
+            foregroundPainter: AvatarOverlayPainter(widget.state, t, cs.primary, motion: motion),
             child: ClipRRect(
               borderRadius: radius,
               child: ColoredBox(
@@ -198,7 +232,7 @@ class _AnimatedAvatarState extends State<AnimatedAvatar> with SingleTickerProvid
                     offset: Offset(pose.dx * s, pose.dy * s),
                     child: Transform.rotate(
                       angle: pose.rot,
-                      child: Transform.scale(scale: pose.scale, child: still),
+                      child: Transform.scale(scale: pose.scale, child: img),
                     ),
                   ),
                 ),
@@ -214,10 +248,13 @@ class _AnimatedAvatarState extends State<AnimatedAvatar> with SingleTickerProvid
 /// Adornos de cada estado (como los de Infinito): bocadillo con puntos,
 /// satélites, chispas, confeti y anillo.
 class AvatarOverlayPainter extends CustomPainter {
-  AvatarOverlayPainter(this.state, this.t, this.accent);
+  AvatarOverlayPainter(this.state, this.t, this.accent, {this.motion = ''});
   final String state;
   final double t;
   final Color accent;
+
+  /// Movimiento de un estado propio (`x-<id>`).
+  final String motion;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -245,6 +282,75 @@ class AvatarOverlayPainter extends CustomPainter {
     }
 
     const gold = Color(0xFFFFD65A);
+    void tint(Color c, double a) =>
+        canvas.drawRect(Offset.zero & size, Paint()..color = c.withValues(alpha: a.clamp(0.0, 1.0)));
+    void heart(double fx, double fy, double fr, double a, Color c) {
+      final cx = fx * n, cy = fy * n, r = fr * n;
+      final path = Path()
+        ..moveTo(cx, cy + r)
+        ..cubicTo(cx - 1.6 * r, cy - .1 * r, cx - .7 * r, cy - 1.3 * r, cx, cy - .45 * r)
+        ..cubicTo(cx + .7 * r, cy - 1.3 * r, cx + 1.6 * r, cy - .1 * r, cx, cy + r)
+        ..close();
+      canvas.drawPath(path, Paint()..color = c.withValues(alpha: a.clamp(0.0, 1.0)));
+    }
+
+    void confetti() {
+      const cols = [Color(0xFFFF6384), Color(0xFFFFCD56), Color(0xFF4BC0C0), Color(0xFF36A2EB), Color(0xFF9966FF)];
+      for (var k = 0; k < 26; k++) {
+        final x = (k * .381966 + .05) % 1;
+        final y = ((t * 1.3 + k * .137) % 1.2) - .1;
+        final c = k % 6 == 5 ? accent : cols[k % 5];
+        canvas.drawRect(Rect.fromLTWH((x + .02 * math.sin(10 * t + k)) * n, y * n, .03 * n, .045 * n), p..color = c);
+      }
+    }
+
+    if (state.startsWith('x-')) {
+      // adornos de los estados propios (customMotions de Infinito)
+      switch (motion) {
+        case 'alegria':
+          for (var k = 0; k < 4; k++) {
+            final ph = (t + k / 4) % 1;
+            star(.2 + .6 * (k % 2), .25 + .12 * (k ~/ 2), .04 * (1 - ph) + .01, 1 - ph, gold);
+          }
+        case 'tristeza':
+          tint(const Color(0xFF28468C), .18);
+          for (var k = 0; k < 14; k++) {
+            final x = (k * .381966 + .03) % 1;
+            final y = ((t * 1.6 + k * .173) % 1.1) - .1;
+            canvas.drawRect(Rect.fromLTWH(x * n, y * n, .006 * n, .05 * n), p..color = const Color(0xFFAAC8FF));
+          }
+        case 'enfado':
+          tint(const Color(0xFFC81E1E), .12 + .08 * math.sin(2 * math.pi * t).abs());
+        case 'sorpresa':
+          if (t < .5) ring(.5, .5, .25 + .5 * t, 1 - 2 * t, Colors.white);
+        case 'calma':
+          ring(.5, .5, .44 + .02 * math.sin(2 * math.pi * t), .35, const Color(0xFFBEE6FF));
+        case 'amor':
+          for (var k = 0; k < 5; k++) {
+            final ph = (t + k / 5) % 1;
+            heart(.15 + .7 * ((k * .618) % 1), .9 - .8 * ph, .045, 1 - ph, const Color(0xFFEB3C6E));
+          }
+        case 'miedo':
+          tint(const Color(0xFF0A0A1E), .28);
+        case 'orgullo':
+          star(.78, .2, .07 * math.sin(math.pi * t).abs(), 1, const Color(0xFFFFF0A0));
+        case 'cansancio':
+          tint(const Color(0xFF141428), .15);
+          for (var k = 0; k < 3; k++) {
+            final ph = (t + k / 3) % 1;
+            disc(.72 + .12 * ph, .3 - .2 * ph, .012 + .02 * ph, 1 - ph, const Color(0xFFE6E6FF));
+          }
+        case 'fiesta':
+          confetti();
+        case 'pensativo':
+          disc(.80, .17, .085, .92, Colors.white);
+          for (var k = 0; k < 3; k++) {
+            final ph = math.max(0.0, math.sin(2 * math.pi * (t - k * .15)));
+            disc(.745 + k * .055, .17 - .02 * ph, .018, .5 + .5 * ph, accent);
+          }
+      }
+      return;
+    }
     switch (state) {
       case 'waking':
         if (t < .5) ring(.5, .5, .30 + .25 * t, 1 - 2 * t, accent);
@@ -267,13 +373,7 @@ class AvatarOverlayPainter extends CustomPainter {
           star(.5 + r * math.cos(a), .55 - r * math.sin(a) * .9, .07 * (1 - ph) + .02, 1 - ph, gold);
         }
       case 'milestone_level_up':
-        const cols = [Color(0xFFFF6384), Color(0xFFFFCD56), Color(0xFF4BC0C0), Color(0xFF36A2EB), Color(0xFF9966FF)];
-        for (var k = 0; k < 26; k++) {
-          final x = (k * .381966 + .05) % 1;
-          final y = ((t * 1.3 + k * .137) % 1.2) - .1;
-          final c = k % 6 == 5 ? accent : cols[k % 5];
-          canvas.drawRect(Rect.fromLTWH((x + .02 * math.sin(10 * t + k)) * n, y * n, .03 * n, .045 * n), p..color = c);
-        }
+        confetti();
         if (t < .45) ring(.5, .5, .2 + .6 * t, 1 - t / .45, gold);
       case 'connecting':
         ring(.5, .5, .44, .35 + .35 * math.sin(4 * math.pi * t).abs(), accent);
@@ -281,7 +381,8 @@ class AvatarOverlayPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(AvatarOverlayPainter old) => old.t != t || old.state != state || old.accent != accent;
+  bool shouldRepaint(AvatarOverlayPainter old) =>
+      old.t != t || old.state != state || old.accent != accent || old.motion != motion;
 }
 
 /// El avatar de la IA, vivo: cambia de estado con lo que hace Herrero
@@ -325,7 +426,8 @@ class _LiveAvatarState extends State<LiveAvatar> {
           : ValueListenableBuilder<AvatarPack?>(
               valueListenable: app.chosen,
               builder: (_, pack, _) => Tooltip(
-                message: '${pack?.name ?? 'Herrero'}: ${avatarStateLabel[_state] ?? _state}',
+                message: '${pack?.name ?? 'Herrero'}: '
+                    '${avatarStateLabel[_state] ?? pack?.customState(_state)?.name ?? _state}',
                 child: InkWell(
                   key: const ValueKey('live-avatar'),
                   onTap: widget.onTap,
@@ -344,3 +446,127 @@ class _LiveAvatarState extends State<LiveAvatar> {
     );
   }
 }
+
+/// Imagen fija del avatar con los ojos y la boca vivos: la misma deformación
+/// que Infinito Avatares 1.12.0.a, en un cuadrado de 256 px. Los fotogramas se
+/// guardan por apertura (en pasos) para no rehacerlos a cada tic.
+class FaceStill extends StatefulWidget {
+  const FaceStill({
+    super.key,
+    required this.path,
+    required this.face,
+    required this.open,
+    required this.mouth,
+    required this.size,
+    required this.fallback,
+  });
+  final String path;
+  final FaceMarks face;
+  final double open, mouth, size;
+  final Widget fallback;
+
+  @override
+  State<FaceStill> createState() => _FaceStillState();
+}
+
+class _FaceBase {
+  _FaceBase(this.rgba, this.image);
+  final Uint8List rgba;
+  final ui.Image image;
+  final frames = <int, ui.Image>{};
+  final pending = <int>{};
+}
+
+class _FaceStillState extends State<FaceStill> {
+  static final _bases = <String, Future<_FaceBase?>>{};
+  _FaceBase? _base;
+  ui.Image? _last;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(FaceStill old) {
+    super.didUpdateWidget(old);
+    if (old.path != widget.path) _load();
+  }
+
+  String get _key {
+    final f = File(widget.path);
+    final m = f.existsSync() ? f.lastModifiedSync().millisecondsSinceEpoch : 0;
+    return '${widget.path}|$m';
+  }
+
+  void _load() {
+    _base = null;
+    _last = null;
+    _bases.putIfAbsent(_key, () => _decodeFace(widget.path)).then((b) {
+      if (mounted) setState(() => _base = b);
+    });
+  }
+
+  // 11 pasos de ojos × 21 de boca como mucho
+  static int _q(double open, double mouth) => (open.clamp(0.0, 1.0) * 10).round() * 32 + (mouth.clamp(0.0, 1.0) * 20).round();
+
+  ui.Image? _frame(_FaceBase b) {
+    final k = _q(widget.open, widget.mouth);
+    if (k == _q(1, 0)) return b.image;
+    final f = b.frames[k];
+    if (f != null) return f;
+    if (b.pending.add(k)) {
+      final open = (k ~/ 32) / 10, mouth = (k % 32) / 20;
+      final px = faceFrame(b.rgba, faceSize, widget.face, open, mouth);
+      ui.decodeImageFromPixels(px, faceSize, faceSize, ui.PixelFormat.rgba8888, (img) {
+        b.frames[k] = img;
+        b.pending.remove(k);
+        if (mounted) setState(() {});
+      });
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final b = _base;
+    if (b == null) {
+      return Image.file(File(widget.path), width: widget.size, height: widget.size, fit: BoxFit.cover,
+          gaplessPlayback: true, errorBuilder: (_, _, _) => widget.fallback);
+    }
+    final img = _frame(b) ?? _last ?? b.image;
+    _last = img;
+    return RawImage(image: img, width: widget.size, height: widget.size, fit: BoxFit.cover, filterQuality: FilterQuality.medium);
+  }
+}
+
+/// Recorta la imagen en cuadrado como Infinito (en retratos, algo arriba) y
+/// la deja en RGBA de [faceSize] px.
+Future<_FaceBase?> _decodeFace(String path) async {
+  try {
+    final codec = await ui.instantiateImageCodec(await File(path).readAsBytes());
+    final img = (await codec.getNextFrame()).image;
+    final w = img.width.toDouble(), h = img.height.toDouble();
+    final side = math.min(w, h);
+    final x0 = (w - side) / 2, y0 = h > w ? (h - side) / 5 : 0.0;
+    final rec = ui.PictureRecorder();
+    ui.Canvas(rec).drawImageRect(
+      img,
+      Rect.fromLTWH(x0, y0, side, side),
+      Rect.fromLTWH(0, 0, faceSize.toDouble(), faceSize.toDouble()),
+      Paint()..filterQuality = FilterQuality.high,
+    );
+    final sq = await rec.endRecording().toImage(faceSize, faceSize);
+    img.dispose();
+    final data = await sq.toByteData(format: ui.ImageByteFormat.rawStraightRgba);
+    if (data == null) return null;
+    return _FaceBase(data.buffer.asUint8List(), sq);
+  } catch (_) {
+    return null;
+  }
+}
+
+
+/// La imagen fija en el cuadrado en que se marcan los ojos y la boca.
+Future<ui.Image?> faceSquareImage(String path) async => (await _decodeFace(path))?.image;
