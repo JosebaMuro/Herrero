@@ -1,5 +1,33 @@
 # Historial de versiones
 
+## 4.4.0-c (2026-12-16)
+
+Corrección de la 4.4.0: **avatares al día con Infinito Avatares 1.13.0.b** (antes 1.9.0.a).
+
+- **Escenas y estados de ánimo propios** (Infinito Avatares 1.10.0.a): Herrero lee los `custom_states`
+  de los paquetes (nombre, tipo, descripción, acción, movimiento, palabras clave, clip
+  `animations/x-<id>` y pose `poses/<id>.png`), los importa, copia y exporta sin perder nada. Cuando tu
+  petición nombra sus palabras clave («pérgola para el **cumpleaños**…»), al terminar el avatar enseña
+  ese estado en lugar de «¡hecho!». Se animan con los 12 movimientos de Infinito (alegría, tristeza,
+  enfado, sorpresa, calma, amor, miedo, orgullo, cansancio, fiesta, pensativo, escena) y sus adornos,
+  también sin clip, sobre la pose de la IA si la trae.
+- En **Estados y clips** se pueden **crear, cambiar y borrar** estados propios sin IA (el movimiento se
+  elige solo por la descripción, como en Infinito) y ponerles un clip; la pose con IA se sigue haciendo
+  en Infinito Avatares.
+- **Parpadeo y labios** (Infinito Avatares 1.12.0.a): con los ojos y la boca del paquete (`face`), el
+  avatar parpadea y mueve los labios en directo sobre la imagen fija, con la misma deformación que
+  Infinito (párpado que baja con su piel, boca que se abre con hueco y dientes): habla al pensar y al
+  crear, sonríe al terminar, abre los ojos al despertar. Se pueden **marcar a mano** con tres toques.
+- El manifiesto conserva los campos que Herrero no usa (`rev`, los de versiones futuras) al guardar y
+  exportar. Comprobado en los dos sentidos con Infinito Avatares 1.13.0.b.
+- TUI: `--avatares` enseña los estados propios y si el avatar parpadea y habla.
+- **La IA habla** (voz de Infinito Avatares 1.12.0.a): al terminar de entender tu petición dice en voz
+  alta lo que va a dibujar, con la voz del endpoint de IA (FreeLLMAPI, `/v1/audio/speech`) o, si no la
+  da, la del sistema en el PC (Windows; en Linux con espeak-ng). Con los ojos y la boca marcados, el
+  avatar mueve los labios al ritmo del audio. Botón **Escuchar** en «Lo que voy a dibujar»; en
+  Ajustes → Avatares animados: activar o quitar la voz, elegir voz (alloy, nova, onyx…) y **Probar la
+  voz**. La app lleva ahora un reproductor de audio (audioplayers; en Linux usa GStreamer).
+
 ## 4.4.0-b (2026-12-14)
 
 Corrección de la 4.4.0:

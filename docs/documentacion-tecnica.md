@@ -473,7 +473,7 @@ no tener varios documentos en memoria. `buildPdf` (proyecto completo) usa todos 
 ### 9.1 Avatares animados (`avatar/`, v4.4.0-b)
 
 Compatibles con **Infinito Avatares** (JosebaMuro/9000-tokens, `avatar.go`, `avatar_anim.go`,
-`avatarVersion` 1.9.0.a / Infinito 1.10.0).
+`avatarVersion` 1.13.0.b desde v4.4.0-c; la primera integración, v4.4.0-b, era la 1.9.0.a).
 
 - `avatar/avatar_pack.dart` (Dart puro, app y TUI): paquete Muse en `<datos>/avatares/<id>/`
   (`avatar.json` con `format: muse-avatar`, `version: 1`, `still`, `states`, `dark`, `source`,
@@ -505,14 +505,54 @@ Compatibles con **Infinito Avatares** (JosebaMuro/9000-tokens, `avatar.go`, `ava
 - Compatibilidad comprobada: un avatar creado y exportado por Infinito Avatares 1.10.0 (GIF) se
   importa con `herrero-tui --importar-avatar`, y el ZIP que exporta Herrero lo importa Infinito
   (`POST /app/upload/avatar`, `mode=import`).
-- Pruebas: `test/avatar_test.dart` y `test/avatars_screen_test.dart` (`HERRERO_OUT=<carpeta>` guarda
-  una captura de la pantalla).
+- **Estados propios** (Infinito 1.10.0.a, `avatar_custom.go`): `CustomState` (`custom_states` del
+  manifiesto: `id`, `name`, `kind` animo/sentimiento/situacion/escena, `description`, `action`, `motion`,
+  `triggers`, `clip` = `animations/x-<id>.<ext>`, `pose` = `poses/<id>.png`); estado `x-<id>`,
+  `AvatarPack.clip('x-<id>')` y `customState`. Importación: solo los de id válido y con su clip en el
+  paquete (`poses/` va con su avatar en `_groupKey`). `AvatarStore.saveCustom` (sin IA; motion `auto` →
+  `guessCustomMotion`, palabras con `cleanTriggers`), `setCustomClip`, `removeCustom`. Movimientos:
+  `customMotions` y `customMotionPose` en `avatar_motion.dart`, adornos en `AvatarOverlayPainter`
+  (`motion`). Se juegan una vez (`motionOnce`). `moodState(pack, texto)` = `avMood` de Infinito
+  (palabras enteras o comienzos, sin tildes; Herrero anima también los que no tienen clip);
+  `AvatarActivity.hear(texto)` (home_screen al pedir) y `moodFor`/`moodDuration` (los pone
+  `AppAvatars.load`): al acabar bien se ve `x-<id>` en lugar de `milestone_level_up`.
+- **Cara** (Infinito 1.12.0.a, `avatar_face.go` y `lf*` de su GUI): `FaceMarks` (`face`: `lx ly rx ry mx my`
+  en fracciones del cuadrado de `squareBase`, `source` detectada/manual; `valid` como Infinito) y
+  `face_checked`. `avatar/avatar_face.dart`: `blinkEye`, `openMouth`, `faceFrame` (RGBA de 256 px, Dart
+  puro). `expressionAt`/`customExpression`/`blinkAt`/`talkAt` en `avatar_motion.dart`. `FaceStill`
+  (avatar_view) recorta la fija como `squareBase` (retratos: `(h-side)/5`), cachea fotogramas por
+  apertura (11 × 21 pasos) con `decodeImageFromPixels`. Solo sobre la imagen fija (no sobre poses).
+  No hay detección de caras en Herrero (se conserva la del paquete); `setFace` para marcarla a mano
+  (`FaceMarkDialog`).
+- Campos desconocidos del manifiesto: `AvatarPack.extra`, se reescriben al guardar y exportar; `rev`.
+- **Voz** (Infinito 1.12.0.a, `avatar_voice.go` y `avSpeak`/`lfLevel`): `avatar/avatar_voice.dart` (Dart
+  puro): `cleanSpeech` (port exacto), `remoteSpeech` (`POST /v1/audio/speech` con `input`, `voice`,
+  `response_format: wav`), `systemSpeech` (Windows: PowerShell + System.Speech a WAV, texto por
+  archivo; Linux: `espeak-ng`/`espeak -v es -w`), `speechEnvelope` (WAV PCM 8/16/24/32 bits o float →
+  apertura de boca cada 20 ms con `(rms − 0,012) × 7`, la escala del `AnalyserNode` de Infinito).
+  `avatar/avatar_speaker.dart`: `AvatarSpeech` (prefs `avatar.voz`, de serie activada, y
+  `avatar.voz.nombre`), `say(texto, force)`: fuente (`DefaultSpeechSource`: endpoint si `usable`, si no
+  la del sistema) → `AudioSpeechPlayer` (paquete `audioplayers`, archivo temporal y
+  `DeviceFileSource`) → `level` a 30 Hz (sube rápido, baja despacio; con mp3, `talkAt`). Termina con
+  `onPlayerComplete` o por la duración del WAV. `AnimatedAvatar(voice: true)` (LiveAvatar y la vista
+  previa de Ajustes): al hablar con cara usa la fija con `FaceStill` y la boca = `level × 0,85`, y
+  mueve un poco la cabeza. `UnderstandScreen` habla al acabar `_startAi` («Voy a dibujar …» con
+  `summaryText`) y tiene «Escuchar». `AvatarSpeech.auto` es false en `flutter test`. Linux necesita
+  `libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev` para compilar; el .deb saca las dependencias
+  con `ldd`. La TUI no habla.
+- Compatibilidad 1.13.0.b comprobada: avatar con estado propio y cara creado y exportado por Infinito
+  (`CreateAvatarFromImage` + `GenerateCustomState` + `ExportAvatar`) → `herrero-tui
+  --importar-avatar`; ZIP de Herrero con estado propio y cara manual → `ImportAvatarPath` de Infinito
+  (conserva los dos estados y la cara `manual`).
+- Pruebas: `test/avatar_test.dart`, `test/avatar_infinito_113_test.dart`, `test/avatar_voice_test.dart` y
+  `test/avatars_screen_test.dart` (`HERRERO_OUT=<carpeta>` guarda una captura de la pantalla; con
+  `HERRERO_FACE=<foto>` también la de la cara viva).
 
 ## 10. Plataformas, compilación y publicación
 
 - `flutter pub get`, `python3 scripts/ort_runtime.py <android|windows|linux|ios>`, `flutter build …`.
 - Linux: se compila en Ubuntu 22.04 (glibc 2.35) con `clang cmake ninja-build pkg-config
-  libgtk-3-dev`; el paquete lleva `libonnxruntime` 1.20 con el nombre que espera el paquete pub
+  libgtk-3-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev` (GStreamer: reproductor de la voz del avatar); el paquete lleva `libonnxruntime` 1.20 con el nombre que espera el paquete pub
   (`libonnxruntime.so.1.15.1`), `herrero-tui` y el instalador. CUDA: paquete GPU descargable
   (ONNX Runtime 1.20.1 GPU, cudart, cuBLAS, cuDNN 9…) que se precarga al arrancar; al iniciar se
   despierta la gráfica (`nvidia-modprobe`, `cuInit`); `HERRERO_CUDA_MEM_MB` limita cada sesión.

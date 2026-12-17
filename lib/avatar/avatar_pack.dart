@@ -8,15 +8,23 @@
 // (ZIP o archivos sueltos, también los de la comunidad), los exporta igual para
 // que Infinito los lea y puede usar directamente los avatares que haya en la
 // carpeta de Infinito del mismo equipo.
+//
+// Desde Infinito Avatares 1.10.0.a el manifiesto puede traer estados propios
+// (`custom_states`: escenas, situaciones, estados de ánimo y sentimientos, con
+// su clip `animations/x-<id>.<ext>` y su pose `poses/<id>.png`) y desde 1.12.0.a
+// los puntos de la cara (`face`: ojos y boca) para parpadear y mover los labios.
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 
+import 'avatar_motion.dart';
+
 /// Versión del formato y de la compatibilidad con Infinito Avatares.
 const avatarFormat = 'muse-avatar';
-const infinitoAvatarsVersion = '1.9.0.a';
+const infinitoAvatarsVersion = '1.13.0.b';
 
 /// Estados del avatar, en el orden de Muse.
 const avatarStates = [
@@ -84,6 +92,152 @@ String _dir(String p) {
   return i < 0 ? '.' : s.substring(0, i);
 }
 
+/// Tipos de estado propio (Infinito Avatares 1.10.0.a).
+const customKinds = {
+  'animo': 'Estado de ánimo',
+  'sentimiento': 'Sentimiento',
+  'situacion': 'Situación',
+  'escena': 'Escena',
+};
+
+final _customIdRe = RegExp(r'^[a-z0-9][a-z0-9-]{0,40}$');
+bool validCustomId(String id) => _customIdRe.hasMatch(id);
+
+/// Escena, situación, estado de ánimo o sentimiento propio de un avatar,
+/// además de los siete estados de Muse. Su nombre de estado es `x-<id>`.
+class CustomState {
+  CustomState({
+    required this.id,
+    required this.name,
+    this.kind = 'animo',
+    this.description = '',
+    this.action = '',
+    this.motion = 'calma',
+    List<String>? triggers,
+    this.clip = '',
+    this.pose = '',
+  }) : triggers = triggers ?? [];
+
+  String id;
+  String name;
+  String kind;
+  String description;
+
+  /// Acción que representa (el prompt con que Infinito dibuja la pose).
+  String action;
+
+  /// Clave de [customMotions].
+  String motion;
+
+  /// Palabras que lo activan.
+  List<String> triggers;
+
+  /// Clip (`animations/x-<id>.<ext>`) o vacío: entonces se anima la pose o la
+  /// imagen fija con [motion].
+  String clip;
+
+  /// Imagen de la pose dibujada por la IA (`poses/<id>.png`) o vacío.
+  String pose;
+
+  String get state => 'x-$id';
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'kind': kind,
+    if (description.isNotEmpty) 'description': description,
+    if (action.isNotEmpty) 'action': action,
+    'motion': motion,
+    if (triggers.isNotEmpty) 'triggers': triggers,
+    if (clip.isNotEmpty) 'clip': clip,
+    if (pose.isNotEmpty) 'pose': pose,
+  };
+
+  static CustomState? fromJson(Object? o) {
+    if (o is! Map) return null;
+    final id = o['id'];
+    if (id is! String || !validCustomId(id)) return null;
+    String s(String k) => o[k] is String ? o[k] as String : '';
+    return CustomState(
+      id: id,
+      name: s('name').isEmpty ? id : s('name'),
+      kind: customKinds.containsKey(s('kind')) ? s('kind') : 'animo',
+      description: s('description'),
+      action: s('action'),
+      motion: s('motion').isEmpty ? 'calma' : s('motion'),
+      triggers: [
+        if (o['triggers'] is List)
+          for (final t in o['triggers'] as List)
+            if (t is String && t.trim().isNotEmpty) t,
+      ],
+      clip: s('clip'),
+      pose: s('pose'),
+    );
+  }
+}
+
+/// Palabras clave de un estado propio: en minúsculas, sin repetir, de 3
+/// letras o más, 20 como mucho, y el nombre también (como `cleanTriggers`).
+List<String> cleanTriggers(List<String> l, String name) {
+  final seen = <String>{};
+  final out = <String>[];
+  for (var w in [...l, name]) {
+    w = w.trim().toLowerCase();
+    if (w.runes.length < 3 || !seen.add(w) || out.length >= 20) continue;
+    out.add(w.runes.length > 40 ? String.fromCharCodes(w.runes.take(40)) : w);
+  }
+  return out;
+}
+
+/// Ojos y boca del avatar, en fracciones del cuadrado de la imagen fija
+/// (Infinito Avatares 1.12.0.a, `face` en avatar.json).
+class FaceMarks {
+  const FaceMarks({
+    required this.lx,
+    required this.ly,
+    required this.rx,
+    required this.ry,
+    required this.mx,
+    required this.my,
+    this.source = 'manual',
+  });
+
+  final double lx, ly, rx, ry, mx, my;
+
+  /// `detectada` (Infinito la busca sola) o `manual`.
+  final String source;
+
+  /// Distancia entre los ojos.
+  double get iod => math.sqrt((rx - lx) * (rx - lx) + (ry - ly) * (ry - ly));
+
+  bool get valid {
+    for (final v in [lx, ly, rx, ry, mx, my]) {
+      if (v.isNaN || v < 0 || v > 1) return false;
+    }
+    final d = iod;
+    return d > .03 && d < .8 && my > math.min(ly, ry);
+  }
+
+  Map<String, dynamic> toJson() => {'lx': lx, 'ly': ly, 'rx': rx, 'ry': ry, 'mx': mx, 'my': my, 'source': source};
+
+  static FaceMarks? fromJson(Object? o) {
+    if (o is! Map) return null;
+    double? d(String k) => o[k] is num ? (o[k] as num).toDouble() : null;
+    final v = [d('lx'), d('ly'), d('rx'), d('ry'), d('mx'), d('my')];
+    if (v.contains(null)) return null;
+    final f = FaceMarks(
+      lx: v[0]!,
+      ly: v[1]!,
+      rx: v[2]!,
+      ry: v[3]!,
+      mx: v[4]!,
+      my: v[5]!,
+      source: o['source'] is String ? o['source'] as String : 'manual',
+    );
+    return f.valid ? f : null;
+  }
+}
+
 /// Un avatar: manifiesto `avatar.json` y la carpeta donde están sus archivos.
 class AvatarPack {
   AvatarPack({
@@ -96,8 +250,15 @@ class AvatarPack {
     DateTime? created,
     this.dir = '',
     this.fromInfinito = false,
+    List<CustomState>? custom,
+    this.face,
+    this.faceChecked = false,
+    this.rev = 0,
+    Map<String, dynamic>? extra,
   }) : states = states ?? {},
        dark = dark ?? {},
+       custom = custom ?? [],
+       extra = extra ?? {},
        created = created ?? DateTime.now().toUtc();
 
   String id;
@@ -107,6 +268,22 @@ class AvatarPack {
   final Map<String, String> dark;
   String source;
   DateTime created;
+
+  /// Estados propios (`custom_states`, Infinito Avatares 1.10.0.a).
+  final List<CustomState> custom;
+
+  /// Ojos y boca (`face`, Infinito Avatares 1.12.0.a) o null.
+  FaceMarks? face;
+
+  /// Infinito ya buscó la cara (aunque no la encontrara).
+  bool faceChecked;
+
+  /// Cambia cada vez que Infinito lo guarda.
+  int rev;
+
+  /// Campos del manifiesto que Herrero no usa: se conservan al guardar y al
+  /// exportar para no perder nada de versiones nuevas de Infinito.
+  final Map<String, dynamic> extra;
 
   /// Carpeta del avatar (no se guarda en el manifiesto).
   String dir;
@@ -120,6 +297,7 @@ class AvatarPack {
   /// Clip del estado con los respaldos de Muse; vacío si no hay ninguno
   /// (entonces se usa la imagen fija).
   String clip(String state, {bool darkMode = false}) {
+    if (state.startsWith('x-')) return customState(state)?.clip ?? '';
     final seen = <String>{};
     var s = state;
     while (s.isNotEmpty && seen.add(s)) {
@@ -130,6 +308,24 @@ class AvatarPack {
     return '';
   }
 
+  /// Estado propio por su nombre de estado (`x-<id>`) o null.
+  CustomState? customState(String state) {
+    if (!state.startsWith('x-')) return null;
+    final id = state.substring(2);
+    for (final c in custom) {
+      if (c.id == id) return c;
+    }
+    return null;
+  }
+
+  /// Todos los archivos que usa el avatar.
+  Set<String> get files => {
+    still,
+    ...states.values,
+    ...dark.values,
+    for (final c in custom) ...[c.clip, c.pose],
+  }..remove('');
+
   /// Ruta absoluta de un archivo del avatar, sin salir nunca de su carpeta.
   String? file(String rel) {
     if (rel.isEmpty || dir.isEmpty) return null;
@@ -138,7 +334,13 @@ class AvatarPack {
     return '$dir${Platform.pathSeparator}${clean.replaceAll('/', Platform.pathSeparator)}';
   }
 
+  static const _known = {
+    'format', 'version', 'id', 'name', 'still', 'states', 'dark', 'source', 'created', //
+    'rev', 'custom_states', 'face', 'face_checked',
+  };
+
   Map<String, dynamic> toJson() => {
+    ...extra,
     'format': avatarFormat,
     'version': 1,
     'id': id,
@@ -148,6 +350,10 @@ class AvatarPack {
     if (dark.isNotEmpty) 'dark': dark,
     if (source.isNotEmpty) 'source': source,
     'created': created.toUtc().toIso8601String(),
+    if (rev != 0) 'rev': rev,
+    if (custom.isNotEmpty) 'custom_states': [for (final c in custom) c.toJson()],
+    if (face != null) 'face': face!.toJson(),
+    if (faceChecked) 'face_checked': true,
   };
 
   static AvatarPack? fromJson(Map<String, dynamic> j, {String dir = '', bool fromInfinito = false}) {
@@ -168,6 +374,17 @@ class AvatarPack {
       created: DateTime.tryParse((j['created'] as String?) ?? ''),
       dir: dir,
       fromInfinito: fromInfinito,
+      custom: [
+        if (j['custom_states'] is List)
+          for (final c in j['custom_states'] as List) ?CustomState.fromJson(c),
+      ],
+      face: FaceMarks.fromJson(j['face']),
+      faceChecked: j['face_checked'] == true,
+      rev: j['rev'] is num ? (j['rev'] as num).toInt() : 0,
+      extra: {
+        for (final e in j.entries)
+          if (!_known.contains(e.key)) e.key: e.value,
+      },
     );
   }
 }
@@ -201,6 +418,18 @@ class AvatarPack {
   return (states, dark);
 }
 
+/// Quita tildes y eñes (como `asciiFold` de Infinito).
+String asciiFold(String s) {
+  const from = 'áàäâéèëêíìïîóòöôúùüûñçÁÀÄÂÉÈËÊÍÌÏÎÓÒÖÔÚÙÜÛÑÇ';
+  const to = 'aaaaeeeeiiiioooouuuuncaaaaeeeeiiiioooouuuunc';
+  final b = StringBuffer();
+  for (final ch in s.split('')) {
+    final i = from.indexOf(ch);
+    b.write(i < 0 ? ch : to[i]);
+  }
+  return b.toString();
+}
+
 /// Un archivo de un paquete por importar.
 class AvatarFile {
   AvatarFile(this.rel, this.bytes);
@@ -221,6 +450,7 @@ String _groupKey(String rel) {
     case 'vídeos':
     case 'dark':
     case 'oscuro':
+    case 'poses':
       final d = _dir(dir);
       return d == '.' ? '' : d;
   }
@@ -324,16 +554,16 @@ class AvatarStore {
 
   static bool _validId(String id) => RegExp(r'^[a-z0-9][a-z0-9_-]{0,63}$').hasMatch(id);
 
-  Future<String> _newId(String name) async {
-    var base = name.toLowerCase();
-    const from = 'áàäâéèëêíìïîóòöôúùüûñç';
-    const to = 'aaaaeeeeiiiioooouuuunc';
-    for (var i = 0; i < from.length; i++) {
-      base = base.replaceAll(from[i], to[i]);
-    }
+  static String _slug(String name, int max) {
+    var base = asciiFold(name.toLowerCase());
     base = base.replaceAll(RegExp(r'[^a-z0-9]+'), '-').replaceAll(RegExp(r'^-+|-+$'), '');
+    if (base.length > max) base = base.substring(0, max).replaceAll(RegExp(r'-+$'), '');
+    return base;
+  }
+
+  Future<String> _newId(String name) async {
+    var base = _slug(name, 40);
     if (base.isEmpty) base = 'avatar';
-    if (base.length > 40) base = base.substring(0, 40);
     final root = (await _root()).path;
     var id = base;
     for (var n = 2; await Directory('$root$_sep$id').exists(); n++) {
@@ -402,6 +632,18 @@ class AvatarStore {
       a.states.addAll(m.states);
       a.dark.addAll(m.dark);
       if (m.source.isNotEmpty) a.source = m.source;
+      // estados propios cuyo clip viene en el paquete (o sin clip: se animan)
+      for (final c in m.custom) {
+        if (c.clip.isNotEmpty && !byRel.containsKey(c.clip)) continue;
+        if (c.pose.isNotEmpty && !byRel.containsKey(c.pose)) c.pose = '';
+        if (a.custom.any((o) => o.id == c.id)) continue;
+        a.custom.add(c);
+      }
+      // Herrero no detecta caras: se queda con la del paquete
+      a.face = m.face;
+      a.faceChecked = m.faceChecked;
+      a.rev = m.rev;
+      a.extra.addAll(m.extra);
     } else {
       final stills = <String>[], unnamed = <String>[];
       for (final r in byRel.keys) {
@@ -470,6 +712,13 @@ class AvatarStore {
           m2[s] = await put(m2[s]!, 'animations/${s.replaceAll('_', '-')}$suff');
         }
       }
+      for (final c in a.custom) {
+        if (c.clip.isNotEmpty) c.clip = await put(c.clip, 'animations/x-${c.id}');
+        if (c.pose.isNotEmpty) {
+          await Directory('${a.dir}${_sep}poses').create(recursive: true);
+          c.pose = await put(c.pose, 'poses/${c.id}');
+        }
+      }
       // sin imagen fija: el primer fotograma de un GIF sirve (la vista lo decodifica)
       if (a.still.isEmpty) {
         final gif = a.clip('idle');
@@ -503,7 +752,7 @@ class AvatarStore {
   /// Copia un avatar de Infinito a Herrero (para editarlo o borrarlo aquí).
   Future<AvatarPack> copyFromInfinito(AvatarPack src) async {
     final files = <AvatarFile>[];
-    for (final rel in {src.still, ...src.states.values, ...src.dark.values}) {
+    for (final rel in src.files) {
       final p = src.file(rel);
       if (p != null && await File(p).exists()) files.add(AvatarFile(rel, await File(p).readAsBytes()));
     }
@@ -542,11 +791,92 @@ class AvatarStore {
     final m = dark ? a.dark : a.states;
     final rel = m.remove(state);
     await _save(a);
-    final inUse = {a.still, ...a.states.values, ...a.dark.values};
-    if (rel != null && !inUse.contains(rel)) {
+    if (rel != null && !a.files.contains(rel)) {
       final p = a.file(rel);
       if (p != null) await File(p).delete().catchError((_) => File(p));
     }
+  }
+
+  /// Crea o cambia un estado propio sin IA (la app lo anima con su
+  /// movimiento; la pose con IA se hace en Infinito Avatares). [motion] vacío
+  /// o `auto`: el que mejor encaje con el nombre, la descripción y la acción.
+  Future<CustomState> saveCustom(
+    AvatarPack a, {
+    String id = '',
+    required String name,
+    String kind = 'animo',
+    String description = '',
+    String action = '',
+    String motion = 'auto',
+    List<String> triggers = const [],
+  }) async {
+    if (a.fromInfinito) throw StateError('Cópialo antes a Herrero');
+    name = name.trim();
+    if (name.isEmpty) throw const FormatException('Ponle un nombre');
+    if (!customKinds.containsKey(kind)) kind = 'animo';
+    var c = id.isEmpty ? null : a.customState('x-$id');
+    if (id.isNotEmpty && c == null) throw FormatException('No existe el estado $id');
+    if (c == null) {
+      var base = _slug(name, 30);
+      if (base.isEmpty) base = 'estado';
+      var nid = base;
+      for (var n = 2; a.customState('x-$nid') != null; n++) {
+        nid = '$base-$n';
+      }
+      c = CustomState(id: nid, name: name);
+      a.custom.add(c);
+    }
+    c
+      ..name = name
+      ..kind = kind
+      ..description = description.trim()
+      ..action = action.trim()
+      ..motion = customMotionIds.contains(motion) ? motion : guessCustomMotion(kind, '$name $description $action')
+      ..triggers = cleanTriggers(triggers, name);
+    await _save(a);
+    return c;
+  }
+
+  /// Borra un estado propio y sus archivos.
+  Future<void> removeCustom(AvatarPack a, String id) async {
+    if (a.fromInfinito) throw StateError('Cópialo antes a Herrero');
+    final c = a.customState('x-$id');
+    if (c == null) return;
+    a.custom.remove(c);
+    await _save(a);
+    for (final rel in [c.clip, c.pose]) {
+      if (rel.isEmpty || a.files.contains(rel)) continue;
+      final p = a.file(rel);
+      if (p != null) await File(p).delete().catchError((_) => File(p));
+    }
+  }
+
+  /// Pone un clip propio en un estado propio.
+  Future<void> setCustomClip(AvatarPack a, String id, String fileName, Uint8List bytes) async {
+    if (a.fromInfinito) throw StateError('Cópialo antes a Herrero');
+    final c = a.customState('x-$id');
+    if (c == null) throw FormatException('No existe el estado $id');
+    final e = _ext(fileName);
+    if (!_clipExts.contains(e)) throw const FormatException('Usa .gif, .webp, .mp4 o .webm');
+    final rel = 'animations/x-$id$e';
+    await Directory('${a.dir}${_sep}animations').create(recursive: true);
+    final old = c.clip;
+    await File(a.file(rel)!).writeAsBytes(bytes);
+    c.clip = rel;
+    await _save(a);
+    if (old.isNotEmpty && old != rel && !a.files.contains(old)) {
+      final p = a.file(old);
+      if (p != null) await File(p).delete().catchError((_) => File(p));
+    }
+  }
+
+  /// Marca a mano los ojos y la boca (o los quita con null).
+  Future<void> setFace(AvatarPack a, FaceMarks? f) async {
+    if (a.fromInfinito) throw StateError('Cópialo antes a Herrero');
+    if (f != null && !f.valid) throw const FormatException('Marca los dos ojos y, debajo, la boca');
+    a.face = f;
+    a.faceChecked = true;
+    await _save(a);
   }
 
   /// Exporta el avatar como paquete Muse (.zip) que Infinito importa.
@@ -556,6 +886,7 @@ class AvatarStore {
     for (final rel in [
       a.still,
       for (final s in avatarStates) ...[a.states[s] ?? '', a.dark[s] ?? ''],
+      for (final c in a.custom) ...[c.clip, c.pose],
     ]) {
       if (rel.isEmpty || !seen.add(rel)) continue;
       final p = a.file(rel);
@@ -586,4 +917,27 @@ String? infinitoChosenAvatar(String? configPath) {
   } catch (_) {
     return null;
   }
+}
+
+/// Estado propio (`x-<id>`) cuyas palabras clave salen más en [text], o ''
+/// (como `avMood` de Infinito: palabras enteras o comienzos de palabra, sin
+/// tildes). Herrero anima también los que no tienen clip.
+String moodState(AvatarPack? a, String text) {
+  if (a == null || text.isEmpty || a.custom.isEmpty) return '';
+  String norm(String s) => asciiFold(s.toLowerCase()).replaceAll(RegExp(r'[^a-z0-9ñ]+'), ' ');
+  final t = ' ${norm(text)} ';
+  var best = '';
+  var bn = 0;
+  for (final c in a.custom) {
+    var n = 0;
+    for (final w in c.triggers.isEmpty ? [c.name] : c.triggers) {
+      final k = norm(w).trim();
+      if (k.isNotEmpty && t.contains(' $k')) n++;
+    }
+    if (n > bn) {
+      bn = n;
+      best = c.state;
+    }
+  }
+  return best;
 }

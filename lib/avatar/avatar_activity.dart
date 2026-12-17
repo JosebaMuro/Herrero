@@ -21,6 +21,35 @@ class AvatarActivity {
   DateTime _onceUntil = DateTime.fromMillisecondsSinceEpoch(0);
   final _ctrl = StreamController<String>.broadcast(sync: true);
 
+  /// Elige un estado propio (`x-<id>`) del avatar para un texto, o ''. Lo pone
+  /// la app con el avatar elegido (como `avMood` de Infinito).
+  String Function(String text)? moodFor;
+
+  /// Duración de un estado propio (la de su movimiento).
+  Duration Function(String state)? moodDuration;
+
+  String _heard = '';
+  DateTime _heardAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// Lo último que se ha dicho (la petición, la respuesta de la IA): si nombra
+  /// un estado propio del avatar, al terminar se ve ese en lugar de «¡hecho!».
+  void hear(String text) {
+    final now = DateTime.now();
+    if (now.difference(_heardAt) > const Duration(minutes: 5)) _heard = '';
+    _heard = _heard.isEmpty ? text : '$_heard\n$text';
+    if (_heard.length > 4000) _heard = _heard.substring(_heard.length - 4000);
+    _heardAt = now;
+  }
+
+  /// Estado de una vez al acabar bien: un estado propio si lo oído lo nombra.
+  (String, Duration) _celebration() {
+    final heard = _heard;
+    _heard = '';
+    final mood = heard.isEmpty ? '' : (moodFor?.call(heard) ?? '');
+    if (mood.isEmpty) return ('milestone_level_up', onceDuration);
+    return (mood, moodDuration?.call(mood) ?? onceDuration);
+  }
+
   /// Cambios de estado.
   Stream<String> get changes => _ctrl.stream;
 
@@ -76,7 +105,8 @@ class AvatarActivity {
       final b = this.state;
       if (_active.remove(id) == null) return;
       if (_active.isEmpty && ok && celebrate) {
-        _setOnce('milestone_level_up', onceDuration, b);
+        final (st, d) = _celebration();
+        _setOnce(st, d, b);
       } else {
         _emit(b);
       }
@@ -124,11 +154,26 @@ class AvatarActivity {
   void reset() {
     _active.clear();
     _once = '';
+    _heard = '';
   }
 }
 
-/// Carita de texto por estado, para la TUI (solo ASCII: vale en cualquier terminal).
-String avatarFace(String state) => switch (state) {
+/// Carita de texto por estado, para la TUI (solo ASCII: vale en cualquier
+/// terminal). Los estados propios, según su movimiento ([motion]).
+String avatarFace(String state, {String motion = ''}) => state.startsWith('x-')
+    ? switch (motion) {
+        'alegria' || 'fiesta' => r'\(^v^)/',
+        'tristeza' => '(;_;)',
+        'enfado' => '(>_<)',
+        'sorpresa' => '(O_O)!',
+        'amor' => '(^3^)<3',
+        'miedo' => '(o_o;)',
+        'orgullo' => '(^_^)b',
+        'cansancio' => '(-_-)zZ',
+        'pensativo' => '(._.)?',
+        _ => '(^_^)',
+      }
+    : switch (state) {
   'waking' => '(o.o)',
   'connecting' => '(._.)~',
   'working' => '(-_-)...',

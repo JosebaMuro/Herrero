@@ -1,6 +1,8 @@
 // Ajustes → Avatares animados (paquetes de Infinito Avatares).
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
@@ -8,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:herrero/avatar/avatar_activity.dart';
 import 'package:herrero/avatar/avatar_pack.dart';
+import 'package:herrero/avatar/avatar_speaker.dart';
 import 'package:herrero/avatar/avatar_view.dart';
 import 'package:herrero/screens/avatars_screen.dart';
 import 'package:material_ui/material_ui.dart';
@@ -146,4 +149,168 @@ void main() {
     await tester.pump();
     expect(find.byTooltip('Herrero: ¡hecho!'), findsOneWidget);
   });
+
+  testWidgets('estados propios y cara en «Estados y clips»; el avatar los usa al terminar', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(1000, 2200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    late AvatarPack a;
+    await tester.runAsync(() async {
+      a = await AppAvatars.instance.store.createFromStill('Mi herrero', _png);
+      await AppAvatars.instance.store.saveCustom(a, name: 'De fiesta', triggers: ['cumpleaños']);
+      await AppAvatars.instance.use(a.key);
+      await AppAvatars.instance.load();
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(fontFamily: 'Roboto'),
+        home: AvatarStatesScreen(pack: AppAvatars.instance.chosen.value!),
+      ),
+    );
+    await settle(tester, 6);
+    expect(find.text('Escenas y estados de ánimo propios'), findsOneWidget);
+    expect(find.text('De fiesta'), findsOneWidget);
+    expect(find.textContaining('Fiesta (baila con confeti)'), findsOneWidget);
+    expect(find.byKey(const ValueKey('avatar-cara')), findsOneWidget);
+    expect(find.textContaining('Sin marcar'), findsOneWidget);
+
+    // nuevo estado propio
+    await tester.tap(find.byKey(const ValueKey('avatar-propio-nuevo')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('propio-nombre')), 'Cansado');
+    await tester.enterText(find.byKey(const ValueKey('propio-palabras')), 'agotado, sueño');
+    await tester.tap(find.byKey(const ValueKey('propio-guardar')));
+    await settle(tester, 6);
+    expect(find.text('Cansado'), findsOneWidget);
+    final saved = AppAvatars.instance.chosen.value!;
+    expect(saved.customState('x-cansado')!.motion, 'cansancio');
+    expect(saved.customState('x-cansado')!.triggers, ['agotado', 'sueño', 'cansado']);
+
+    // el avatar vivo enseña el estado propio cuando la petición lo nombra
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: Center(child: LiveAvatar(size: 64)))));
+    AvatarActivity.instance.hear('Escenario para el cumpleaños del pueblo');
+    AvatarActivity.instance.begin('working')();
+    await tester.pump();
+    expect(find.byTooltip('Mi herrero: De fiesta'), findsOneWidget);
+  });
+
+  testWidgets('cara viva: parpadeo y labios sobre la foto (captura)', (tester) async {
+    final face = Platform.environment['HERRERO_FACE'];
+    if (out == null || face == null) return;
+    const marks = FaceMarks(lx: .3496, ly: .5293, rx: .6387, ry: .5215, mx: .4941, my: .8344, source: 'detectada');
+    final key = GlobalKey();
+    Widget cell(String label, double open, double mouth) => Column(mainAxisSize: MainAxisSize.min, children: [
+          FaceStill(path: face, face: marks, open: open, mouth: mouth, size: 200, fallback: const SizedBox()),
+          Text(label),
+        ]);
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(fontFamily: 'Roboto'),
+      home: Scaffold(
+        body: RepaintBoundary(
+          key: key,
+          child: ColoredBox(
+            color: Colors.white,
+            child: Wrap(spacing: 8, children: [
+              cell('ojos abiertos', 1, 0),
+              cell('parpadeo a medias', .5, 0),
+              cell('ojos cerrados', 0, 0),
+              cell('hablando', 1, .5),
+              cell('boca abierta', 1, 1),
+            ]),
+          ),
+        ),
+      ),
+    ));
+    for (var i = 0; i < 30; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+    }
+    await tester.runAsync(() async {
+      final b = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      final img = await b.toImage(pixelRatio: 1);
+      final bd = await img.toByteData(format: ui.ImageByteFormat.png);
+      File('$out/avatares-cara-viva.png').writeAsBytesSync(bd!.buffer.asUint8List());
+    });
+  });
+
+  testWidgets('voz: Ajustes y labios del avatar mientras habla', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(1000, 2200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final old = AvatarSpeech.instance;
+    final src = _VoiceSource();
+    final player = _VoicePlayer();
+    AvatarSpeech.instance = AvatarSpeech(source: src, player: player);
+    addTearDown(() => AvatarSpeech.instance = old);
+    await tester.runAsync(() async {
+      final a = await AppAvatars.instance.store.createFromStill('Con cara', _png);
+      await AppAvatars.instance.store.setFace(a, const FaceMarks(lx: .35, ly: .4, rx: .65, ry: .4, mx: .5, my: .7));
+      await AppAvatars.instance.use(a.key);
+      await AppAvatars.instance.load();
+    });
+    await tester.pumpWidget(MaterialApp(theme: ThemeData(fontFamily: 'Roboto'), home: const AvatarsScreen()));
+    await settle(tester, 20);
+    expect(find.text('La IA habla'), findsOneWidget);
+    expect(find.byType(FaceStill), findsNothing); // en pruebas no se anima: imagen fija
+
+    await tester.tap(find.byKey(const ValueKey('avatar-voz-probar')));
+    await settle(tester, 4);
+    expect(src.asked.single, contains('Con cara'));
+    expect(player.played, 1);
+    expect(AvatarSpeech.instance.speaking.value, isTrue);
+    expect(find.text('Callar'), findsOneWidget);
+    expect(find.byType(FaceStill), findsWidgets); // al hablar, labios vivos sobre la imagen
+    player.finish();
+    await settle(tester, 2);
+    expect(AvatarSpeech.instance.speaking.value, isFalse);
+    expect(find.text('Probar la voz'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('avatar-voz')));
+    await settle(tester, 2);
+    expect(AvatarSpeech.instance.on.value, isFalse);
+    final sp = await SharedPreferences.getInstance();
+    expect(sp.getBool('avatar.voz'), isFalse);
+  });
+}
+
+class _VoiceSource implements SpeechSource {
+  final asked = <String>[];
+  @override
+  Future<Uint8List?> speech(String text, String voice) async {
+    asked.add(text);
+    // WAV de 2 s de silencio (16 kHz, 16 bits)
+    final n = 64000;
+    final b = BytesBuilder()
+      ..add(ascii.encode('RIFF'))
+      ..add((ByteData(4)..setUint32(0, 36 + n, Endian.little)).buffer.asUint8List())
+      ..add(ascii.encode('WAVEfmt '))
+      ..add((ByteData(20)
+            ..setUint32(0, 16, Endian.little)
+            ..setUint16(4, 1, Endian.little)
+            ..setUint16(6, 1, Endian.little)
+            ..setUint32(8, 16000, Endian.little)
+            ..setUint32(12, 32000, Endian.little)
+            ..setUint16(16, 2, Endian.little)
+            ..setUint16(18, 16, Endian.little))
+          .buffer
+          .asUint8List())
+      ..add(ascii.encode('data'))
+      ..add((ByteData(4)..setUint32(0, n, Endian.little)).buffer.asUint8List())
+      ..add(Uint8List(n));
+    return b.toBytes();
+  }
+}
+
+class _VoicePlayer implements SpeechPlayer {
+  final _done = StreamController<void>.broadcast();
+  var played = 0;
+  @override
+  Stream<void> get done => _done.stream;
+  void finish() => _done.add(null);
+  @override
+  Future<void> play(Uint8List audio) async => played++;
+  @override
+  Future<void> stop() async {}
 }

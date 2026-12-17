@@ -447,4 +447,24 @@ tiene clip usa el de respaldo, como Muse: conectando → en reposo, esperando �
 pensando.
 
 En la terminal: la cabecera de `herrero-tui` lleva una carita según el estado; `herrero-tui --avatares`
-lista los avatares y `herrero-tui --importar-avatar avatar.zip` importa uno.
+lista los avatares (con sus estados propios) y `herrero-tui --importar-avatar avatar.zip` importa uno.
+
+### Escenas, estados de ánimo y cara viva (v4.4.0-c, Infinito Avatares 1.13.0.b)
+
+- **Estados propios**: los avatares de Infinito Avatares pueden traer escenas, situaciones, estados de
+  ánimo y sentimientos propios (por ejemplo «De fiesta» o «Cansado»), cada uno con sus **palabras
+  clave**. Si tu petición nombra alguna («barandilla para la **fiesta** del pueblo»), al terminar el
+  avatar enseña ese estado en lugar de «¡hecho!». En **Estados y clips → Escenas y estados de ánimo
+  propios** se ven (tócalos para verlos), y en los avatares de Herrero puedes **crear** uno (tipo,
+  nombre, descripción, acción, movimiento o «Automático», palabras clave), cambiarlo, ponerle un clip o
+  borrarlo. La pose dibujada por IA se hace en Infinito Avatares.
+- **Ojos y boca**: si el paquete los trae (Infinito los detecta solo), el avatar **parpadea y mueve los
+  labios**: habla mientras piensa, sonríe al terminar y abre los ojos al despertar. En **Estados y
+  clips → Ojos y boca** puedes marcarlos a mano: toca el ojo izquierdo, el derecho y la boca.
+- **La IA habla**: al terminar de entender tu petición dice en voz alta lo que va a dibujar y, si tiene
+  los ojos y la boca marcados, mueve los labios al ritmo de la voz. La voz es la del endpoint de IA
+  (Ajustes → IA: FreeLLMAPI integrado o el tuyo); si no la da, en Windows usa la del sistema y en
+  Linux la de `espeak-ng` (instálalo con `sudo apt install espeak-ng`). En el móvil hace falta el
+  endpoint. Botón **Escuchar** (altavoz) en «Lo que voy a dibujar» para oírlo otra vez o callarlo. En
+  **Ajustes → Avatares animados**: «La IA habla» (activada de serie), la voz (alloy, nova, onyx… o la
+  del proveedor) y **Probar la voz**.
