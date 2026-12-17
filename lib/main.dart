@@ -25,6 +25,7 @@ Future<void> main() async {
   await ModelGate.instance.loadSettings();
   // interfaz táctil: automática en pantallas táctiles, o forzada en Ajustes
   await TouchUi.instance.load();
+  await TemaUi.instance.load();
   // el perfil del equipo (RAM) decide si los modelos van por turnos
   unawaited(ModelManager.instance.load().catchError((_) {}));
   // Linux: despertar la gráfica NVIDIA desde el arranque (también sin escritorio), para
@@ -92,7 +93,7 @@ class _MemoryObserver extends WidgetsBindingObserver {
 class HerreroApp extends StatelessWidget {
   const HerreroApp({super.key});
 
-  /// Tema de Hefesto (bronce, oro, fuego y carbón de fragua).
+  /// Tema de Hefesto, sobrio: negro puro en oscuro (ahorro de batería) y bronce de acento.
   ThemeData _theme(Brightness b) => Hefesto.theme(b).copyWith(extensions: const [TouchTheme(false)]);
 
   ThemeData _themeFor(Brightness b, bool touch) => touch ? touchTheme(_theme(b)) : _theme(b);
@@ -100,11 +101,13 @@ class HerreroApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final touch = TouchUi.instance;
+    final tema = TemaUi.instance;
     return ListenableBuilder(
-      listenable: touch,
+      listenable: Listenable.merge([touch, tema]),
       builder: (context, _) => MaterialApp(
         title: 'Herrero · Oficina técnica',
         debugShowCheckedModeBanner: false,
+        themeMode: tema.mode,
         theme: _themeFor(Brightness.light, touch.active),
         darkTheme: _themeFor(Brightness.dark, touch.active),
         home: const HomeScreen(),

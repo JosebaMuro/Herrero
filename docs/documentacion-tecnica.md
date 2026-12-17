@@ -388,6 +388,18 @@ no tener varios documentos en memoria. `buildPdf` (proyecto completo) usa todos 
   cancelación, modelos, config de Infinito), `test/settings_screen_test.dart` y
   `test/freellmapi_embedded_test.dart` (con `HERRERO_FREELLMAPI=<bundle>`: arranque real, clave, /v1, reutilización y parada; lo pasa el CI en Windows y Linux).
 
+### Tema e icono de Hefesto (`ui/hefesto_theme.dart`, v4.4.0-d)
+
+- `Hefesto.theme(brightness)`: esquema neutro sembrado en bronce. En oscuro, `surface`, barra superior,
+  tarjetas y `surfaceContainerLowest` son `#000000` (ahorro en OLED) y los botones rellenos usan
+  `primaryContainer` (casi negro) con borde de bronce. `touchTheme` combina (`merge`) su estilo de
+  botón relleno con el del tema en vez de sustituirlo.
+- `TemaUi` (preferencia `ui.tema`: `ahorro` de serie, `claro`, `sistema`) da el `themeMode` de `MaterialApp`.
+- Iconos: `assets/branding/hefesto.svg` → `node scripts/iconos_hefesto.js` (Playwright + ImageMagick)
+  escribe los mipmap de Android (clásico, `_round`, `_background`/`_foreground` del adaptable en
+  `mipmap-anydpi-v26`), el `AppIcon` de iOS (opaco), `windows/runner/resources/app_icon.ico` y
+  `assets/branding/hefesto-512.png` (Linux en `package_linux.sh` y «Acerca de»).
+
 ### Interfaz táctil (`ui/touch.dart`, v4.3.0-g)
 
 - `TouchUi` (singleton, `ChangeNotifier`): preferencia `ui.touch` (`auto`/`on`/`off`) en

@@ -9,6 +9,7 @@ import '../engine/model.dart';
 import '../avatar/avatar_view.dart';
 import 'avatars_screen.dart';
 import 'models_screen.dart';
+import '../ui/hefesto_theme.dart';
 import '../ui/touch.dart';
 
 /// Ajustes de la app: endpoint de IA (FreeLLMAPI, pasarela de Infinito u otro
@@ -414,6 +415,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ),
                 ),
+                const ThemeSettingsCard(),
                 const TouchSettingsCard(),
                 Card(
                   child: ListTile(
@@ -437,6 +439,53 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ],
             ),
+    );
+  }
+}
+
+/// Aspecto: oscuro de ahorro (negro puro, por defecto), claro o el del sistema.
+class ThemeSettingsCard extends StatelessWidget {
+  const ThemeSettingsCard({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final cs = Theme.of(context).colorScheme;
+    final tema = TemaUi.instance;
+    return ListenableBuilder(
+      listenable: tema,
+      builder: (context, _) => Card(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Icon(Icons.dark_mode_outlined, color: cs.primary),
+              const SizedBox(width: 8),
+              Expanded(child: Text('Aspecto', style: t.titleMedium)),
+            ]),
+            const SizedBox(height: 4),
+            Text(
+              'El modo de ahorro usa fondo negro puro: en pantallas OLED y AMOLED esos píxeles van apagados '
+              'y la pantalla gasta menos batería, para compensar el consumo de la IA.',
+              style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<TemaPref>(
+                key: const ValueKey('tema'),
+                segments: const [
+                  ButtonSegment(value: TemaPref.ahorro, icon: Icon(Icons.battery_saver), label: Text('Ahorro')),
+                  ButtonSegment(value: TemaPref.claro, icon: Icon(Icons.light_mode_outlined), label: Text('Claro')),
+                  ButtonSegment(value: TemaPref.sistema, icon: Icon(Icons.brightness_auto), label: Text('Sistema')),
+                ],
+                selected: {tema.pref},
+                onSelectionChanged: (v) => tema.setPref(v.first),
+              ),
+            ),
+          ]),
+        ),
+      ),
     );
   }
 }

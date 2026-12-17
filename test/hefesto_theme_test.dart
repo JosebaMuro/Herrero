@@ -28,15 +28,29 @@ void main() {
   });
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  test('el modo de ahorro (oscuro) es el de partida y se guarda', () async {
+    await TemaUi.instance.load();
+    expect(TemaUi.instance.pref, TemaPref.ahorro);
+    expect(TemaUi.instance.mode, ThemeMode.dark);
+    await TemaUi.instance.setPref(TemaPref.claro);
+    expect((await SharedPreferences.getInstance()).getString(TemaUi.prefKey), 'claro');
+    await TemaUi.instance.setPref(TemaPref.ahorro);
+  });
+
   test('paleta de fragua en claro y oscuro', () {
     final light = Hefesto.theme(Brightness.light);
     final dark = Hefesto.theme(Brightness.dark);
     expect(light.colorScheme.brightness, Brightness.light);
     expect(dark.colorScheme.brightness, Brightness.dark);
-    expect(light.colorScheme.primary, const Color(0xFF9A4A12));
-    expect(dark.colorScheme.secondary, Hefesto.oro);
-    expect(light.appBarTheme.backgroundColor, Hefesto.carbon);
-    expect(light.appBarTheme.foregroundColor, Hefesto.bronceClaro);
+    // ahorro de batería en OLED: fondo, barra, tarjetas y contenedor más bajo en negro puro
+    expect(dark.colorScheme.surface, Hefesto.negro);
+    expect(dark.scaffoldBackgroundColor, Hefesto.negro);
+    expect(dark.appBarTheme.backgroundColor, Hefesto.negro);
+    expect(dark.cardTheme.color, Hefesto.negro);
+    expect(dark.colorScheme.surfaceContainerLowest, Hefesto.negro);
+    // sin grandes manchas de color: el botón relleno va en tono oscuro
+    final fill = dark.filledButtonTheme.style!.backgroundColor!.resolve({})!;
+    expect(fill.computeLuminance(), lessThan(.03));
     // contraste suficiente del texto sobre el color principal (WCAG AA, 4,5:1)
     double ratio(Color a, Color b) {
       final la = a.computeLuminance(), lb = b.computeLuminance();
@@ -47,7 +61,8 @@ void main() {
       expect(ratio(cs.primary, cs.onPrimary), greaterThan(4.5));
       expect(ratio(cs.surface, cs.onSurface), greaterThan(4.5));
     }
-    expect(ratio(Hefesto.carbon, Hefesto.bronceClaro), greaterThan(4.5));
+    expect(ratio(fill, dark.colorScheme.onPrimaryContainer), greaterThan(4.5));
+    expect(ratio(Hefesto.negro, Hefesto.bronceSuave), greaterThan(4.5));
   });
 
   test('el icono está en los recursos', () async {
@@ -75,7 +90,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       final bar = tester.widget<Material>(
           find.descendant(of: find.byType(AppBar), matching: find.byType(Material)).first);
-      expect(bar.color, b == Brightness.light ? Hefesto.carbon : const Color(0xFF120B08));
+      expect(bar.color, b == Brightness.light ? const Color(0xFFFAF9F8) : Hefesto.negro);
       if (out != null) {
         await tester.runAsync(() async {
           final img = await (key.currentContext!.findRenderObject()! as RenderRepaintBoundary).toImage(pixelRatio: 2.5);
