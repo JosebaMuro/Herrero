@@ -15,6 +15,7 @@ import 'avatar/avatar_activity.dart';
 import 'avatar/avatar_view.dart';
 import 'screens/home_screen.dart';
 import 'services/cut_prefs.dart';
+import 'ui/hefesto_theme.dart';
 import 'ui/touch.dart';
 
 Future<void> main() async {
@@ -24,6 +25,7 @@ Future<void> main() async {
   await ModelGate.instance.loadSettings();
   // interfaz táctil: automática en pantallas táctiles, o forzada en Ajustes
   await TouchUi.instance.load();
+  await TemaUi.instance.load();
   // el perfil del equipo (RAM) decide si los modelos van por turnos
   unawaited(ModelManager.instance.load().catchError((_) {}));
   // Linux: despertar la gráfica NVIDIA desde el arranque (también sin escritorio), para
@@ -88,34 +90,24 @@ class _MemoryObserver extends WidgetsBindingObserver {
   void didHaveMemoryPressure() => ModelGate.instance.dropCaches();
 }
 
-const forge = Color(0xFFBF360C);
-
 class HerreroApp extends StatelessWidget {
   const HerreroApp({super.key});
 
-  ThemeData _theme(Brightness b) {
-    final scheme = ColorScheme.fromSeed(seedColor: forge, brightness: b);
-    return ThemeData(
-      colorScheme: scheme,
-      useMaterial3: true,
-      fontFamily: 'Roboto',
-      visualDensity: VisualDensity.standard,
-      inputDecorationTheme: const InputDecorationTheme(border: OutlineInputBorder()),
-      cardTheme: const CardThemeData(margin: EdgeInsets.symmetric(vertical: 6)),
-      extensions: const [TouchTheme(false)],
-    );
-  }
+  /// Tema de Hefesto, sobrio: negro puro en oscuro (ahorro de batería) y bronce de acento.
+  ThemeData _theme(Brightness b) => Hefesto.theme(b).copyWith(extensions: const [TouchTheme(false)]);
 
   ThemeData _themeFor(Brightness b, bool touch) => touch ? touchTheme(_theme(b)) : _theme(b);
 
   @override
   Widget build(BuildContext context) {
     final touch = TouchUi.instance;
+    final tema = TemaUi.instance;
     return ListenableBuilder(
-      listenable: touch,
+      listenable: Listenable.merge([touch, tema]),
       builder: (context, _) => MaterialApp(
         title: 'Herrero · Oficina técnica',
         debugShowCheckedModeBanner: false,
+        themeMode: tema.mode,
         theme: _themeFor(Brightness.light, touch.active),
         darkTheme: _themeFor(Brightness.dark, touch.active),
         home: const HomeScreen(),

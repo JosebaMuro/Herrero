@@ -1,5 +1,19 @@
 # Historial de versiones
 
+## 4.4.0-d (2026-12-17)
+
+Corrección de la 4.4.0: **icono y aspecto inspirados en Hefesto**, dios griego del fuego y la forja.
+
+- **Icono nuevo**: la fragua de Hefesto (yunque de bronce, martillo, fuego y greca griega) en Android
+  (clásico, redondo y adaptable, con capa monocroma para los iconos temáticos), iOS, Windows y Linux.
+  Sustituye al icono por defecto de Flutter. Se regenera con `node scripts/iconos_hefesto.js` desde
+  `assets/branding/hefesto.svg`.
+- **Tema sobrio de ahorro**: de serie, modo oscuro con fondo **negro puro** (en pantallas OLED y AMOLED
+  esos píxeles van apagados y la pantalla gasta menos batería, para compensar el consumo de la IA),
+  textos en gris cálido y el bronce solo de acento; botones rellenos en tono oscuro, sin manchas de color.
+  **Ajustes → Aspecto**: *Ahorro* (de serie), *Claro* o *Sistema*.
+- La página del modo servidor usa la misma paleta, y «Acerca de» enseña el icono.
+
 ## 4.4.0-c (2026-12-16)
 
 Corrección de la 4.4.0: **avatares al día con Infinito Avatares 1.13.0.b** (antes 1.9.0.a).

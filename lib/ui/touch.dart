@@ -161,8 +161,9 @@ ThemeData touchTheme(ThemeData base) {
     extensions: [...base.extensions.values.where((e) => e is! TouchTheme), const TouchTheme(true)],
     iconTheme: base.iconTheme.copyWith(size: 26),
     iconButtonTheme: IconButtonThemeData(style: IconButton.styleFrom(minimumSize: const Size(52, 52), iconSize: 26)),
+    // se combina con el estilo del tema (colores) en vez de sustituirlo
     filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(minimumSize: big, padding: pad),
+      style: FilledButton.styleFrom(minimumSize: big, padding: pad).merge(base.filledButtonTheme.style),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(minimumSize: big, padding: pad),

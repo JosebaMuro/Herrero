@@ -359,6 +359,15 @@ usa GeoClue y la elección de archivos, zenity o kdialog. Ver `LEEME.txt` dentro
 
 ## 9. Pantalla táctil
 
+### Aspecto y ahorro de batería (v4.4.0-d)
+
+Herrero arranca en **modo de ahorro**: fondo negro puro y el bronce de Hefesto solo como acento. En
+pantallas OLED y AMOLED (casi todos los móviles actuales) los píxeles negros van apagados, así que la
+pantalla gasta menos batería mientras la IA trabaja. **Ajustes → Aspecto**: *Ahorro* (de serie),
+*Claro* o *Sistema* (sigue el modo claro u oscuro del equipo).
+
+### Interfaz táctil
+
 Herrero tiene una **interfaz táctil**: botones y zonas de toque más grandes (al menos 52 dp),
 deslizadores y barras de desplazamiento gruesos, menús en hojas inferiores al alcance del pulgar y
 gestos. **Ajustes → Interfaz táctil**: *Automática* (de serie), *Táctil* o *Ratón*. En automático

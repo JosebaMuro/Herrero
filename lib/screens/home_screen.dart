@@ -22,6 +22,7 @@ import 'settings_screen.dart';
 import 'sketch_screen.dart';
 import 'structure_editor_screen.dart';
 import 'understand_screen.dart';
+import '../ui/hefesto_theme.dart';
 import '../ui/touch.dart';
 import '../avatar/avatar_view.dart';
 import 'avatars_screen.dart';
@@ -221,13 +222,18 @@ class _HomeScreenState extends State<HomeScreen> {
         context: context,
         applicationName: 'Herrero',
         applicationVersion: '4.4.0',
+        applicationIcon: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Image.asset(Hefesto.logo, width: 64, height: 64),
+        ),
         children: const [
           Text('Predimensionado de estructuras metálicas según CTE DB-SE-A y Eurocódigo 3, '
               'con despiece, soldaduras, planos tipo CAD (PDF y DXF), modelo 3D para SketchUp, '
               'render, lectura de planos y croquis y comprensión de la petición con IA local, '
               'gestor de proyectos y presupuesto con precios de tus facturas y distribuidores cercanos.\n\n'
               'Datos de distribuidores: © colaboradores de OpenStreetMap (ODbL).\n\n'
-              'Los resultados son orientativos y deben ser validados por un técnico competente.'),
+              'Los resultados son orientativos y deben ser validados por un técnico competente.\n\n'
+              'Icono y colores inspirados en Hefesto, dios griego del fuego, la forja y los herreros.'),
         ],
       );
 
