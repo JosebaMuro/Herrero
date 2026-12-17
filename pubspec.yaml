@@ -75,6 +75,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/fonts/
+    - assets/branding/hefesto-512.png
   fonts:
     - family: Roboto
       fonts:

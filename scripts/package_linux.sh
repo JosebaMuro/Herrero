@@ -22,7 +22,7 @@ case "$ARCH" in
   *) echo "arquitectura no admitida: $ARCH"; exit 1 ;;
 esac
 VERSION="$(sed -n 's/^version: *\([^+ ]*\).*/\1/p' "$ROOT/pubspec.yaml" | head -1)"
-ICON="$ROOT/ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png"
+ICON="$ROOT/assets/branding/hefesto-512.png" # icono de Hefesto (scripts/iconos_hefesto.js)
 test -x "$BUNDLE/herrero" || { echo "falta $BUNDLE/herrero"; exit 1; }
 test -x "$BUNDLE/herrero-tui" || { echo "falta $BUNDLE/herrero-tui"; exit 1; }
 mkdir -p "$OUT"

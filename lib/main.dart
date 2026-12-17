@@ -15,6 +15,7 @@ import 'avatar/avatar_activity.dart';
 import 'avatar/avatar_view.dart';
 import 'screens/home_screen.dart';
 import 'services/cut_prefs.dart';
+import 'ui/hefesto_theme.dart';
 import 'ui/touch.dart';
 
 Future<void> main() async {
@@ -88,23 +89,11 @@ class _MemoryObserver extends WidgetsBindingObserver {
   void didHaveMemoryPressure() => ModelGate.instance.dropCaches();
 }
 
-const forge = Color(0xFFBF360C);
-
 class HerreroApp extends StatelessWidget {
   const HerreroApp({super.key});
 
-  ThemeData _theme(Brightness b) {
-    final scheme = ColorScheme.fromSeed(seedColor: forge, brightness: b);
-    return ThemeData(
-      colorScheme: scheme,
-      useMaterial3: true,
-      fontFamily: 'Roboto',
-      visualDensity: VisualDensity.standard,
-      inputDecorationTheme: const InputDecorationTheme(border: OutlineInputBorder()),
-      cardTheme: const CardThemeData(margin: EdgeInsets.symmetric(vertical: 6)),
-      extensions: const [TouchTheme(false)],
-    );
-  }
+  /// Tema de Hefesto (bronce, oro, fuego y carbón de fragua).
+  ThemeData _theme(Brightness b) => Hefesto.theme(b).copyWith(extensions: const [TouchTheme(false)]);
 
   ThemeData _themeFor(Brightness b, bool touch) => touch ? touchTheme(_theme(b)) : _theme(b);
 

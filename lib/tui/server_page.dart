@@ -6,10 +6,10 @@ const serverPage = r'''<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Herrero · servidor</title>
 <style>
-:root{--bg:#f4f6f7;--fg:#1d2428;--mut:#5f6b72;--acc:#bf360c;--card:#fff;--line:#dde3e6;--ok:#2e7d32;--bad:#c62828;--warn:#ef6c00}
-@media (prefers-color-scheme:dark){:root{--bg:#121619;--fg:#e8eef0;--mut:#9aa7ad;--card:#1b2125;--line:#2c353a}}
+:root{--bg:#fff8f3;--fg:#2a1d16;--mut:#6f5f55;--acc:#9a4a12;--card:#fff;--line:#ecd9c8;--ok:#2e7d32;--bad:#c62828;--warn:#ef6c00}
+@media (prefers-color-scheme:dark){:root{--bg:#17100c;--fg:#f3e6da;--mut:#b39f90;--acc:#ffb68a;--card:#241a15;--line:#3a2d26}}
 *{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg)}
-header{background:#263238;color:#fff;padding:10px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+header{background:#1e130e;color:#f0b467;border-bottom:2px solid #e8480c;padding:10px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
 header b{letter-spacing:.06em}header nav{display:flex;gap:6px;margin-left:auto}
 header button{background:transparent;color:#fff;border:1px solid #fff4;border-radius:6px;padding:5px 10px;cursor:pointer}
 header button.on{background:#fff2}
@@ -22,7 +22,7 @@ button:disabled{opacity:.5;cursor:wait}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .mut{color:var(--mut)}.small{font-size:13px}
 table{border-collapse:collapse;width:100%;font-size:13.5px}th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top}
-th{background:#26323810}td.n{text-align:right;font-variant-numeric:tabular-nums}
+th{background:#b4642a14}td.n{text-align:right;font-variant-numeric:tabular-nums}
 .tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px}.tabs button{border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:6px;padding:5px 10px;cursor:pointer}
 .tabs button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
 .kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.kpi{border:1px solid var(--line);border-radius:8px;padding:8px}.kpi b{display:block;font-size:18px}
