@@ -21,7 +21,12 @@ Corrección de la 4.4.0: **avatares al día con Infinito Avatares 1.13.0.b** (an
 - El manifiesto conserva los campos que Herrero no usa (`rev`, los de versiones futuras) al guardar y
   exportar. Comprobado en los dos sentidos con Infinito Avatares 1.13.0.b.
 - TUI: `--avatares` enseña los estados propios y si el avatar parpadea y habla.
-- No se incluye la **voz** de Infinito 1.12 (audio de FreeLLMAPI): la app no lleva reproductor de audio.
+- **La IA habla** (voz de Infinito Avatares 1.12.0.a): al terminar de entender tu petición dice en voz
+  alta lo que va a dibujar, con la voz del endpoint de IA (FreeLLMAPI, `/v1/audio/speech`) o, si no la
+  da, la del sistema en el PC (Windows; en Linux con espeak-ng). Con los ojos y la boca marcados, el
+  avatar mueve los labios al ritmo del audio. Botón **Escuchar** en «Lo que voy a dibujar»; en
+  Ajustes → Avatares animados: activar o quitar la voz, elegir voz (alloy, nova, onyx…) y **Probar la
+  voz**. La app lleva ahora un reproductor de audio (audioplayers; en Linux usa GStreamer).
 
 ## 4.4.0-b (2026-12-14)
 

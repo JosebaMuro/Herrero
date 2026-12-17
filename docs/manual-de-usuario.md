@@ -461,4 +461,10 @@ lista los avatares (con sus estados propios) y `herrero-tui --importar-avatar av
 - **Ojos y boca**: si el paquete los trae (Infinito los detecta solo), el avatar **parpadea y mueve los
   labios**: habla mientras piensa, sonríe al terminar y abre los ojos al despertar. En **Estados y
   clips → Ojos y boca** puedes marcarlos a mano: toca el ojo izquierdo, el derecho y la boca.
-- La **voz** de Infinito no está en Herrero (no lleva reproductor de audio).
+- **La IA habla**: al terminar de entender tu petición dice en voz alta lo que va a dibujar y, si tiene
+  los ojos y la boca marcados, mueve los labios al ritmo de la voz. La voz es la del endpoint de IA
+  (Ajustes → IA: FreeLLMAPI integrado o el tuyo); si no la da, en Windows usa la del sistema y en
+  Linux la de `espeak-ng` (instálalo con `sudo apt install espeak-ng`). En el móvil hace falta el
+  endpoint. Botón **Escuchar** (altavoz) en «Lo que voy a dibujar» para oírlo otra vez o callarlo. En
+  **Ajustes → Avatares animados**: «La IA habla» (activada de serie), la voz (alloy, nova, onyx… o la
+  del proveedor) y **Probar la voz**.

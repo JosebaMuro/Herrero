@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
+import '../avatar/avatar_speaker.dart';
 import '../ai/remote_settings.dart';
 import '../ai/comprehension.dart';
 import '../ai/knowledge_store.dart';
@@ -126,6 +128,24 @@ class _UnderstandScreenState extends State<UnderstandScreen> {
       if (!mounted) return;
       _llmBusy = false;
       _recompute();
+    }
+    // la IA dice lo que ha entendido (voz del avatar, Infinito Avatares 1.12)
+    if (mounted && !_noModels) unawaited(AvatarSpeech.instance.say(_speech));
+  }
+
+  String get _speech =>
+      'Voy a dibujar ${summaryText(u, city: _overrides['city'] is String ? _overrides['city'] as String : null)}.';
+
+  Future<void> _listen() async {
+    final sp = AvatarSpeech.instance;
+    if (sp.speaking.value) return sp.stop();
+    try {
+      await sp.say(_speech, force: true);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$e'.replaceFirst('Exception: ', ''))));
+      }
     }
   }
 
@@ -301,7 +321,19 @@ class _UnderstandScreenState extends State<UnderstandScreen> {
           Row(children: [
             Icon(Icons.fact_check_outlined, size: 18, color: cs.onPrimaryContainer),
             const SizedBox(width: 6),
-            Text('Lo que voy a dibujar', style: Theme.of(context).textTheme.titleSmall?.copyWith(color: cs.onPrimaryContainer)),
+            Expanded(
+                child: Text('Lo que voy a dibujar',
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(color: cs.onPrimaryContainer))),
+            ValueListenableBuilder<bool>(
+              valueListenable: AvatarSpeech.instance.speaking,
+              builder: (_, talking, _) => IconButton(
+                key: const ValueKey('resumen-escuchar'),
+                tooltip: talking ? 'Callar' : 'Escuchar',
+                visualDensity: VisualDensity.compact,
+                icon: Icon(talking ? Icons.stop_circle_outlined : Icons.volume_up_outlined, color: cs.onPrimaryContainer),
+                onPressed: _listen,
+              ),
+            ),
           ]),
           const SizedBox(height: 6),
           Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [

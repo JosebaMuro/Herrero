@@ -1,6 +1,8 @@
 // Ajustes → Avatares animados (paquetes de Infinito Avatares).
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
@@ -8,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:herrero/avatar/avatar_activity.dart';
 import 'package:herrero/avatar/avatar_pack.dart';
+import 'package:herrero/avatar/avatar_speaker.dart';
 import 'package:herrero/avatar/avatar_view.dart';
 import 'package:herrero/screens/avatars_screen.dart';
 import 'package:material_ui/material_ui.dart';
@@ -230,4 +233,84 @@ void main() {
       File('$out/avatares-cara-viva.png').writeAsBytesSync(bd!.buffer.asUint8List());
     });
   });
+
+  testWidgets('voz: Ajustes y labios del avatar mientras habla', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(1000, 2200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final old = AvatarSpeech.instance;
+    final src = _VoiceSource();
+    final player = _VoicePlayer();
+    AvatarSpeech.instance = AvatarSpeech(source: src, player: player);
+    addTearDown(() => AvatarSpeech.instance = old);
+    await tester.runAsync(() async {
+      final a = await AppAvatars.instance.store.createFromStill('Con cara', _png);
+      await AppAvatars.instance.store.setFace(a, const FaceMarks(lx: .35, ly: .4, rx: .65, ry: .4, mx: .5, my: .7));
+      await AppAvatars.instance.use(a.key);
+      await AppAvatars.instance.load();
+    });
+    await tester.pumpWidget(MaterialApp(theme: ThemeData(fontFamily: 'Roboto'), home: const AvatarsScreen()));
+    await settle(tester, 20);
+    expect(find.text('La IA habla'), findsOneWidget);
+    expect(find.byType(FaceStill), findsNothing); // en pruebas no se anima: imagen fija
+
+    await tester.tap(find.byKey(const ValueKey('avatar-voz-probar')));
+    await settle(tester, 4);
+    expect(src.asked.single, contains('Con cara'));
+    expect(player.played, 1);
+    expect(AvatarSpeech.instance.speaking.value, isTrue);
+    expect(find.text('Callar'), findsOneWidget);
+    expect(find.byType(FaceStill), findsWidgets); // al hablar, labios vivos sobre la imagen
+    player.finish();
+    await settle(tester, 2);
+    expect(AvatarSpeech.instance.speaking.value, isFalse);
+    expect(find.text('Probar la voz'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('avatar-voz')));
+    await settle(tester, 2);
+    expect(AvatarSpeech.instance.on.value, isFalse);
+    final sp = await SharedPreferences.getInstance();
+    expect(sp.getBool('avatar.voz'), isFalse);
+  });
+}
+
+class _VoiceSource implements SpeechSource {
+  final asked = <String>[];
+  @override
+  Future<Uint8List?> speech(String text, String voice) async {
+    asked.add(text);
+    // WAV de 2 s de silencio (16 kHz, 16 bits)
+    final n = 64000;
+    final b = BytesBuilder()
+      ..add(ascii.encode('RIFF'))
+      ..add((ByteData(4)..setUint32(0, 36 + n, Endian.little)).buffer.asUint8List())
+      ..add(ascii.encode('WAVEfmt '))
+      ..add((ByteData(20)
+            ..setUint32(0, 16, Endian.little)
+            ..setUint16(4, 1, Endian.little)
+            ..setUint16(6, 1, Endian.little)
+            ..setUint32(8, 16000, Endian.little)
+            ..setUint32(12, 32000, Endian.little)
+            ..setUint16(16, 2, Endian.little)
+            ..setUint16(18, 16, Endian.little))
+          .buffer
+          .asUint8List())
+      ..add(ascii.encode('data'))
+      ..add((ByteData(4)..setUint32(0, n, Endian.little)).buffer.asUint8List())
+      ..add(Uint8List(n));
+    return b.toBytes();
+  }
+}
+
+class _VoicePlayer implements SpeechPlayer {
+  final _done = StreamController<void>.broadcast();
+  var played = 0;
+  @override
+  Stream<void> get done => _done.stream;
+  void finish() => _done.add(null);
+  @override
+  Future<void> play(Uint8List audio) async => played++;
+  @override
+  Future<void> stop() async {}
 }

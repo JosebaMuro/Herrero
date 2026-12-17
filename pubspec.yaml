@@ -51,6 +51,7 @@ dependencies:
   geolocator: ^14.0.1
   geolocator_linux: ^0.2.6
   archive: ^4.7.1
+  audioplayers: ^6.8.1
 dev_dependencies:
   flutter_test:
     sdk: flutter

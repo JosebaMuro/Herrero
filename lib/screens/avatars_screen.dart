@@ -12,6 +12,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../avatar/avatar_motion.dart';
 import '../avatar/avatar_pack.dart';
+import '../avatar/avatar_speaker.dart';
+import '../avatar/avatar_voice.dart';
 import '../avatar/avatar_view.dart';
 import '../services/export.dart';
 
@@ -173,6 +175,69 @@ class _AvatarsScreenState extends State<AvatarsScreen> {
     }
   }
 
+  Future<void> _tryVoice() async {
+    final sp = AvatarSpeech.instance;
+    if (sp.speaking.value) return sp.stop();
+    final name = _app.chosen.value?.name ?? 'Herrero';
+    try {
+      await sp.say('Hola, soy $name. Así sueno cuando te digo lo que he entendido.', force: true);
+    } catch (e) {
+      if (mounted) _say('$e'.replaceFirst('Exception: ', ''));
+    }
+  }
+
+  /// Voz del avatar (Infinito Avatares 1.12.0.a): la IA dice lo que ha
+  /// entendido y mueve los labios.
+  Widget _voiceSettings(TextTheme t, ColorScheme cs) {
+    final sp = AvatarSpeech.instance;
+    return ValueListenableBuilder<bool>(
+      valueListenable: sp.on,
+      builder: (_, on, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SwitchListTile(
+            key: const ValueKey('avatar-voz'),
+            contentPadding: EdgeInsets.zero,
+            title: const Text('La IA habla'),
+            subtitle: const Text('Dice en voz alta lo que ha entendido de tu petición, con la voz del endpoint de IA '
+                '(FreeLLMAPI) o, en el PC, la del sistema. Con los ojos y la boca marcados, mueve los labios.'),
+            value: on,
+            onChanged: (v) => sp.set(enabled: v),
+          ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              ValueListenableBuilder<String>(
+                valueListenable: sp.voice,
+                builder: (_, v, _) => DropdownButton<String>(
+                  key: const ValueKey('avatar-voz-nombre'),
+                  value: avatarVoices.contains(v) ? v : '',
+                  items: [
+                    const DropdownMenuItem(value: '', child: Text('Voz del proveedor')),
+                    for (final n in avatarVoices)
+                      DropdownMenuItem(value: n, child: Text(n[0].toUpperCase() + n.substring(1))),
+                  ],
+                  onChanged: (n) => sp.set(name: n ?? ''),
+                ),
+              ),
+              ValueListenableBuilder<bool>(
+                valueListenable: sp.speaking,
+                builder: (_, talking, _) => OutlinedButton.icon(
+                  key: const ValueKey('avatar-voz-probar'),
+                  onPressed: _tryVoice,
+                  icon: Icon(talking ? Icons.stop : Icons.record_voice_over_outlined),
+                  label: Text(talking ? 'Callar' : 'Probar la voz'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _tile(AvatarPack a) {
     final selected = _app.key == a.key;
     final clips = {...a.states.keys, ...a.dark.keys}.length;
@@ -233,7 +298,7 @@ class _AvatarsScreenState extends State<AvatarsScreen> {
                           children: [
                             ValueListenableBuilder<AvatarPack?>(
                               valueListenable: _app.chosen,
-                              builder: (_, p, _) => AnimatedAvatar(pack: p, state: _preview, size: 96),
+                              builder: (_, p, _) => AnimatedAvatar(pack: p, state: _preview, size: 96, voice: true),
                             ),
                             const SizedBox(width: 14),
                             Expanded(
@@ -281,6 +346,7 @@ class _AvatarsScreenState extends State<AvatarsScreen> {
                             onChanged: (v) => _app.setEnabled(v),
                           ),
                         ),
+                        _voiceSettings(t, cs),
                       ],
                     ),
                   ),

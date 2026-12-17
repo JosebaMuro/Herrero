@@ -15,7 +15,7 @@ Leyenda: **Sí** = igual que la app · **Parcial** = está, con la diferencia qu
 | Comprobaciones de la ficha con arreglo propuesto, piezas de la descripción, aclaraciones | Parcial | Parcial | Parcial | Se ven las notas; los botones de arreglo rápido solo en la app |
 | IA local de comprensión y razonamiento (e5-small, Qwen3) | Sí (CPU y CUDA) | Sí (CPU y DirectML) | Sí | |
 | Endpoint de IA: FreeLLMAPI integrado, pasarela de Infinito u otro OpenAI | Sí | Sí | Sí | Usa el de Ajustes de la app o `--endpoint`; «i» en IA y GPU |
-| Avatar animado de la IA (Infinito Avatares) | Parcial | Parcial | No | TUI: carita de texto por estado, `--avatares` (con estados propios) e `--importar-avatar`; crear, elegir, estados propios, cara y exportar en la app |
+| Avatar animado de la IA (Infinito Avatares) | Parcial | Parcial | No | TUI: carita de texto por estado, `--avatares` (con estados propios) e `--importar-avatar`; crear, elegir, estados propios, cara, voz y exportar en la app (la TUI no habla) |
 | Predimensionado CTE DB-SE-A / EC3, comprobaciones ELU/ELS | Sí | Sí | Sí | |
 | Despiece, chapas y tornillería | Sí | Sí | Sí | |
 | Soldadura (cordones, garganta, consumible, especificación) | Sí | Sí | Sí | |

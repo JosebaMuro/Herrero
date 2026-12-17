@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../ai/remote_core.dart';
 import 'avatar_activity.dart';
 import 'avatar_face.dart';
+import 'avatar_speaker.dart';
 import 'avatar_motion.dart';
 import 'avatar_pack.dart';
 
@@ -49,6 +50,7 @@ class AppAvatars {
     // estados propios del avatar elegido cuando la conversación los nombra
     final act = AvatarActivity.instance;
     act.moodFor = (text) => moodState(chosen.value, text);
+    await AvatarSpeech.instance.load();
     act.moodDuration = (state) {
       final c = chosen.value?.customState(state);
       final secs = motionSeconds(state, motion: c?.motion ?? '');
@@ -99,7 +101,11 @@ class AppAvatars {
 /// Un avatar en un estado: el clip si Flutter lo anima (GIF o WebP animado) o,
 /// si no hay clip o es un vídeo, la imagen fija con el movimiento de Infinito.
 class AnimatedAvatar extends StatefulWidget {
-  const AnimatedAvatar({super.key, required this.pack, required this.state, this.size = 40, this.onOnceDone});
+  const AnimatedAvatar(
+      {super.key, required this.pack, required this.state, this.size = 40, this.onOnceDone, this.voice = false});
+
+  /// Mover los labios con la voz de la IA ([AvatarSpeech]).
+  final bool voice;
 
   /// Animar en bucle. En `flutter test` va quieto (si no, pumpAndSettle no
   /// termina nunca); las pruebas del avatar lo encienden.
@@ -185,10 +191,20 @@ class _AnimatedAvatarState extends State<AnimatedAvatar> with SingleTickerProvid
 
   @override
   Widget build(BuildContext context) {
+    if (!widget.voice) return _build(context, false);
+    return ValueListenableBuilder<bool>(
+      valueListenable: AvatarSpeech.instance.speaking,
+      builder: (ctx, talking, _) => _build(ctx, talking),
+    );
+  }
+
+  Widget _build(BuildContext context, bool talking) {
     final cs = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final p = widget.pack;
-    final clip = p?.clip(widget.state, darkMode: dark) ?? '';
+    final talkFace = talking && p?.face != null;
+    // al hablar con cara, la imagen fija con los labios vivos (como Infinito)
+    final clip = talkFace ? '' : (p?.clip(widget.state, darkMode: dark) ?? '');
     final s = widget.size;
     final radius = BorderRadius.circular(s * .22);
     if (clip.isNotEmpty && isAnimatedImageClip(clip)) {
@@ -200,7 +216,7 @@ class _AnimatedAvatarState extends State<AnimatedAvatar> with SingleTickerProvid
     final usePose = pose0.isNotEmpty && p!.file(pose0) != null && File(p.file(pose0)!).existsSync();
     final stillPath = usePose ? p.file(pose0) : p?.file(p.still);
     final face = usePose ? null : p?.face;
-    final live = AnimatedAvatar.animate && face != null && stillPath != null && File(stillPath).existsSync();
+    final live = (AnimatedAvatar.animate || talkFace) && face != null && stillPath != null && File(stillPath).existsSync();
     final still = live ? null : _image(stillPath, cs);
     final motion = _motion;
     final secs = _seconds;
@@ -208,16 +224,29 @@ class _AnimatedAvatarState extends State<AnimatedAvatar> with SingleTickerProvid
       width: s,
       height: s,
       child: AnimatedBuilder(
-        animation: _c,
+        animation: talking ? Listenable.merge([_c, AvatarSpeech.instance.level]) : _c,
         builder: (_, _) {
           final t = _c.value;
-          final pose = motionPose(widget.state, t, motion: motion);
+          final lv = talking ? AvatarSpeech.instance.level.value : 0.0;
+          var pose = motionPose(widget.state, t, motion: motion);
+          if (talking) {
+            // pequeños movimientos de cabeza, más vivos cuanto más alto habla
+            final w = DateTime.now().millisecondsSinceEpoch / 1000;
+            pose = AvatarPose(
+              scale: pose.scale * (1 + (face == null ? .05 : .01) * lv),
+              rot: pose.rot + .02 * math.sin(w * 2.3) * lv,
+              dx: pose.dx,
+              dy: pose.dy + .012 * lv,
+              alpha: pose.alpha,
+            );
+          }
           Widget img = still ?? const SizedBox.shrink();
           if (live) {
             // ojos y boca vivos (Infinito Avatares 1.12.0.a)
-            final (open, mouth) = motion.isEmpty
+            var (open, mouth) = motion.isEmpty
                 ? expressionAt(widget.state, t * secs, secs)
                 : customExpression(motion, t * secs, secs);
+            if (talking) mouth = math.max(mouth * .3, lv * .85);
             img = FaceStill(path: stillPath, face: face, open: open, mouth: mouth, size: s, fallback: _default(cs));
           }
           return CustomPaint(
@@ -436,6 +465,7 @@ class _LiveAvatarState extends State<LiveAvatar> {
                     pack: pack,
                     state: _state,
                     size: widget.size,
+                    voice: true,
                     onOnceDone: () => Future<void>.delayed(_act.onceRemaining + const Duration(milliseconds: 30), () {
                       if (mounted) setState(() => _state = _act.state);
                     }),
