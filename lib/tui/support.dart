@@ -18,7 +18,7 @@ import '../engine/understanding.dart';
 /// Mismo origen que ModelManager.reasonRelease (la app).
 const reasonRelease = 'https://github.com/JosebaMuro/Herrero/releases/download/models-reason-v1';
 
-/// Versión de Herrero (la de pubspec.yaml; el CI la comprueba).
+/// Versión de Efesto (la de pubspec.yaml; el CI la comprueba).
 const herreroVersion = '4.4.0';
 
 String get _sep => Platform.pathSeparator;
@@ -207,7 +207,7 @@ String memoriaMarkdown(Design d) {
   list('Normativa de referencia', [for (final n in d.norms) '${n.code} — ${n.title}']);
   sb.writeln('---');
   sb.writeln();
-  sb.writeln('*Predimensionado orientativo generado por Herrero. Debe revisarlo y firmarlo un técnico competente '
+  sb.writeln('*Predimensionado orientativo generado por Efesto. Debe revisarlo y firmarlo un técnico competente '
       'antes de fabricar o montar.*');
   return sb.toString();
 }
@@ -239,16 +239,18 @@ List<String> exportDesign(Design d, String base) {
   return out;
 }
 
-/// Carpeta de exportación por defecto: ~/Herrero.
+/// Carpeta de exportación por defecto: ~/Efesto (o ~/Herrero si ya existe la de
+/// antes del cambio de nombre y no la nueva).
 String defaultExportDir() {
   final home = Platform.environment[Platform.isWindows ? 'USERPROFILE' : 'HOME'] ?? '.';
-  return '$home${_sep}Herrero';
+  final dir = '$home${_sep}Efesto', old = '$home${_sep}Herrero';
+  return !Directory(dir).existsSync() && Directory(old).existsSync() ? old : dir;
 }
 
 /// Informe en texto plano (modo no interactivo: --calcular).
 String plainReport(Understanding u, Design d, {Budget? budget}) {
   final sb = StringBuffer();
-  sb.writeln('HERRERO · ${d.spec.type.label} (${u.typeSource.label})');
+  sb.writeln('EFESTO · ${d.spec.type.label} (${u.typeSource.label})');
   sb.writeln('«${u.prompt.trim()}»');
   sb.writeln();
   sb.writeln('Lo que he entendido:');

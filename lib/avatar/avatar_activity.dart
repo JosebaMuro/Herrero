@@ -1,4 +1,4 @@
-// Estado del avatar de la IA según lo que hace Herrero en cada momento, con
+// Estado del avatar de la IA según lo que hace Efesto en cada momento, con
 // los estados de Muse / Infinito Avatares. Dart puro (app y TUI).
 import 'dart:async';
 

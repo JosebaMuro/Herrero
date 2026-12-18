@@ -1,4 +1,4 @@
-# Herrero: funciones de la app (GUI) y de la terminal (TUI y servidor)
+# Efesto: funciones de la app (GUI) y de la terminal (TUI y servidor)
 
 Evaluación de la v4.3.0-s en **Linux** (x64 y ARM64) y **Windows** (10/11 y Windows Server 2019,
 2022 y 2025). La TUI es `herrero-tui` (Dart puro, sin Flutter); el **modo servidor**
@@ -49,8 +49,8 @@ Leyenda: **Sí** = igual que la app · **Parcial** = está, con la diferencia qu
 - **Servidor**: `herrero-tui --servidor --escuchar 0.0.0.0 --puerto 8080 --clave CLAVE`, y desde otro
   equipo `http://SERVIDOR:8080/`. API: `POST /api/entender`, `POST /api/calcular`,
   `GET /api/ficheros/ID/NOMBRE`, `GET|POST /api/proyectos`, `GET /api/catalogo?q=`.
-- **Windows Server**: `Herrero-windows-servidor.zip` + `instalar-herrero-windows.ps1 -Servicio`
-  (servicio «Herrero» con WinSW, arranque automático, reinicio si falla, cortafuegos opcional).
+- **Windows Server**: `Efesto-windows-servidor.zip` + `instalar-herrero-windows.ps1 -Servicio`
+  (servicio «Efesto» con WinSW, arranque automático, reinicio si falla, cortafuegos opcional).
 - **Linux sin escritorio**: `herrero-servidor.service` (systemd) en el paquete de Linux.
 
 ## Cómo se ha comprobado

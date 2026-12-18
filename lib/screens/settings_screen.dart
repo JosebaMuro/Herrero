@@ -146,12 +146,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
       Text(
         Platform.isIOS
             ? 'En iPhone no se pueden arrancar servidores dentro de una app: usa un endpoint externo (el FreeLLMAPI de tu PC).'
-            : 'Este paquete de Herrero no trae FreeLLMAPI. Instala la versión con FreeLLMAPI o usa un endpoint externo.',
+            : 'Este paquete de Efesto no trae FreeLLMAPI. Instala la versión con FreeLLMAPI o usa un endpoint externo.',
         style: t.bodySmall?.copyWith(color: cs.error),
       )
     else ...[
       Text(
-        'Herrero trae FreeLLMAPI ${_flVersion.isEmpty ? '' : '$_flVersion '}y lo arranca en este equipo (solo escucha en 127.0.0.1). '
+        'Efesto trae FreeLLMAPI ${_flVersion.isEmpty ? '' : '$_flVersion '}y lo arranca en este equipo (solo escucha en 127.0.0.1). '
         'Sin claves ya usa los proveedores gratis que no las piden; para más modelos, abre el panel y añade '
         'tus claves en Keys. La URL y la clave se ponen solas.',
         style: t.bodySmall,
@@ -278,7 +278,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             !_s.enabled
                                 ? 'Desactivado: todo en local'
                                 : _s.embedded
-                                ? 'Con el FreeLLMAPI que trae Herrero'
+                                ? 'Con el FreeLLMAPI que trae Efesto'
                                 : 'La petición se envía a ${normalizeBaseUrl(_url.text)}',
                           ),
                           value: _s.enabled,

@@ -252,12 +252,12 @@ List<String> ortCompatibilityProblems(OnnxInfo i) {
     case ModelFormat.onnx:
       break;
     case ModelFormat.gguf:
-      return ['Es un modelo GGUF (llama.cpp). Herrero usa ONNX: busca la versión ONNX del modelo.'];
+      return ['Es un modelo GGUF (llama.cpp). Efesto usa ONNX: busca la versión ONNX del modelo.'];
     case ModelFormat.safetensors:
     case ModelFormat.pytorch:
       return ['Son pesos de ${i.format.label}, no un modelo ejecutable. Hay que convertirlo a ONNX (optimum-cli export onnx).'];
     case ModelFormat.tflite:
-      return ['Es un modelo TensorFlow Lite. Herrero usa ONNX.'];
+      return ['Es un modelo TensorFlow Lite. Efesto usa ONNX.'];
     case ModelFormat.ortFormat:
       return ['Es un modelo en formato .ort. Importa el fichero .onnx original.'];
     default:

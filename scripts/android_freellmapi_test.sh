@@ -11,7 +11,7 @@ adb shell mkdir -p $D/lib $D/pack $D/data $D/tmp
 adb push "$JNI"/. $D/lib/ >/dev/null
 adb shell chmod 755 $D/lib/*
 adb shell "cd $D/pack && tar -xzf $D/lib/libfreellmapi_app.so"
-adb shell "echo '# Herrero' > $D/pack/openssl.cnf"
+adb shell "echo '# Efesto' > $D/pack/openssl.cnf"
 ENV="LD_LIBRARY_PATH=$D/lib OPENSSL_CONF=$D/pack/openssl.cnf SSL_CERT_FILE=$D/pack/cert.pem NODE_EXTRA_CA_CERTS=$D/pack/cert.pem TMPDIR=$D/tmp HOME=$D/pack"
 timeout 60 adb shell "$ENV $D/lib/libnode.so --version"
 timeout 60 adb shell "$ENV $D/lib/libnode.so -e \"console.log(require('node:sqlite') ? 'node:sqlite ok' : 'sin sqlite')\""

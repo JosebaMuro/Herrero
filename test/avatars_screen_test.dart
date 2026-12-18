@@ -90,7 +90,7 @@ void main() {
       ),
     );
     await settle(tester, 20);
-    expect(find.text('Herrero (de serie)'), findsWidgets);
+    expect(find.text('Efesto (de serie)'), findsWidgets);
     expect(find.text('Mi herrero'), findsOneWidget);
     expect(find.text('Robot'), findsOneWidget);
     expect(find.text('Avatares de Infinito en este equipo'), findsOneWidget);
@@ -141,13 +141,13 @@ void main() {
         home: Scaffold(body: Center(child: LiveAvatar(size: 64))),
       ),
     );
-    expect(find.byTooltip('Herrero: en reposo'), findsOneWidget);
+    expect(find.byTooltip('Efesto: en reposo'), findsOneWidget);
     final end = AvatarActivity.instance.begin('making_something');
     await tester.pump();
-    expect(find.byTooltip('Herrero: creando algo'), findsOneWidget);
+    expect(find.byTooltip('Efesto: creando algo'), findsOneWidget);
     end();
     await tester.pump();
-    expect(find.byTooltip('Herrero: ¡hecho!'), findsOneWidget);
+    expect(find.byTooltip('Efesto: ¡hecho!'), findsOneWidget);
   });
 
   testWidgets('estados propios y cara en «Estados y clips»; el avatar los usa al terminar', (tester) async {

@@ -1,8 +1,8 @@
-﻿Herrero para la terminal y servidor (Windows 10/11 y Windows Server 2019/2022/2025)
+﻿Efesto para la terminal y servidor (Windows 10/11 y Windows Server 2019/2022/2025)
 =================================================================================
 
 Contenido
-  herrero-tui.exe                 Herrero en la terminal y modo servidor
+  herrero-tui.exe                 Efesto en la terminal y modo servidor
   onnxruntime.dll, DirectML.dll   IA local (CPU o cualquier GPU con DirectML)
   freellmapi\                     endpoint de IA FreeLLMAPI integrado (Node.js incluido)
   fonts\                          fuentes de los PDF

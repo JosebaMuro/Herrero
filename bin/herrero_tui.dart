@@ -1,4 +1,4 @@
-// Herrero en la terminal (TUI). Funciona sin escritorio, en la consola de texto de Linux,
+// Efesto en la terminal (TUI). Funciona sin escritorio, en la consola de texto de Linux,
 // y usa la gráfica NVIDIA con CUDA para la IA local si está el paquete CUDA.
 //
 // Compilar:  scripts/build_tui.sh build/linux/x64/release/bundle/herrero-tui
@@ -28,7 +28,7 @@ import 'package:herrero/tui/term.dart';
 import 'package:onnxruntime/onnxruntime.dart';
 
 const _help = '''
-Herrero · oficina técnica de estructuras metálicas (terminal)
+Efesto · oficina técnica de estructuras metálicas (terminal)
 
 Uso:
   herrero-tui                          abre la TUI interactiva
@@ -543,7 +543,7 @@ Future<int> _serve(List<String> args, String modelsDir, AiEngine engine) async {
   final server = HerreroServer(TuiAi(ComprehensionEngine(modelsDir)), engine: engine, key: key, useAi: !args.contains('--sin-ia'));
   try {
     final s = await server.start(addr, port);
-    stdout.writeln('Herrero $herreroVersion · servidor en http://${host == '0.0.0.0' ? '<IP de este equipo>' : host}:${s.port}/');
+    stdout.writeln('Efesto $herreroVersion · servidor en http://${host == '0.0.0.0' ? '<IP de este equipo>' : host}:${s.port}/');
     stdout.writeln('Datos: ${herreroDatosDir()} · modelos: $modelsDir · endpoint de IA: ${server.ai.remoteLabel}');
     if (key.isEmpty && host != '127.0.0.1' && host != 'localhost') {
       stdout.writeln('Aviso: sin clave (--clave); cualquiera en la red puede usarlo.');

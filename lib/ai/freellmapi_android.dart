@@ -50,7 +50,7 @@ Future<FreeLlmApiBundle?> prepareAndroidFreeLlmApi() async {
   }
   final cache = (await getTemporaryDirectory()).path;
   final cnf = File('$base/openssl.cnf');
-  if (!cnf.existsSync()) cnf.writeAsStringSync('# Herrero\n');
+  if (!cnf.existsSync()) cnf.writeAsStringSync('# Efesto\n');
   final cert = '$base/cert.pem';
   return FreeLlmApiBundle(
     node: node,

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepara Node.js de Termux para ir dentro del APK de Herrero.
+"""Prepara Node.js de Termux para ir dentro del APK de Efesto.
 
 Uso: android_node.py <carpeta termux (con usr/)> <jniLibs/ABI>
      android_node.py --pack <bundle freellmapi> <cert.pem> <jniLibs/ABI/libfreellmapi_app.so>

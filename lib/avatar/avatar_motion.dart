@@ -1,5 +1,5 @@
 // Movimiento de cada estado del avatar, el mismo con que Infinito Avatares
-// anima una imagen sin IA (avatar_anim.go: `motions`). Herrero lo aplica en
+// anima una imagen sin IA (avatar_anim.go: `motions`). Efesto lo aplica en
 // directo a la imagen fija cuando el estado no tiene clip o el clip es un
 // vídeo. Dart puro.
 import 'dart:math' as math;

@@ -10,7 +10,7 @@ import '../engine/pricing.dart';
 /// mapa abierto (OpenStreetMap). No se envía nada más que las coordenadas o
 /// el nombre de la población escrita.
 
-const _ua = {'User-Agent': 'Herrero/4.3 (app de oficina tecnica de estructuras metalicas)', 'Accept-Language': 'es'};
+const _ua = {'User-Agent': 'Efesto/4.3 (app de oficina tecnica de estructuras metalicas)', 'Accept-Language': 'es'};
 
 /// Posición actual por GPS / red (Android, Windows con ubicación activada,
 /// Linux con GeoClue). Lanza un texto explicando qué falta si no se puede.

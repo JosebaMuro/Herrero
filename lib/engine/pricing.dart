@@ -3,7 +3,7 @@ import 'dart:math';
 /// Base de precios del taller: proveedores y precios unitarios sacados de
 /// facturas, tarifas, páginas web de distribuidores o metidos a mano.
 ///
-/// Herrero no se inventa precios. Cada precio del presupuesto dice de dónde
+/// Efesto no se inventa precios. Cada precio del presupuesto dice de dónde
 /// sale (factura de tal proveedor, fecha y distancia). Si no hay ninguno, la
 /// línea queda «sin precio» para que se complete.
 

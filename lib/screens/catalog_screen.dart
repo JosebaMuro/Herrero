@@ -23,7 +23,7 @@ class CatalogScreen extends StatelessWidget {
       length: 6,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Qué entiende Herrero'),
+          title: const Text('Qué entiende Efesto'),
           bottom: const TabBar(isScrollable: true, tabAlignment: TabAlignment.center, tabs: [
             Tab(text: 'Estructuras', icon: Icon(Icons.foundation)),
             Tab(text: 'Materiales', icon: Icon(Icons.layers)),

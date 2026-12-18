@@ -160,7 +160,7 @@ class KnowledgeFiles {
   Future<String> restore(List<int> bytes, {bool replace = false}) async {
     await load();
     final j = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
-    if (j['kind'] != knowledgeBackupKind) throw const FormatException('No es una copia de conocimientos de Herrero.');
+    if (j['kind'] != knowledgeBackupKind) throw const FormatException('No es una copia de conocimientos de Efesto.');
     final kb = KnowledgeBase.fromJson(j['knowledge'] as Map<String, dynamic>);
     if (replace) {
       KnowledgeBase.active = kb;

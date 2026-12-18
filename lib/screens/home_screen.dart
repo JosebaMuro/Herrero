@@ -206,7 +206,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ]);
 
   /// Todas las secciones, para el menú «Más» en táctil (la barra no cabe con botones grandes).
-  void _moreMenu() => showTouchActions(context, title: 'Herrero', actions: [
+  void _moreMenu() => showTouchActions(context, title: 'Efesto', actions: [
         TouchAction(Icons.euro, 'Precios, facturas y proveedores', () => _go(const PricesScreen())),
         TouchAction(Icons.upload_file, 'Importar plano (PDF o imagen)', () => _go(const PlanImportScreen())),
         TouchAction(Icons.menu_book, 'Estructuras, materiales y vocabulario', () => _go(const CatalogScreen())),
@@ -220,7 +220,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _about() => showAboutDialog(
         context: context,
-        applicationName: 'Herrero',
+        applicationName: 'Efesto',
         applicationVersion: '4.4.0',
         applicationIcon: ClipRRect(
           borderRadius: BorderRadius.circular(12),
@@ -233,18 +233,18 @@ class _HomeScreenState extends State<HomeScreen> {
               'gestor de proyectos y presupuesto con precios de tus facturas y distribuidores cercanos.\n\n'
               'Datos de distribuidores: © colaboradores de OpenStreetMap (ODbL).\n\n'
               'Los resultados son orientativos y deben ser validados por un técnico competente.\n\n'
-              'Icono y colores inspirados en Hefesto, dios griego del fuego, la forja y los herreros.'),
+              'Nombre, icono y colores inspirados en Efesto (Hefesto), dios griego del fuego, la forja y los herreros.'),
         ],
       );
 
-  /// Linux: arranque en modo terminal (sin X11) con la TUI de Herrero, y reinicio.
+  /// Linux: arranque en modo terminal (sin X11) con la TUI de Efesto, y reinicio.
   Future<void> _rebootToTui() async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
         icon: const Icon(Icons.terminal),
         title: const Text('Reiniciar en modo terminal'),
-        content: const Text('El equipo se reiniciará sin escritorio (sin X11) y abrirá Herrero en la terminal, '
+        content: const Text('El equipo se reiniciará sin escritorio (sin X11) y abrirá Efesto en la terminal, '
             'con toda la gráfica para la IA. Arrancará así a partir de ahora; desde la terminal se vuelve al '
             'escritorio con Ctrl+R.\n\nGuarda antes lo que tengas abierto.'),
         actions: [
@@ -269,7 +269,7 @@ class _HomeScreenState extends State<HomeScreen> {
         title: Row(children: [
           LiveAvatar(size: 36, onTap: () => _go(const AvatarsScreen())),
           const SizedBox(width: 10),
-          const Flexible(child: Text('Herrero · Oficina técnica', overflow: TextOverflow.ellipsis)),
+          const Flexible(child: Text('Efesto · Oficina técnica', overflow: TextOverflow.ellipsis)),
         ]),
         actions: touch
             ? [

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Empaqueta la build de Linux de Herrero como .deb y .AppImage.
+# Empaqueta la build de Linux de Efesto como .deb y .AppImage.
 #
 #   scripts/package_linux.sh BUNDLE ARQUITECTURA SALIDA
 #
 # BUNDLE: build/linux/<x64|arm64>/release/bundle (app + herrero-tui ya compilada)
 # ARQUITECTURA: arm64 (Raspberry Pi 4/5 con sistema de 64 bits) o x64
-# Deja en SALIDA: Herrero-linux-<arq>.deb y Herrero-linux-<arq>.AppImage
+# Deja en SALIDA: Efesto-linux-<arq>.deb y Efesto-linux-<arq>.AppImage
 #
 # .deb: la app va en /opt/herrero, con `herrero` y `herrero-tui` en /usr/bin y
 # entrada en el menú. Las dependencias se deducen de las bibliotecas que enlaza
@@ -41,7 +41,7 @@ desktop() { # $1 = Exec, $2 = Icon
   cat <<EOF
 [Desktop Entry]
 Type=Application
-Name=Herrero
+Name=Efesto
 GenericName=Oficina técnica de estructuras metálicas
 Comment=Predimensionado, despiece, planos y soldadura de estructuras metálicas
 Exec=$1
@@ -59,6 +59,9 @@ copy_bundle "$D/opt/herrero"
 mkdir -p "$D/usr/bin" "$D/usr/share/applications" "$D/usr/share/pixmaps" "$D/DEBIAN"
 ln -s /opt/herrero/herrero "$D/usr/bin/herrero"
 ln -s /opt/herrero/herrero-tui "$D/usr/bin/herrero-tui"
+# Nombres nuevos (la app se llama Efesto); los de antes siguen para no romper scripts.
+ln -s /opt/herrero/herrero "$D/usr/bin/efesto"
+ln -s /opt/herrero/herrero-tui "$D/usr/bin/efesto-tui"
 desktop /opt/herrero/herrero herrero > "$D/usr/share/applications/herrero.desktop"
 cp "$ICON" "$D/usr/share/pixmaps/herrero.png"
 
@@ -91,7 +94,7 @@ cat > "$D/DEBIAN/control" <<EOF
 Package: herrero
 Version: $VERSION
 Architecture: $DEB_ARCH
-Maintainer: Herrero <herrero@users.noreply.github.com>
+Maintainer: Efesto <herrero@users.noreply.github.com>
 Section: science
 Priority: optional
 Installed-Size: $SIZE
@@ -110,18 +113,18 @@ set -e
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database -q /usr/share/applications || true
 EOF
 chmod 755 "$D/DEBIAN/postinst"
-dpkg-deb --root-owner-group --build "$D" "$OUT/Herrero-linux-$ARCH.deb"
-dpkg-deb --info "$OUT/Herrero-linux-$ARCH.deb"
+dpkg-deb --root-owner-group --build "$D" "$OUT/Efesto-linux-$ARCH.deb"
+dpkg-deb --info "$OUT/Efesto-linux-$ARCH.deb"
 
 # ---------- .AppImage ----------
-A="$WORK/Herrero.AppDir"
+A="$WORK/Efesto.AppDir"
 copy_bundle "$A/usr/lib/herrero"
 desktop herrero herrero > "$A/herrero.desktop"
 cp "$ICON" "$A/herrero.png"
 cat > "$A/AppRun" <<'EOF'
 #!/bin/sh
-# Herrero.AppImage            -> app de escritorio
-# Herrero.AppImage --tui ...  -> TUI de terminal (herrero-tui ...)
+# Efesto.AppImage            -> app de escritorio
+# Efesto.AppImage --tui ...  -> TUI de terminal (herrero-tui ...)
 HERE="$(dirname "$(readlink -f "$0")")"
 if [ "${1:-}" = "--tui" ]; then
   shift
@@ -137,6 +140,6 @@ curl -fsSL --retry 5 -o "$TOOL" \
   "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-$AI_ARCH.AppImage"
 chmod +x "$TOOL"
 # sin FUSE en CI: el propio appimagetool se descomprime y se ejecuta
-APPIMAGE_EXTRACT_AND_RUN=1 ARCH="$AI_ARCH" "$TOOL" --no-appstream "$A" "$OUT/Herrero-linux-$ARCH.AppImage"
-chmod +x "$OUT/Herrero-linux-$ARCH.AppImage"
-ls -l "$OUT"/Herrero-linux-"$ARCH".*
+APPIMAGE_EXTRACT_AND_RUN=1 ARCH="$AI_ARCH" "$TOOL" --no-appstream "$A" "$OUT/Efesto-linux-$ARCH.AppImage"
+chmod +x "$OUT/Efesto-linux-$ARCH.AppImage"
+ls -l "$OUT"/Efesto-linux-"$ARCH".*

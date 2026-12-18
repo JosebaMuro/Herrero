@@ -1,4 +1,4 @@
-// Genera todos los iconos de Herrero (Android, iOS, Windows, Linux y la app)
+// Genera todos los iconos de Efesto (Android, iOS, Windows, Linux y la app)
 // a partir de assets/branding/hefesto.svg. Uso: node scripts/iconos_hefesto.js
 // Necesita Playwright con Chromium e ImageMagick (convert) para el .ico.
 const { chromium } = require('playwright');

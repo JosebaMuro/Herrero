@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Tema de Herrero inspirado en Hefesto, dios griego del fuego y la forja, en
+/// Tema de Efesto inspirado en Hefesto, dios griego del fuego y la forja, en
 /// versión sobria: casi todo negro o neutro y el bronce solo como acento. El modo
 /// por defecto es el oscuro de ahorro, con fondos negro puro (#000): en pantallas
 /// OLED/AMOLED los píxeles negros van apagados y así la pantalla gasta menos,

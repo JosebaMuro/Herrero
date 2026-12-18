@@ -14,7 +14,7 @@ import 'geo.dart';
 ///
 /// Solo se envían las coordenadas, el radio y los códigos de actividad.
 
-const _ua = {'User-Agent': 'Herrero/4.3 (app de oficina tecnica de estructuras metalicas)', 'Accept': 'application/json'};
+const _ua = {'User-Agent': 'Efesto/4.3 (app de oficina tecnica de estructuras metalicas)', 'Accept': 'application/json'};
 
 /// Una fuente abierta de empresas o de precios.
 class OpenSource {

@@ -1,4 +1,4 @@
-# Herrero · Oficina técnica de estructuras metálicas
+# Efesto · Oficina técnica de estructuras metálicas
 
 App ligera para **Android, iPhone, Windows y Linux** (también **TUI de terminal**) que, a partir de una descripción en lenguaje natural
 ("nave a dos aguas de 30 x 15 m, 6 m al alero, panel sándwich, en Vitoria"), predimensiona la
@@ -32,7 +32,7 @@ Manuales: [manual de usuario](docs/manual-de-usuario.md) · [documentación téc
 - Proyectos guardados con historial, estados, búsqueda y duplicado.
 - Presupuesto: material (barras del plan de corte, chapa, tornillería, cerramientos), fabricación,
   soldadura, acabados, montaje, transporte, margen e IVA. Cada precio dice de dónde sale; los que
-  faltan se marcan **sin precio** (Herrero no se inventa precios).
+  faltan se marcan **sin precio** (Efesto no se inventa precios).
 - Importar facturas y tarifas: proveedor, CIF, fecha, material y precio unitario neto.
 - Ubicación por GPS o escribiendo la población, radio ajustable y distribuidores cercanos.
 - Impresión por apartados (un PDF por destinatario).
@@ -45,7 +45,7 @@ Manuales: [manual de usuario](docs/manual-de-usuario.md) · [documentación téc
 - **NVIDIA CUDA en Linux** (p. ej. RTX 4050 de 6 GB) y la gráfica se despierta sola al arrancar.
 - Instalador para Ubuntu LTS que arranca directamente en la TUI, con modo sin conexión.
 
-### Ubuntu en modo texto con Herrero
+### Ubuntu en modo texto con Efesto
 
 ```bash
 # con internet
@@ -59,7 +59,7 @@ sudo /opt/herrero/instalar-ubuntu.sh --deshacer
 
 El instalador pone el controlador NVIDIA *headless* (módulos firmados de Ubuntu, válidos con
 Secure Boot), carga `nvidia`/`nvidia_uvm` al arrancar, activa `nvidia-persistenced`, deja el
-sistema en `multi-user.target` (sin X11) y abre Herrero en tty1 con inicio de sesión automático.
+sistema en `multi-user.target` (sin X11) y abre Efesto en tty1 con inicio de sesión automático.
 Para alternar: **Ctrl+R** en la TUI reinicia con el escritorio, y el botón de terminal de la app de
 escritorio reinicia en modo TUI (`sudo herrero-modo escritorio|tui --reiniciar` a mano).
 
@@ -74,7 +74,7 @@ herrero-tui --servidor --escuchar 0.0.0.0 --clave CLAVE                  # web y
 ### Windows y Windows Server
 
 `herrero-tui.exe` funciona también en Windows 10/11 y Windows Server 2019/2022/2025 (Server Core
-incluido). `Herrero-windows-servidor.zip` trae el instalador `instalar-herrero-windows.ps1`, que lo
+incluido). `Efesto-windows-servidor.zip` trae el instalador `instalar-herrero-windows.ps1`, que lo
 deja en el PATH y, con `-Servicio`, como servicio de Windows con la web y la API para la red. Qué
 funciones de la app tiene la terminal: [docs/paridad-gui-tui.md](docs/paridad-gui-tui.md).
 
@@ -104,7 +104,7 @@ funciones de la app tiene la terminal: [docs/paridad-gui-tui.md](docs/paridad-gu
 
 ## Novedades de la v3.2
 
-- **App para iPhone y iPad** (iOS 15 o posterior): `Herrero-ios.ipa`, gratis con tu Apple ID (instrucciones
+- **App para iPhone y iPad** (iOS 15 o posterior): `Efesto-ios.ipa`, gratis con tu Apple ID (instrucciones
   en Descargas). Incluye la IA local; los modelos no ocupan tu copia de iCloud.
 
 ## Novedades de la v3.1
@@ -131,17 +131,17 @@ funciones de la app tiene la terminal: [docs/paridad-gui-tui.md](docs/paridad-gu
 ## Descargas
 
 Los binarios se generan con GitHub Actions y se publican en *Releases*:
-- `Herrero-android-arm64.apk` — Android de 64 bits (casi todos los móviles desde 2017), más ligero.
-- `Herrero-android.apk` — Android universal (también móviles antiguos de 32 bits).
-- `Herrero-windows-setup.exe` — instalador para Windows 10/11 x64.
-- `Herrero-windows-portable.zip` — versión portable (descomprimir y ejecutar `herrero.exe`).
-- `Herrero-linux-x64.tar.gz` — Linux x86-64 (Ubuntu 22.04 o posterior): app y `herrero-tui`.
-- `Herrero-linux-arm64.deb` y `Herrero-linux-arm64.AppImage` — Linux ARM64: Raspberry Pi 4/5 con
+- `Efesto-android-arm64.apk` — Android de 64 bits (casi todos los móviles desde 2017), más ligero.
+- `Efesto-android.apk` — Android universal (también móviles antiguos de 32 bits).
+- `Efesto-windows-setup.exe` — instalador para Windows 10/11 x64.
+- `Efesto-windows-portable.zip` — versión portable (descomprimir y ejecutar `herrero.exe`).
+- `Efesto-linux-x64.tar.gz` — Linux x86-64 (Ubuntu 22.04 o posterior): app y `herrero-tui`.
+- `Efesto-linux-arm64.deb` y `Efesto-linux-arm64.AppImage` — Linux ARM64: Raspberry Pi 4/5 con
   Raspberry Pi OS de 64 bits (Debian 12) u otro ARM64 con glibc 2.35 o posterior; app y `herrero-tui`.
 - `instalar-herrero-ubuntu.sh` — instalador para Ubuntu LTS en modo texto (ver arriba).
-- `Herrero-ios.ipa` — iPhone y iPad con iOS 15 o posterior, sin firmar (ver abajo).
-- `Herrero-manual-de-usuario.md` y `Herrero-documentacion-tecnica.md` — documentación.
-- `Herrero-codigo-fuente.zip` — código fuente de esa versión.
+- `Efesto-ios.ipa` — iPhone y iPad con iOS 15 o posterior, sin firmar (ver abajo).
+- `Efesto-manual-de-usuario.md` y `Efesto-documentacion-tecnica.md` — documentación.
+- `Efesto-codigo-fuente.zip` — código fuente de esa versión.
 
 ### Instalar en iPhone gratis (sin cuenta de desarrollador)
 
@@ -150,7 +150,7 @@ El `.ipa` va sin firmar: lo firma tu propio Apple ID gratuito al instalarlo desd
 1. En el ordenador (Windows o Mac) instala [Sideloadly](https://sideloadly.io). En Windows necesita
    además iTunes e iCloud descargados de la web de Apple (no de Microsoft Store).
 2. Conecta el iPhone por cable, desbloquéalo y acepta «Confiar en este ordenador».
-3. Abre Sideloadly, arrastra `Herrero-ios.ipa`, escribe tu Apple ID y pulsa **Start**.
+3. Abre Sideloadly, arrastra `Efesto-ios.ipa`, escribe tu Apple ID y pulsa **Start**.
 4. En el iPhone: *Ajustes > General > VPN y gestión de dispositivos* > tu Apple ID > **Confiar**.
 5. Con iOS 16 o posterior: *Ajustes > Privacidad y seguridad > Modo de desarrollador* > activar
    (el iPhone se reinicia).

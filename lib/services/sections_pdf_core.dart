@@ -154,8 +154,8 @@ Future<Uint8List> buildSectionsPdfWith(
   final title = info.name.isNotEmpty ? info.name : d.spec.type.label;
   final doc = pw.Document(
       theme: pw.ThemeData.withFont(base: reg, bold: bold),
-      title: sections.length == 1 ? '$title – ${sections.first.label}' : 'Herrero – $title',
-      author: 'Herrero · Oficina técnica');
+      title: sections.length == 1 ? '$title – ${sections.first.label}' : 'Efesto – $title',
+      author: 'Efesto · Oficina técnica');
   final needSheets = sections.any((s) => s.hasPlans);
   final sheets = needSheets ? buildSheets(d) : const <CadSheet>[];
 
@@ -266,7 +266,7 @@ class _Builder {
   pw.Widget Function(pw.Context) footer(ProjectSection s) => (ctx) => pw.Row(
         mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
         children: [
-          pw.Text('Herrero · Predimensionado orientativo – validar por técnico competente',
+          pw.Text('Efesto · Predimensionado orientativo – validar por técnico competente',
               style: pw.TextStyle(fontSize: f(7), color: PdfColors.grey700)),
           pw.Text('${s.label} · pág. ${ctx.pageNumber - _first[s]! + 1} de ${_count(ctx, s)}',
               style: pw.TextStyle(fontSize: f(7), color: PdfColors.grey700)),
@@ -608,7 +608,7 @@ class _Builder {
             ),
           pw.SizedBox(height: 8),
           pw.Text(
-              'Presupuesto orientativo basado en el predimensionado de Herrero y en los precios de la base del taller '
+              'Presupuesto orientativo basado en el predimensionado de Efesto y en los precios de la base del taller '
               '(facturas, tarifas y precios fijados). Validez sujeta a la variación del precio del acero.',
               style: pw.TextStyle(fontSize: f(7.5), color: PdfColors.grey700)),
         ]));

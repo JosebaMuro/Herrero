@@ -4,7 +4,7 @@ const serverPage = r'''<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Herrero · servidor</title>
+<title>Efesto · servidor</title>
 <style>
 :root{--bg:#faf9f8;--fg:#1e1b19;--mut:#6b625b;--acc:#7a4a26;--card:#fff;--line:#e0d9d3;--ok:#2e7d32;--bad:#c62828;--warn:#ef6c00}
 @media (prefers-color-scheme:dark){:root{--bg:#000;--fg:#e4ddd7;--mut:#a79d95;--acc:#c9a27e;--card:#000;--line:#2a2420}}
@@ -36,7 +36,7 @@ pre{white-space:pre-wrap;font:13px ui-monospace,Consolas,monospace}
 </style>
 </head>
 <body>
-<header><b>HERRERO</b><span class="small">oficina técnica de estructuras metálicas · servidor</span>
+<header><b>EFESTO</b><span class="small">oficina técnica de estructuras metálicas · servidor</span>
 <nav><button data-v="calc" class="on">Calcular</button><button data-v="proj">Proyectos</button><button data-v="cat">Catálogo</button><button data-v="info">Estado</button></nav></header>
 <main>
 <section id="v-calc">
@@ -65,7 +65,7 @@ async function api(path,opt={}){
   const k=localStorage.getItem('herrero_clave');
   opt.headers=Object.assign({'Content-Type':'application/json'},k?{'Authorization':'Bearer '+k}:{},opt.headers||{});
   const r=await fetch('/api/'+path,opt);
-  if(r.status===401){const c=prompt('Clave del servidor de Herrero:');if(c){localStorage.setItem('herrero_clave',c);document.cookie='herrero_clave='+encodeURIComponent(c)+';path=/;SameSite=Strict';return api(path,opt)}}
+  if(r.status===401){const c=prompt('Clave del servidor de Efesto:');if(c){localStorage.setItem('herrero_clave',c);document.cookie='herrero_clave='+encodeURIComponent(c)+';path=/;SameSite=Strict';return api(path,opt)}}
   const j=await r.json(); if(!r.ok) throw new Error(j.error||r.statusText); return j;
 }
 function busy(on,msg){document.querySelectorAll('button.p,button.s').forEach(b=>b.disabled=on);$('#st').textContent=msg||''}

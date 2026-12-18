@@ -7,7 +7,7 @@ import 'dxf.dart' show MeshGroup;
 /// Exporta el modelo 3D a COLLADA 1.4.1 (.dae), formato que SketchUp 2017
 /// importa de forma nativa (Archivo > Importar) conservando un grupo y un
 /// material por pieza. Unidades en metros, eje Z hacia arriba.
-Uint8List colladaModel(List<MeshGroup> groups, {String title = 'Herrero'}) {
+Uint8List colladaModel(List<MeshGroup> groups, {String title = 'Efesto'}) {
   final mats = <String, MeshGroup>{}; // id -> muestra de color
   String matId(MeshGroup g) {
     final id = 'mat_${(g.r * 255).round()}_${(g.g * 255).round()}_${(g.b * 255).round()}_${(g.alpha * 100).round()}';
@@ -112,7 +112,7 @@ Uint8List colladaModel(List<MeshGroup> groups, {String title = 'Herrero'}) {
   final xml = '''<?xml version="1.0" encoding="utf-8"?>
 <COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
   <asset>
-    <contributor><authoring_tool>Herrero</authoring_tool></contributor>
+    <contributor><authoring_tool>Efesto</authoring_tool></contributor>
     <created>$now</created>
     <modified>$now</modified>
     <unit name="meter" meter="1"/>

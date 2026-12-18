@@ -16,7 +16,7 @@ enum TouchPref {
   const TouchPref(this.label);
 }
 
-/// Modo táctil de Herrero: objetivos más grandes, gestos y menús de pulsación larga.
+/// Modo táctil de Efesto: objetivos más grandes, gestos y menús de pulsación larga.
 ///
 /// En automático se activa en el móvil, en equipos con pantalla táctil (Windows:
 /// digitalizador integrado o externo; Linux y Raspberry Pi: dispositivo de entrada

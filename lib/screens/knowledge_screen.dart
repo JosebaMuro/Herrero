@@ -63,7 +63,7 @@ class _KnowledgeScreenState extends State<KnowledgeScreen> {
 
   Future<void> _export() async {
     final (bytes, name) = await KnowledgeStore.instance.exportBackup();
-    await saveAndShare(Uint8List.fromList(bytes), name, text: 'Copia de los conocimientos de Herrero');
+    await saveAndShare(Uint8List.fromList(bytes), name, text: 'Copia de los conocimientos de Efesto');
   }
 
   Future<void> _restore({List<int>? bytes}) async {

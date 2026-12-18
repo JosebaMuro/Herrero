@@ -1,4 +1,4 @@
-// Cargador de ONNX Runtime de Herrero para Windows y Linux.
+// Cargador de ONNX Runtime de Efesto para Windows y Linux.
 //
 // scripts/ort_runtime.py lo copia en el paquete `onnxruntime` como
 // lib/src/bindings/herrero_loader.dart y hace que bindings.dart lo use en vez de

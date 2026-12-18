@@ -1,4 +1,4 @@
-// Novedades de Infinito Avatares 1.10.0.a–1.13.0.b en Herrero: estados propios
+// Novedades de Infinito Avatares 1.10.0.a–1.13.0.b en Efesto: estados propios
 // (escenas y estados de ánimo), cara con parpadeo y labios, y compatibilidad
 // del manifiesto.
 import 'dart:convert';
@@ -82,7 +82,7 @@ void main() {
     expect(f.action, 'sopla las velas de una tarta');
     expect(File(a.file(f.pose)!).existsSync(), isTrue);
     expect(a.clip('x-fiesta'), 'animations/x-fiesta.mp4');
-    expect(a.clip('x-cansado'), ''); // sin clip: Herrero lo anima
+    expect(a.clip('x-cansado'), ''); // sin clip: Efesto lo anima
     expect(a.clip('x-nada'), '');
     expect(a.face, isNotNull);
     expect(a.face!.source, 'detectada');
@@ -100,7 +100,7 @@ void main() {
   });
 
   test('crear, cambiar y borrar estados propios sin IA', () async {
-    final a = await store.createFromStill('Herrero', _png);
+    final a = await store.createFromStill('Efesto', _png);
     final c = await store.saveCustom(a, name: 'Muy contento', description: 'Sonríe feliz', triggers: ['genial', 'Genial', 'ok']);
     expect(c.id, 'muy-contento');
     expect(c.motion, 'alegria'); // automático por la descripción

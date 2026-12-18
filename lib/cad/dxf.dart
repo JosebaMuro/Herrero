@@ -116,7 +116,7 @@ class DxfWriter {
     _g(_ents, 40, h);
     _g(_ents, 1, _enc(t));
     if (angle != 0) _g(_ents, 50, angle);
-    _g(_ents, 7, 'HERRERO');
+    _g(_ents, 7, 'EFESTO');
     final ha = hAlign + 1, va = vAlign == -1 ? 0 : (vAlign == 0 ? 2 : 3);
     if (ha != 0) _g(_ents, 72, ha);
     if (ha != 0 || va != 0) {
@@ -192,7 +192,7 @@ class DxfWriter {
     _g(h, 9, r'$MEASUREMENT');
     _g(h, 70, 1);
     _g(h, 9, r'$TEXTSTYLE');
-    _g(h, 7, 'HERRERO');
+    _g(h, 7, 'EFESTO');
     _g(h, 0, 'ENDSEC');
 
     // ---- Tablas ----
@@ -255,7 +255,7 @@ class DxfWriter {
     _g(h, 2, 'STYLE');
     _g(h, 70, 1);
     _g(h, 0, 'STYLE');
-    _g(h, 2, 'HERRERO');
+    _g(h, 2, 'EFESTO');
     _g(h, 70, 0);
     _g(h, 40, 0.0);
     _g(h, 41, 0.9);

@@ -37,7 +37,7 @@ send('\x1b', 0.5)        # volver
 send('\x03', 1.5)        # Ctrl+C
 _, status = os.waitpid(pid, 0)
 text = out.decode('utf-8', 'replace')
-checks = ['HERRERO', 'Lo que he entendido', 'Marquesina', 'Despiece', 'Comprobaciones', 'Motor', 'ONNX Runtime']
+checks = ['EFESTO', 'Lo que he entendido', 'Marquesina', 'Despiece', 'Comprobaciones', 'Motor', 'ONNX Runtime']
 missing = [c for c in checks if c not in text]
 code = os.waitstatus_to_exitcode(status)
 print('salida:', code, '· bytes:', len(out), '· faltan:', missing)

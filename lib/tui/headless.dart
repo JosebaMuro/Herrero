@@ -394,7 +394,7 @@ Future<Uint8List> renderPng(Design d, {Finish? finish, int width = 1200, int hei
 
 Future<Uint8List> cadPdf(Design d, {bool monochrome = false}) async {
   final (reg, bold) = pdfFonts();
-  final doc = pw.Document(title: 'Planos – ${d.spec.type.label}', author: 'Herrero · Oficina técnica');
+  final doc = pw.Document(title: 'Planos – ${d.spec.type.label}', author: 'Efesto · Oficina técnica');
   addCadPages(doc, buildSheets(d), reg, bold, monochrome: monochrome);
   return doc.save();
 }

@@ -4,13 +4,13 @@
 
 [Setup]
 AppId={{6B0E8B9C-6C0B-4E8A-9F55-0B6F7A1C2D31}
-AppName=Herrero
+AppName=Efesto
 AppVersion={#AppVersion}
-AppPublisher=Herrero
+AppPublisher=Efesto
 DefaultDirName={autopf}\Herrero
-DefaultGroupName=Herrero
+DefaultGroupName=Efesto
 OutputDir=Output
-OutputBaseFilename=Herrero-Setup
+OutputBaseFilename=Efesto-Setup
 Compression=lzma2
 SolidCompression=yes
 ArchitecturesAllowed=x64compatible
@@ -32,4 +32,4 @@ Name: "{group}\Herrero"; Filename: "{app}\herrero.exe"
 Name: "{autodesktop}\Herrero"; Filename: "{app}\herrero.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\herrero.exe"; Description: "{cm:LaunchProgram,Herrero}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\herrero.exe"; Description: "{cm:LaunchProgram,Efesto}"; Flags: nowait postinstall skipifsilent

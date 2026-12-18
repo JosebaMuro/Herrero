@@ -63,7 +63,7 @@ void main() {
     final u = understand(p);
     final d = designFromSpec(u.spec, p);
     final rep = plainReport(u, d);
-    expect(rep, contains('HERRERO'));
+    expect(rep, contains('EFESTO'));
     expect(rep, contains('Despiece'));
     expect(fichaRows(u), isNotEmpty);
     final md = memoriaMarkdown(d);

@@ -1,6 +1,6 @@
-Herrero para Linux (x86-64, Ubuntu 22.04 LTS o posterior)
+Efesto para Linux (x86-64, Ubuntu 22.04 LTS o posterior)
 
-1. Descomprime:      tar -xzf Herrero-linux-x64.tar.gz
+1. Descomprime:      tar -xzf Efesto-linux-x64.tar.gz
 2. App de escritorio: ./herrero/herrero
    TUI de terminal:   ./herrero/herrero-tui   (también sin escritorio; --ayuda)
 3. (Opcional) Menú:  edita herrero.desktop para que Exec apunte a la ruta
@@ -8,7 +8,7 @@ Herrero para Linux (x86-64, Ubuntu 22.04 LTS o posterior)
                      ~/.local/share/applications/
 4. (Opcional) Ubuntu en modo texto con NVIDIA/CUDA: sudo ./herrero/instalar-ubuntu.sh
 
-Raspberry Pi 4/5 (ARM64): usa Herrero-linux-arm64.deb o Herrero-linux-arm64.AppImage.
+Raspberry Pi 4/5 (ARM64): usa Efesto-linux-arm64.deb o Efesto-linux-arm64.AppImage.
 
 Requisitos: GTK 3 (viene en Ubuntu, Debian, Fedora, Mint…).
 Para la ubicación por GPS hace falta GeoClue (paquete geoclue-2.0); si no está,

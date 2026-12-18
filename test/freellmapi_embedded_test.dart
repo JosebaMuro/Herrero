@@ -56,7 +56,7 @@ void main() {
       expect('$e', isNot(contains('Clave no válida')));
     }
 
-    // un segundo Herrero (o tras un cierre brusco) reutiliza el que hay
+    // un segundo Efesto (o tras un cierre brusco) reutiliza el que hay
     final again = EmbeddedFreeLlmApi(basePort: 31580)..dataDir = () async => data.path;
     final (url2, key2) = await again.endpoint();
     expect((url2, key2), (url, key));

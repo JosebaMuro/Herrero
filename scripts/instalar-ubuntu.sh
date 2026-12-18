@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Suite de Joseba para Ubuntu LTS (22.04, 24.04, 26.04), también en modo texto sin X11:
-#   Herrero (oficina técnica de estructuras: app y TUI), Oficina (Nexus-Office), Prueba (Studio
+#   Efesto (oficina técnica de estructuras: app y TUI), Oficina (Nexus-Office), Prueba (Studio
 #   IA Local), Director de rol, Juegos (escritorio y TUI) y Programador (cuando tenga repositorio).
 # Instala el controlador NVIDIA headless (CUDA sin escritorio), un venv de Python COMPARTIDO por
 # los proyectos que admiten la misma versión, y deja el equipo arrancando en modo terminal con
@@ -17,7 +17,7 @@
 # Opciones:
 #   --proyectos LISTA    herrero,oficina,prueba,director,juegos,programador (o «todos»)
 #   --usuario NOMBRE     usuario que usa la suite (por defecto, quien llama a sudo)
-#   --tarball FICHERO    Herrero-linux-x64.tar.gz ya descargado
+#   --tarball FICHERO    Efesto-linux-x64.tar.gz ya descargado
 #   --driver VERSIÓN     controlador NVIDIA, p. ej. 580-open (por defecto el recomendado)
 #   --sin-nvidia         no instalar el controlador NVIDIA
 #   --sin-modelos        no instalar modelos de IA
@@ -37,8 +37,8 @@ MARK_END="# <<< suite-tui <<<"
 # tipo: bundle (binarios listos) · python (código + requisitos, va a un venv compartido) · nada
 TODOS=(herrero oficina prueba director juegos programador)
 declare -A NOMBRE DESC TIPO URL PYOK SUB REQS PUERTO
-NOMBRE[herrero]="Herrero";            DESC[herrero]="Oficina técnica de estructuras metálicas (app y TUI, CUDA)"
-TIPO[herrero]=bundle;                 URL[herrero]="$GH/Herrero/releases/latest/download/Herrero-linux-x64.tar.gz"
+NOMBRE[herrero]="Efesto";            DESC[herrero]="Oficina técnica de estructuras metálicas (app y TUI, CUDA)"
+TIPO[herrero]=bundle;                 URL[herrero]="$GH/Herrero/releases/latest/download/Efesto-linux-x64.tar.gz"
 NOMBRE[oficina]="Oficina";            DESC[oficina]="Nexus-Office: oficina de IA local para pymes (web, puerto 8775)"
 TIPO[oficina]=python;                 URL[oficina]="$GH/Nexus-AI/archive/refs/heads/main.tar.gz"
 PYOK[oficina]="3.12 3.11";            SUB[oficina]="nexus-office"; REQS[oficina]="requirements.txt"; PUERTO[oficina]=8775
@@ -183,7 +183,7 @@ menu_opciones() {
           DRIVER="$(W --inputbox "Versión (vacío = la recomendada por ubuntu-drivers; p. ej. 580-open):" 9 72 "$DRIVER")" || true
         else WITH_NVIDIA=0; fi ;;
       arranque) if W --yesno "¿Arrancar en modo terminal (sin X11) con la suite en tty1?" 8 66; then TEXT_MODE=1; else TEXT_MODE=0; fi ;;
-      modelos) if W --yesno "¿Instalar los modelos de IA (Herrero, Juegos…)?" 8 60; then WITH_MODELS=1; else WITH_MODELS=0; fi ;;
+      modelos) if W --yesno "¿Instalar los modelos de IA (Efesto, Juegos…)?" 8 60; then WITH_MODELS=1; else WITH_MODELS=0; fi ;;
       red) if W --defaultno --yesno "¿Abrir Oficina y Prueba a la red local? (sin escritorio es la forma de usarlas desde otro equipo)" 9 72
            then LAN=1; else LAN=0; fi ;;
       ascii) if W --defaultno --yesno "¿TUIs solo con ASCII? (si la consola muestra rombos en vez de cajas)" 8 66
@@ -310,10 +310,10 @@ prepare() {
   if sel herrero; then
     tar -xzf "$dir/proyectos/herrero.tar.gz" -C "$tmp"
     local tui="$tmp/herrero/herrero-tui"
-    paso "Paquete CUDA de Herrero (≈1,5 GB)"
+    paso "Paquete CUDA de Efesto (≈1,5 GB)"
     "$tui" --descargar-cuda "$dir/cuda"
     if [[ $WITH_MODELS == 1 ]]; then
-      paso "Modelos de IA de Herrero"
+      paso "Modelos de IA de Efesto"
       "$tui" --descargar-modelos --modelos "$dir/modelos/herrero"
     fi
   fi
@@ -453,7 +453,7 @@ install_nvidia() {
   fi
 }
 
-install_bundle() { # Herrero, Director de rol
+install_bundle() { # Efesto, Director de rol
   local p="$1" dest="$SUITE/$1" tmp t
   paso "${NOMBRE[$p]} en $dest"
   t="$(source_tar "$p")"
@@ -467,7 +467,7 @@ install_bundle() { # Herrero, Director de rol
   rm -rf "$tmp" "$dest.old"
   case "$p" in
     herrero)
-      [[ -x "$dest/herrero-tui" ]] || fallo "el paquete de Herrero no trae herrero-tui"
+      [[ -x "$dest/herrero-tui" ]] || fallo "el paquete de Efesto no trae herrero-tui"
       if [[ -d "$PREFIX" && ! -L "$PREFIX" ]]; then mv "$PREFIX" "$PREFIX.antiguo"; fi
       ln -sfn "$dest" "$PREFIX"
       ln -sf "$dest/herrero-tui" /usr/local/bin/herrero-tui
@@ -652,7 +652,7 @@ install_user_parts() {
   local home; home="$(user_home)"
   usermod -aG video,render "$TARGET_USER" 2>/dev/null || true
   if sel herrero && [[ $WITH_NVIDIA == 1 ]]; then
-    paso "Paquete CUDA de Herrero para $TARGET_USER"
+    paso "Paquete CUDA de Efesto para $TARGET_USER"
     if [[ -n "$OFFLINE" ]]; then
       as_user /usr/local/bin/herrero-tui --instalar-cuda --desde "$OFFLINE/cuda" --motor auto || aviso "paquete CUDA no instalado (la IA usará la CPU)"
     else
@@ -660,7 +660,7 @@ install_user_parts() {
     fi
   fi
   if sel herrero && [[ $WITH_MODELS == 1 ]]; then
-    paso "Modelos de IA de Herrero"
+    paso "Modelos de IA de Efesto"
     local mdir="$home/.local/share/es.herrero.herrero/models/reason"
     if [[ -n "$OFFLINE" && -d "$OFFLINE/modelos/herrero" ]]; then
       as_user mkdir -p "$mdir"; cp -n "$OFFLINE/modelos/herrero/"* "$mdir/" 2>/dev/null || true
@@ -682,7 +682,7 @@ ip_local() { hostname -I 2>/dev/null | awk '{print $1}'; }
 estado() { if systemctl is-active "suite-$1" >/dev/null 2>&1; then echo "en marcha"; else echo "parado"; fi; }
 while true; do
   items=()
-  [[ -x /usr/local/bin/herrero-tui ]] && items+=(herrero "Herrero · oficina técnica de estructuras")
+  [[ -x /usr/local/bin/herrero-tui ]] && items+=(herrero "Efesto · oficina técnica de estructuras")
   [[ -x /usr/local/bin/juegos-tui ]] && items+=(juegos "Juegos · Bloques, Punto de cruz, DOS, chat")
   systemctl cat suite-oficina >/dev/null 2>&1 && items+=(oficina "Oficina (web) · $(estado oficina)")
   systemctl cat suite-prueba >/dev/null 2>&1 && items+=(prueba "Prueba (web) · $(estado prueba)")
@@ -715,7 +715,7 @@ SUITE_EOF
     printf '[Desktop Entry]\nType=Application\nName=%s\nComment=%s\nExec=%s\nIcon=%s\nTerminal=false\nCategories=%s\n' \
       "$2" "$3" "$4" "$5" "$6" > "$a/suite-$1.desktop"
   }
-  if sel herrero; then dsk herrero "Herrero" "Oficina técnica de estructuras metálicas" /usr/local/bin/herrero applications-engineering "Office;Engineering;"; fi
+  if sel herrero; then dsk herrero "Efesto" "Oficina técnica de estructuras metálicas" /usr/local/bin/herrero applications-engineering "Office;Engineering;"; fi
   if sel juegos; then dsk juegos "Juegos Reunidos" "Bloques, Punto de cruz, DOS y más" /usr/local/bin/juegos-x11 applications-games "Game;"; fi
   if sel director; then dsk director "Director de rol" "Partidas de rol con IA local" /usr/local/bin/director-de-rol applications-games "Game;RolePlaying;"; fi
   if sel oficina; then dsk oficina "Oficina (Nexus-Office)" "Oficina de IA local" "xdg-open http://127.0.0.1:8775" applications-office "Office;"; fi
