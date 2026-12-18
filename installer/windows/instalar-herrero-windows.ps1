@@ -1,11 +1,11 @@
 ﻿<#
 .SYNOPSIS
-  Instala Herrero para la terminal y el modo servidor en Windows 10/11 y Windows Server
+  Instala Efesto para la terminal y el modo servidor en Windows 10/11 y Windows Server
   2019, 2022 y 2025 (también Server Core, sin escritorio).
 
 .DESCRIPTION
   Copia herrero-tui.exe y lo que necesita (ONNX Runtime, FreeLLMAPI, fuentes de los PDF) a
-  -Destino, lo añade al PATH y, con -Servicio, lo deja como servicio de Windows («Herrero»)
+  -Destino, lo añade al PATH y, con -Servicio, lo deja como servicio de Windows («Efesto»)
   que sirve la web y la API en -Puerto para usarlo desde otros equipos de la red.
 
 .EXAMPLE
@@ -52,13 +52,19 @@ function Remove-MachinePath([string]$dir) {
   [Environment]::SetEnvironmentVariable('Path', ($rest -join ';'), 'Machine')
 }
 function Stop-HerreroService {
+  # «Herrero» es el nombre del servicio antes del cambio de nombre a Efesto: se quita también.
   if (Get-Service -Name 'Herrero' -ErrorAction SilentlyContinue) {
+    Stop-Service -Name 'Herrero' -Force -ErrorAction SilentlyContinue
+    sc.exe delete Herrero | Out-Null
+    Start-Sleep -Seconds 2
+  }
+  if (Get-Service -Name 'Efesto' -ErrorAction SilentlyContinue) {
     if (Test-Path $svcExe) {
       & $svcExe stop 2>$null | Out-Null
       & $svcExe uninstall 2>$null | Out-Null
     } else {
-      Stop-Service -Name 'Herrero' -Force -ErrorAction SilentlyContinue
-      sc.exe delete Herrero | Out-Null
+      Stop-Service -Name 'Efesto' -Force -ErrorAction SilentlyContinue
+      sc.exe delete Efesto | Out-Null
     }
     Start-Sleep -Seconds 2
   }
@@ -71,10 +77,10 @@ if (-not (Test-Admin)) {
 
 if ($Desinstalar) {
   Stop-HerreroService
-  Get-NetFirewallRule -DisplayName 'Herrero (servidor)' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+  Get-NetFirewallRule -DisplayName 'Efesto (servidor)', 'Herrero (servidor)' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
   Remove-MachinePath $Destino
   if (Test-Path $Destino) { Remove-Item -Recurse -Force $Destino }
-  Write-Host "Herrero desinstalado. Los datos (proyectos, precios y modelos) siguen en $Datos."
+  Write-Host "Efesto desinstalado. Los datos (proyectos, precios y modelos) siguen en $Datos."
   exit 0
 }
 
@@ -83,7 +89,7 @@ if (-not (Test-Path (Join-Path $origen 'herrero-tui.exe'))) {
   exit 1
 }
 
-Write-Host "Instalando Herrero en $Destino"
+Write-Host "Instalando Efesto en $Destino"
 Stop-HerreroService
 New-Item -ItemType Directory -Force -Path $Destino | Out-Null
 if ((Resolve-Path $origen).Path -ne (Resolve-Path $Destino).Path) {
@@ -115,9 +121,9 @@ if ($Servicio) {
   $claveXml = [Security.SecurityElement]::Escape($Clave)
   $xml = @"
 <service>
-  <id>Herrero</id>
-  <name>Herrero (servidor)</name>
-  <description>Herrero, oficina técnica de estructuras metálicas: web y API en el puerto $Puerto.</description>
+  <id>Efesto</id>
+  <name>Efesto (servidor)</name>
+  <description>Efesto, oficina técnica de estructuras metálicas: web y API en el puerto $Puerto.</description>
   <executable>%BASE%\herrero-tui.exe</executable>
   <arguments>--servidor --puerto $Puerto --escuchar $Escuchar$iaArg</arguments>
   <env name="HERRERO_CLAVE" value="$claveXml"/>
@@ -141,8 +147,8 @@ if ($Servicio) {
   if ($LASTEXITCODE -ne 0) { Write-Error 'No se pudo crear el servicio'; exit 1 }
   & $svcExe start
   if ($Cortafuegos) {
-    Get-NetFirewallRule -DisplayName 'Herrero (servidor)' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
-    New-NetFirewallRule -DisplayName 'Herrero (servidor)' -Direction Inbound -Protocol TCP -LocalPort $Puerto -Action Allow -Profile Domain,Private | Out-Null
+    Get-NetFirewallRule -DisplayName 'Efesto (servidor)', 'Herrero (servidor)' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+    New-NetFirewallRule -DisplayName 'Efesto (servidor)' -Direction Inbound -Protocol TCP -LocalPort $Puerto -Action Allow -Profile Domain,Private | Out-Null
   }
   $url = "http://127.0.0.1:$Puerto/"
   $ok = $false
@@ -153,7 +159,7 @@ if ($Servicio) {
   if (-not $ok) { Write-Error "El servicio no responde en $url (mira $Datos\logs)"; exit 1 }
   $donde = $url
   if ($Escuchar -eq '0.0.0.0') { $donde = "http://$($env:COMPUTERNAME):$Puerto/" }
-  Write-Host "Servicio «Herrero» en marcha: $donde"
+  Write-Host "Servicio «Efesto» en marcha: $donde"
   if (-not $Clave -and $Escuchar -ne '127.0.0.1') { Write-Warning 'Sin -Clave: cualquiera en la red puede usarlo.' }
 }
 

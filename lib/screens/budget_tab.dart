@@ -177,7 +177,7 @@ class _BudgetTabState extends State<BudgetTab> {
                   style: TextStyle(color: cs.onErrorContainer, fontWeight: FontWeight.bold)),
               const SizedBox(height: 4),
               Text(
-                  'Herrero no se inventa precios. Importa una factura o tarifa de tu proveedor, pide precio a los '
+                  'Efesto no se inventa precios. Importa una factura o tarifa de tu proveedor, pide precio a los '
                   'distribuidores de la zona con el pedido del proyecto, o toca la línea para fijarlo a mano.',
                   style: TextStyle(color: cs.onErrorContainer, fontSize: 12)),
               const SizedBox(height: 8),

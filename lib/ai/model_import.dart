@@ -1,5 +1,5 @@
 // Importar un modelo que el usuario ha descargado por su cuenta (desde la web, otro
-// ordenador, un pendrive…): se reconoce a qué modelo de Herrero corresponde, se
+// ordenador, un pendrive…): se reconoce a qué modelo de Efesto corresponde, se
 // comprueba el formato y que el motor de la app puede abrirlo, y se instala.
 import 'dart:convert';
 import 'dart:io';
@@ -200,7 +200,7 @@ Future<ImportCheck> checkImport(String path, ImportTarget target, {String? offic
       }
     }
     if (errors.isEmpty && officialSha != null && !official) {
-      warnings.add('No es idéntico al fichero oficial de Herrero${officialSize != null && officialSize != size ? ' (tamaño distinto)' : ''}. '
+      warnings.add('No es idéntico al fichero oficial de Efesto${officialSize != null && officialSize != size ? ' (tamaño distinto)' : ''}. '
           'Es compatible, pero los resultados pueden ser distintos; si no va bien, descarga el oficial.');
     }
     if (errors.isEmpty && officialSha == null) {

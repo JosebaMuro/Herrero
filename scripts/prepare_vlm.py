@@ -1,4 +1,4 @@
-"""Prepara el VLM local (SmolVLM-256M-Instruct, Apache-2.0) para leer croquis en Herrero.
+"""Prepara el VLM local (SmolVLM-256M-Instruct, Apache-2.0) para leer croquis en Efesto.
 
 - Descarga de Hugging Face los ONNX int8 (codificador de imagen, embeddings y
   decodificador con caché KV) y el tokenizador.

@@ -1,8 +1,8 @@
 // Cambiar el modo de arranque de Linux y reiniciar: escritorio (X11/Wayland) o terminal
-// con la TUI de Herrero. Dart puro: lo usan la app y la TUI.
+// con la TUI de Efesto. Dart puro: lo usan la app y la TUI.
 //
 // El cambio necesita root. scripts/instalar-ubuntu.sh instala /usr/local/sbin/herrero-modo
-// y una regla de sudo que deja ejecutarlo sin contraseña al usuario de Herrero. Sin esa
+// y una regla de sudo que deja ejecutarlo sin contraseña al usuario de Efesto. Sin esa
 // regla, la app de escritorio lo pide con pkexec (ventana de contraseña) y la TUI dice qué
 // comando escribir.
 import 'dart:io';
@@ -14,14 +14,14 @@ enum BootMode {
   /// Escritorio gráfico (graphical.target): el arranque normal de Ubuntu.
   desktop('escritorio', 'graphical.target'),
 
-  /// Solo terminal (multi-user.target) con Herrero en tty1.
+  /// Solo terminal (multi-user.target) con Efesto en tty1.
   tui('tui', 'multi-user.target');
 
   const BootMode(this.arg, this.target);
   final String arg;
   final String target;
 
-  String get label => this == desktop ? 'escritorio (X11)' : 'modo terminal con Herrero';
+  String get label => this == desktop ? 'escritorio (X11)' : 'modo terminal con Efesto';
 }
 
 /// Se puede cambiar de modo en este equipo (Linux con systemd).

@@ -223,13 +223,13 @@ OrtOpened ortOpenAccel(String path, int threads, AiEngine engine, {bool quantize
       return OrtOpened(_create(path, threads, ep), ep);
     } catch (e) {
       lastError = e;
-      ortLog('Herrero IA: $ep no disponible para ${path.split(Platform.pathSeparator).last}: $e');
+      ortLog('Efesto IA: $ep no disponible para ${path.split(Platform.pathSeparator).last}: $e');
     }
   }
   try {
     return OrtOpened(_create(path, threads, OrtEp.cpu), OrtEp.cpu);
   } catch (e) {
-    if (lastError != null) ortLog('Herrero IA: también falló la aceleración: $lastError');
+    if (lastError != null) ortLog('Efesto IA: también falló la aceleración: $lastError');
     rethrow;
   }
 }
@@ -337,7 +337,7 @@ OrtSession _create(String path, int threads, OrtEp ep) {
           bg.OrtStatusPtr Function(ffi.Pointer<bg.OrtSessionOptions>, ffi.Pointer<bg.OrtCUDAProviderOptionsV2>)>()(
           so, opts));
     } catch (e) {
-      ortLog('Herrero IA: opciones CUDA V2 no aplicadas ($e); CUDA con opciones por defecto');
+      ortLog('Efesto IA: opciones CUDA V2 no aplicadas ($e); CUDA con opciones por defecto');
       check(onnxRuntimeBinding.OrtSessionOptionsAppendExecutionProvider_CUDA(so, 0));
     } finally {
       if (opts != ffi.nullptr) {
@@ -372,7 +372,7 @@ OrtSession _create(String path, int threads, OrtEp ep) {
         try {
           generic('DML', {'performance_preference': 'high_performance', 'device_filter': 'gpu'});
         } catch (e) {
-          ortLog('Herrero IA: DirectML sin preferencia de alto rendimiento ($e)');
+          ortLog('Efesto IA: DirectML sin preferencia de alto rendimiento ($e)');
           final dml = _loadedOrtLibrary()
               .lookupFunction<_AppendDmlC, _AppendDmlD>('OrtSessionOptionsAppendExecutionProvider_DML');
           check(dml(so, 0));
@@ -1033,7 +1033,7 @@ class GpuPackStore {
     final dir = dirFor(p.id);
     if (dir == null) return null;
     if (loadedRuntimeId() == p.id) {
-      return 'Herrero está usando este paquete. Elige otro motor, reinicia la app y bórralo después.';
+      return 'Efesto está usando este paquete. Elige otro motor, reinicia la app y bórralo después.';
     }
     try {
       Directory(dir).deleteSync(recursive: true);

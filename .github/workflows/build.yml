@@ -1,4 +1,4 @@
-name: Compilar Herrero (Android, Windows, Linux x64/ARM64 e iOS)
+name: Compilar Efesto (Android, Windows, Linux x64/ARM64 e iOS)
 
 on:
   push:
@@ -59,29 +59,29 @@ jobs:
           python3 scripts/android_node.py --pack build/fl-android/freellmapi build/termux/usr/etc/tls/cert.pem $J/libfreellmapi_app.so
           ls -la $J; du -sh $J
       - run: flutter build apk --release
-      - run: cp build/app/outputs/flutter-apk/app-release.apk Herrero-android.apk
+      - run: cp build/app/outputs/flutter-apk/app-release.apk Efesto-android.apk
       # APK solo para móviles de 64 bits (casi todos desde 2017): bastante más ligero
       - run: flutter build apk --release --split-per-abi --target-platform android-arm64
-      - run: cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk Herrero-android-arm64.apk
+      - run: cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk Efesto-android-arm64.apk
       - name: Comprobar que los APK piden internet (descarga de modelos IA)
         run: |
           AAPT2=$(ls ${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/*/aapt2 | sort -V | tail -1)
-          for a in Herrero-android.apk Herrero-android-arm64.apk; do
+          for a in Efesto-android.apk Efesto-android-arm64.apk; do
             "$AAPT2" dump permissions "$a"
             "$AAPT2" dump permissions "$a" | grep -q "android.permission.INTERNET" || { echo "::error::$a sin permiso INTERNET"; exit 1; }
           done
           # FreeLLMAPI: Node y su paquete dentro del APK
-          for a in Herrero-android.apk Herrero-android-arm64.apk; do
+          for a in Efesto-android.apk Efesto-android-arm64.apk; do
             for f in lib/arm64-v8a/libnode.so lib/arm64-v8a/libfreellmapi_app.so; do
               unzip -l "$a" | grep -q " $f$" || { echo "::error::$a sin $f"; exit 1; }
             done
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: Herrero-android
+          name: Efesto-android
           path: |
-            Herrero-android.apk
-            Herrero-android-arm64.apk
+            Efesto-android.apk
+            Efesto-android-arm64.apk
 
   android-freellmapi:
     # Node.js de Termux con las bibliotecas renombradas y FreeLLMAPI con node:sqlite,
@@ -247,7 +247,7 @@ jobs:
           $rc = $LASTEXITCODE
           Stop-Process -Id $p.Id -Force
           exit $rc
-      - name: Paquete de terminal y servidor (Herrero-windows-servidor.zip)
+      - name: Paquete de terminal y servidor (Efesto-windows-servidor.zip)
         shell: pwsh
         run: |
           $B = (Resolve-Path build/windows/x64/runner/Release).Path
@@ -263,10 +263,10 @@ jobs:
           Copy-Item installer\windows\* $P
           Copy-Item test\tui\servidor_prueba.ps1 $P
           Get-ChildItem $P | Format-Table Name, Length
-          Compress-Archive -Path "$P\*" -DestinationPath Herrero-windows-servidor.zip
+          Compress-Archive -Path "$P\*" -DestinationPath Efesto-windows-servidor.zip
       - name: Portable ZIP
         shell: pwsh
-        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath Herrero-windows-portable.zip
+        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath Efesto-windows-portable.zip
       - name: Instalador (Inno Setup)
         shell: pwsh
         run: |
@@ -274,14 +274,14 @@ jobs:
           $ver = "${{ github.ref_name }}" -replace '^v',''
           if ($ver -notmatch '^\d') { $ver = "1.0.${{ github.run_number }}" }
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=$ver installer\herrero.iss
-          Copy-Item installer\Output\Herrero-Setup.exe Herrero-windows-setup.exe
+          Copy-Item installer\Output\Efesto-Setup.exe Efesto-windows-setup.exe
       - uses: actions/upload-artifact@v4
         with:
-          name: Herrero-windows
+          name: Efesto-windows
           path: |
-            Herrero-windows-setup.exe
-            Herrero-windows-portable.zip
-            Herrero-windows-servidor.zip
+            Efesto-windows-setup.exe
+            Efesto-windows-portable.zip
+            Efesto-windows-servidor.zip
 
   windows-servidor:
     # El paquete de terminal y servidor instalado como servicio en Windows Server 2022 y 2025
@@ -295,15 +295,15 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Herrero-windows
+          name: Efesto-windows
       - name: Instalar como servicio (Windows PowerShell 5.1, el de Windows Server)
         shell: powershell
         run: |
           (Get-CimInstance Win32_OperatingSystem).Caption
-          Expand-Archive Herrero-windows-servidor.zip -DestinationPath C:\herrero-zip
+          Expand-Archive Efesto-windows-servidor.zip -DestinationPath C:\herrero-zip
           powershell -ExecutionPolicy Bypass -File C:\herrero-zip\instalar-herrero-windows.ps1 -Servicio -Escuchar 0.0.0.0 -Puerto 8080 -Clave ci -Cortafuegos -SinIA
           if ($LASTEXITCODE) { exit 1 }
-          Get-Service Herrero | Format-List Name, Status, StartType
+          Get-Service Efesto | Format-List Name, Status, StartType
       - name: Probar el servicio (web y API)
         shell: powershell
         run: |
@@ -319,11 +319,11 @@ jobs:
       - name: Reinicio del servicio y desinstalación
         shell: powershell
         run: |
-          Restart-Service Herrero
+          Restart-Service Efesto
           Start-Sleep -Seconds 5
           Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8080/ | Select-Object StatusCode
           powershell -ExecutionPolicy Bypass -File "C:\Program Files\Herrero\instalar-herrero-windows.ps1" -Desinstalar
-          if (Get-Service Herrero -ErrorAction SilentlyContinue) { Write-Error 'el servicio sigue instalado'; exit 1 }
+          if (Get-Service Efesto -ErrorAction SilentlyContinue) { Write-Error 'el servicio sigue instalado'; exit 1 }
       - name: Registros del servicio si falla
         if: failure()
         shell: powershell
@@ -381,14 +381,14 @@ jobs:
       - name: Empaquetar
         run: |
           cp scripts/instalar-ubuntu.sh installer/linux/herrero.desktop installer/linux/LEEME.txt installer/linux/herrero-servidor.service build/linux/x64/release/bundle/
-          tar -C build/linux/x64/release -czf Herrero-linux-x64.tar.gz --transform 's,^bundle,herrero,' bundle
+          tar -C build/linux/x64/release -czf Efesto-linux-x64.tar.gz --transform 's,^bundle,herrero,' bundle
           cp scripts/instalar-ubuntu.sh instalar-herrero-ubuntu.sh
-          ls -l Herrero-linux-x64.tar.gz
+          ls -l Efesto-linux-x64.tar.gz
       - uses: actions/upload-artifact@v4
         with:
-          name: Herrero-linux
+          name: Efesto-linux
           path: |
-            Herrero-linux-x64.tar.gz
+            Efesto-linux-x64.tar.gz
             instalar-herrero-ubuntu.sh
 
   linux-arm64:
@@ -439,7 +439,7 @@ jobs:
         run: scripts/package_linux.sh build/linux/arm64/release/bundle arm64 dist
       - name: Probar el .deb instalado
         run: |
-          sudo apt-get install -y ./dist/Herrero-linux-arm64.deb
+          sudo apt-get install -y ./dist/Efesto-linux-arm64.deb
           herrero-tui --ayuda
           herrero-tui --calcular "marquesina para 2 coches de 5,5 x 5 m y 2,4 m de alto, panel sándwich, galvanizada" \
             --sin-ia --exportar /tmp/herrero-out
@@ -449,8 +449,8 @@ jobs:
       - name: Probar el .AppImage
         run: |
           export APPIMAGE_EXTRACT_AND_RUN=1
-          ./dist/Herrero-linux-arm64.AppImage --tui --ayuda
-          ./dist/Herrero-linux-arm64.AppImage --tui --calcular "barandilla de 6 m" --sin-ia | head -5
+          ./dist/Efesto-linux-arm64.AppImage --tui --ayuda
+          ./dist/Efesto-linux-arm64.AppImage --tui --calcular "barandilla de 6 m" --sin-ia | head -5
       - name: Arrancar la app de escritorio (Xvfb, 20 s)
         continue-on-error: true
         run: |
@@ -460,10 +460,10 @@ jobs:
           test $rc = 124
       - uses: actions/upload-artifact@v4
         with:
-          name: Herrero-linux-arm64
+          name: Efesto-linux-arm64
           path: |
-            dist/Herrero-linux-arm64.deb
-            dist/Herrero-linux-arm64.AppImage
+            dist/Efesto-linux-arm64.deb
+            dist/Efesto-linux-arm64.AppImage
 
   instalador:
     name: Instalador de la suite en Ubuntu 24.04
@@ -473,11 +473,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: Herrero-linux
-      - name: Instalar Herrero, Oficina y Prueba (venv compartido, modo terminal)
+          name: Efesto-linux
+      - name: Instalar Efesto, Oficina y Prueba (venv compartido, modo terminal)
         run: |
           sudo scripts/instalar-ubuntu.sh --sin-menu --usuario "$USER" --proyectos herrero,oficina,prueba \
-            --tarball Herrero-linux-x64.tar.gz --sin-nvidia --sin-modelos
+            --tarball Efesto-linux-x64.tar.gz --sin-nvidia --sin-modelos
       - name: Comprobar
         run: |
           set -x
@@ -523,12 +523,12 @@ jobs:
             || { echo "::error::ONNX Runtime no está exportado en el ejecutable"; exit 1; }
           mkdir -p Payload
           cp -R build/ios/iphoneos/Runner.app Payload/
-          zip -qry Herrero-ios.ipa Payload
-          ls -l Herrero-ios.ipa
+          zip -qry Efesto-ios.ipa Payload
+          ls -l Efesto-ios.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: Herrero-ios
-          path: Herrero-ios.ipa
+          name: Efesto-ios
+          path: Efesto-ios.ipa
 
   release:
     # iOS y Linux ARM64 no bloquean la publicación de Android, Windows y Linux x64 si fallan
@@ -546,9 +546,9 @@ jobs:
           merge-multiple: true
       - name: Documentación y código fuente
         run: |
-          cp docs/manual-de-usuario.md dist/Herrero-manual-de-usuario.md
-          cp docs/documentacion-tecnica.md dist/Herrero-documentacion-tecnica.md
-          git archive --format=zip --prefix=Herrero-src/ -o dist/Herrero-codigo-fuente.zip HEAD
+          cp docs/manual-de-usuario.md dist/Efesto-manual-de-usuario.md
+          cp docs/documentacion-tecnica.md dist/Efesto-documentacion-tecnica.md
+          git archive --format=zip --prefix=Efesto-src/ -o dist/Efesto-codigo-fuente.zip HEAD
           ls -l dist
       # Etiqueta v<versión>-<letra>: cada corrección de la misma versión sigue el abecedario
       # (v4.3.0-b71 -> v4.3.0-c -> v4.3.0-d…); una versión nueva empieza en «a».
@@ -572,7 +572,7 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
-          name: Herrero ${{ steps.ver.outputs.tag }}
+          name: Efesto ${{ steps.ver.outputs.tag }}
           target_commitish: ${{ github.sha }}
           files: dist/*
           generate_release_notes: true

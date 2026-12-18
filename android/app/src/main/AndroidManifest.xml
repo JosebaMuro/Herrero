@@ -6,7 +6,7 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <!-- usesCleartextTraffic: el endpoint de IA (FreeLLMAPI, Infinito) suele ir por http:// en la red local -->
     <application
-        android:label="herrero"
+        android:label="Efesto"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"

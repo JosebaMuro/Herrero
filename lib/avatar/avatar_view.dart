@@ -34,7 +34,7 @@ class AppAvatars {
         : (Platform.isAndroid || Platform.isIOS ? null : infinitoAvatarsDirFrom(infinitoConfigPath())),
   );
 
-  /// Avatar de la IA que se ve (null = el de serie de Herrero).
+  /// Avatar de la IA que se ve (null = el de serie de Efesto).
   final chosen = ValueNotifier<AvatarPack?>(null);
 
   /// Mostrar el avatar de la IA.
@@ -111,7 +111,7 @@ class AnimatedAvatar extends StatefulWidget {
   /// termina nunca); las pruebas del avatar lo encienden.
   static bool animate = !Platform.environment.containsKey('FLUTTER_TEST');
 
-  /// null: el avatar de serie de Herrero (un herrero con casco).
+  /// null: el avatar de serie de Efesto (un herrero con casco).
   final AvatarPack? pack;
   final String state;
   final double size;
@@ -414,7 +414,7 @@ class AvatarOverlayPainter extends CustomPainter {
       old.t != t || old.state != state || old.accent != accent || old.motion != motion;
 }
 
-/// El avatar de la IA, vivo: cambia de estado con lo que hace Herrero
+/// El avatar de la IA, vivo: cambia de estado con lo que hace Efesto
 /// (pensando al leer tu texto, creando algo al hacer la foto o leer un
 /// plano, ¡hecho! al terminar…).
 class LiveAvatar extends StatefulWidget {
@@ -455,7 +455,7 @@ class _LiveAvatarState extends State<LiveAvatar> {
           : ValueListenableBuilder<AvatarPack?>(
               valueListenable: app.chosen,
               builder: (_, pack, _) => Tooltip(
-                message: '${pack?.name ?? 'Herrero'}: '
+                message: '${pack?.name ?? 'Efesto'}: '
                     '${avatarStateLabel[_state] ?? pack?.customState(_state)?.name ?? _state}',
                 child: InkWell(
                   key: const ValueKey('live-avatar'),

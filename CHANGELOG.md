@@ -1,5 +1,20 @@
 # Historial de versiones
 
+## 4.4.0-e (2026-12-18)
+
+Corrección de la 4.4.0: **la app pasa a llamarse Efesto** (antes Herrero).
+
+- Nombre nuevo en todo lo que se ve: icono y menú de Android, iPhone, Windows y Linux, título de la
+  ventana, «Acerca de», instalador de Windows, servicio de Windows Server, página y API del modo
+  servidor, TUI de terminal, PDF, DXF y modelos 3D exportados, avisos y documentación.
+- Los ficheros de la release se llaman ahora `Efesto-…` (`Efesto-android.apk`, `Efesto-windows-setup.exe`,
+  `Efesto-linux-x64.tar.gz`, `Efesto-ios.ipa`…).
+- **Se actualiza encima de la versión anterior sin perder nada**: se mantienen el identificador de la app
+  en Android e iOS, el del instalador de Windows, las carpetas de datos (proyectos, precios, modelos,
+  ajustes) y las órdenes `herrero` y `herrero-tui`. El `.deb` añade además `efesto` y `efesto-tui`.
+  Las exportaciones van a *Documentos/Efesto*, salvo que ya exista *Documentos/Herrero* y no la nueva.
+  En Windows Server, el instalador quita el servicio «Herrero» antiguo y crea el servicio «Efesto».
+
 ## 4.4.0-d (2026-12-17)
 
 Corrección de la 4.4.0: **icono y aspecto inspirados en Hefesto**, dios griego del fuego y la forja.

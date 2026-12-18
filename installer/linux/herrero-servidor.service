@@ -1,12 +1,12 @@
-# Herrero en modo servidor (web y API) como servicio de systemd, para un Linux sin escritorio.
-# Instalar (con Herrero en /opt/herrero, como lo deja instalar-herrero-ubuntu.sh):
+# Efesto en modo servidor (web y API) como servicio de systemd, para un Linux sin escritorio.
+# Instalar (con Efesto en /opt/herrero, como lo deja instalar-herrero-ubuntu.sh):
 #   sudo useradd --system --home /var/lib/herrero --create-home herrero
 #   sudo cp herrero-servidor.service /etc/systemd/system/
 #   sudo systemctl edit herrero-servidor   # opcional: Environment=HERRERO_CLAVE=… y el puerto
 #   sudo systemctl enable --now herrero-servidor
 # Después: http://IP-DEL-EQUIPO:8080/
 [Unit]
-Description=Herrero (servidor web y API)
+Description=Efesto (servidor web y API)
 After=network-online.target
 Wants=network-online.target
 

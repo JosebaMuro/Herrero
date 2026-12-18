@@ -4,7 +4,7 @@
 // El formato es el de Infinito (JosebaMuro/9000-tokens, avatar.go): una carpeta
 // con avatar.json, la imagen fija (avatar.png | avatar.webp) y un clip por
 // estado del asistente en animations/<estado-con-guiones>.<ext>, con variantes
-// oscuras opcionales (<estado>-dark.<ext>). Herrero importa los mismos paquetes
+// oscuras opcionales (<estado>-dark.<ext>). Efesto importa los mismos paquetes
 // (ZIP o archivos sueltos, también los de la comunidad), los exporta igual para
 // que Infinito los lea y puede usar directamente los avatares que haya en la
 // carpeta de Infinito del mismo equipo.
@@ -281,7 +281,7 @@ class AvatarPack {
   /// Cambia cada vez que Infinito lo guarda.
   int rev;
 
-  /// Campos del manifiesto que Herrero no usa: se conservan al guardar y al
+  /// Campos del manifiesto que Efesto no usa: se conservan al guardar y al
   /// exportar para no perder nada de versiones nuevas de Infinito.
   final Map<String, dynamic> extra;
 
@@ -493,7 +493,7 @@ List<AvatarFile> filesFromZip(Uint8List zip) {
 class AvatarStore {
   AvatarStore(this.dirProvider, {this.infinitoDir});
 
-  /// Carpeta `avatares` de Herrero.
+  /// Carpeta `avatares` de Efesto.
   final Future<String> Function() dirProvider;
 
   /// Carpeta `avatares` de Infinito en este equipo (o null).
@@ -507,7 +507,7 @@ class AvatarStore {
     return d;
   }
 
-  /// Todos los avatares: primero los de Herrero, después los de Infinito.
+  /// Todos los avatares: primero los de Efesto, después los de Infinito.
   Future<List<AvatarPack>> list({bool includeInfinito = true}) async {
     final out = <AvatarPack>[...await _scan((await _root()).path, false)];
     final inf = includeInfinito ? infinitoDir?.call() : null;
@@ -639,7 +639,7 @@ class AvatarStore {
         if (a.custom.any((o) => o.id == c.id)) continue;
         a.custom.add(c);
       }
-      // Herrero no detecta caras: se queda con la del paquete
+      // Efesto no detecta caras: se queda con la del paquete
       a.face = m.face;
       a.faceChecked = m.faceChecked;
       a.rev = m.rev;
@@ -739,7 +739,7 @@ class AvatarStore {
     final a = AvatarPack(
       id: id,
       name: name.trim().isEmpty ? 'Avatar' : name.trim(),
-      source: 'creado en Herrero (sin IA)',
+      source: 'creado en Efesto (sin IA)',
     );
     a.dir = '${(await _root()).path}$_sep$id';
     await Directory('${a.dir}${_sep}animations').create(recursive: true);
@@ -749,7 +749,7 @@ class AvatarStore {
     return a;
   }
 
-  /// Copia un avatar de Infinito a Herrero (para editarlo o borrarlo aquí).
+  /// Copia un avatar de Infinito a Efesto (para editarlo o borrarlo aquí).
   Future<AvatarPack> copyFromInfinito(AvatarPack src) async {
     final files = <AvatarFile>[];
     for (final rel in src.files) {
@@ -774,7 +774,7 @@ class AvatarStore {
 
   /// Pone un clip propio en un estado (`.gif`, `.webp` animado, `.mp4`…).
   Future<void> setClip(AvatarPack a, String state, String fileName, Uint8List bytes, {bool dark = false}) async {
-    if (a.fromInfinito) throw StateError('Cópialo antes a Herrero');
+    if (a.fromInfinito) throw StateError('Cópialo antes a Efesto');
     if (!avatarStates.contains(state)) throw ArgumentError(state);
     final e = _ext(fileName);
     if (!_clipExts.contains(e)) throw const FormatException('Usa .gif, .webp, .mp4 o .webm');
@@ -787,7 +787,7 @@ class AvatarStore {
 
   /// Quita el clip de un estado: pasa a usar el de respaldo.
   Future<void> removeClip(AvatarPack a, String state, {bool dark = false}) async {
-    if (a.fromInfinito) throw StateError('Cópialo antes a Herrero');
+    if (a.fromInfinito) throw StateError('Cópialo antes a Efesto');
     final m = dark ? a.dark : a.states;
     final rel = m.remove(state);
     await _save(a);
@@ -810,7 +810,7 @@ class AvatarStore {
     String motion = 'auto',
     List<String> triggers = const [],
   }) async {
-    if (a.fromInfinito) throw StateError('Cópialo antes a Herrero');
+    if (a.fromInfinito) throw StateError('Cópialo antes a Efesto');
     name = name.trim();
     if (name.isEmpty) throw const FormatException('Ponle un nombre');
     if (!customKinds.containsKey(kind)) kind = 'animo';
@@ -839,7 +839,7 @@ class AvatarStore {
 
   /// Borra un estado propio y sus archivos.
   Future<void> removeCustom(AvatarPack a, String id) async {
-    if (a.fromInfinito) throw StateError('Cópialo antes a Herrero');
+    if (a.fromInfinito) throw StateError('Cópialo antes a Efesto');
     final c = a.customState('x-$id');
     if (c == null) return;
     a.custom.remove(c);
@@ -853,7 +853,7 @@ class AvatarStore {
 
   /// Pone un clip propio en un estado propio.
   Future<void> setCustomClip(AvatarPack a, String id, String fileName, Uint8List bytes) async {
-    if (a.fromInfinito) throw StateError('Cópialo antes a Herrero');
+    if (a.fromInfinito) throw StateError('Cópialo antes a Efesto');
     final c = a.customState('x-$id');
     if (c == null) throw FormatException('No existe el estado $id');
     final e = _ext(fileName);
@@ -872,7 +872,7 @@ class AvatarStore {
 
   /// Marca a mano los ojos y la boca (o los quita con null).
   Future<void> setFace(AvatarPack a, FaceMarks? f) async {
-    if (a.fromInfinito) throw StateError('Cópialo antes a Herrero');
+    if (a.fromInfinito) throw StateError('Cópialo antes a Efesto');
     if (f != null && !f.valid) throw const FormatException('Marca los dos ojos y, debajo, la boca');
     a.face = f;
     a.faceChecked = true;
@@ -921,7 +921,7 @@ String? infinitoChosenAvatar(String? configPath) {
 
 /// Estado propio (`x-<id>`) cuyas palabras clave salen más en [text], o ''
 /// (como `avMood` de Infinito: palabras enteras o comienzos de palabra, sin
-/// tildes). Herrero anima también los que no tienen clip.
+/// tildes). Efesto anima también los que no tienen clip.
 String moodState(AvatarPack? a, String text) {
   if (a == null || text.isEmpty || a.custom.isEmpty) return '';
   String norm(String s) => asciiFold(s.toLowerCase()).replaceAll(RegExp(r'[^a-z0-9ñ]+'), ' ');

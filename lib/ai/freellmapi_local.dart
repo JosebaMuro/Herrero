@@ -1,4 +1,4 @@
-// FreeLLMAPI integrado: el paquete de Herrero trae Node.js y FreeLLMAPI
+// FreeLLMAPI integrado: el paquete de Efesto trae Node.js y FreeLLMAPI
 // (scripts/bundle_freellmapi.sh) y aquí se arranca como proceso hijo, en modo
 // escritorio (FREEAPI_DESKTOP=1: sin cuenta ni contraseña desde este equipo).
 // Dart puro (dart:io): lo usan la app y las pruebas.
@@ -41,7 +41,7 @@ class FreeLlmApiBundle {
     return FreeLlmApiBundle(node: node, appDir: '$root${sep}app', version: version);
   }
 
-  /// Junto al ejecutable de Herrero (Windows: carpeta del .exe; Linux: el bundle,
+  /// Junto al ejecutable de Efesto (Windows: carpeta del .exe; Linux: el bundle,
   /// /opt/herrero o el AppImage). `HERRERO_FREELLMAPI` lo cambia (pruebas).
   static FreeLlmApiBundle? find() {
     final sep = Platform.pathSeparator;
@@ -60,7 +60,7 @@ class FreeLlmApiBundle {
 /// Estado del FreeLLMAPI integrado.
 enum FreeLlmApiState { absent, stopped, starting, running, error }
 
-/// FreeLLMAPI arrancado por Herrero en 127.0.0.1.
+/// FreeLLMAPI arrancado por Efesto en 127.0.0.1.
 class EmbeddedFreeLlmApi {
   EmbeddedFreeLlmApi({this.basePort = 31480, FreeLlmApiBundle? Function()? locate})
     : _locate = locate ?? FreeLlmApiBundle.find;
@@ -131,7 +131,7 @@ class EmbeddedFreeLlmApi {
   }
 
   /// Sesión del panel (modo escritorio: solo desde este equipo), o null si en
-  /// [port] no hay un FreeLLMAPI arrancado por Herrero.
+  /// [port] no hay un FreeLLMAPI arrancado por Efesto.
   Future<String?> _session(int port) async {
     try {
       final r = await http
@@ -166,7 +166,7 @@ class EmbeddedFreeLlmApi {
     final b = await bundle();
     if (b == null || !b.exists) {
       _set(FreeLlmApiState.absent);
-      throw Exception('Este paquete de Herrero no trae FreeLLMAPI. Usa un endpoint externo.');
+      throw Exception('Este paquete de Efesto no trae FreeLLMAPI. Usa un endpoint externo.');
     }
     _set(FreeLlmApiState.starting);
     lastError = null;
@@ -246,7 +246,7 @@ class EmbeddedFreeLlmApi {
     }
   }
 
-  /// Para el FreeLLMAPI que arrancó Herrero (no toca otros).
+  /// Para el FreeLLMAPI que arrancó Efesto (no toca otros).
   Future<void> stop({bool keepState = false}) async {
     final p = _proc;
     _proc = null;

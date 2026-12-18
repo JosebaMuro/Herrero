@@ -1,4 +1,4 @@
-// TUI de Herrero: la oficina técnica en una terminal (también en modo texto, sin
+// TUI de Efesto: la oficina técnica en una terminal (también en modo texto, sin
 // escritorio), con la IA local acelerada por CUDA si hay gráfica NVIDIA.
 //
 // Pantallas: Petición → Lo que he entendido → Resultado (resumen, despiece,
@@ -726,7 +726,7 @@ class TuiApp {
         if (engine != AiEngine.auto) engine = AiEngine.cuda;
         TuiSettings.saveEngine(engine);
         packs.syncRuntime(engine);
-        flash = 'Paquete CUDA instalado. Sal (Ctrl+C) y vuelve a abrir Herrero para usarlo.';
+        flash = 'Paquete CUDA instalado. Sal (Ctrl+C) y vuelve a abrir Efesto para usarlo.';
       }
       redraw();
     }));
@@ -851,7 +851,7 @@ class TuiApp {
     final w = term.cols, h = term.rows;
     final lines = <Line>[];
     // cabecera
-    final title = ' HERRERO · oficina técnica de estructuras metálicas ';
+    final title = ' EFESTO · oficina técnica de estructuras metálicas ';
     final badge = ' ${avatarFace(_avatarState)} ${_gpuBadge()} ';
     final gap = math.max(1, w - textWidth(title) - textWidth(badge));
     lines.add(Line([Seg(title, St.header), Seg(' ' * gap, St.header), Seg(badge, St.header)]));
@@ -1425,7 +1425,7 @@ class TuiApp {
       out.add(Line.of('   $l', St.dim));
     }
     if (packs.needsRestart(engine)) {
-      out.add(Line.of('   Sal y vuelve a abrir Herrero para cambiar de motor (ya está cargado otro).', St.yellow));
+      out.add(Line.of('   Sal y vuelve a abrir Efesto para cambiar de motor (ya está cargado otro).', St.yellow));
     }
     for (final p in gpuPacks) {
       out.add(Line());
@@ -1496,9 +1496,9 @@ class TuiApp {
 
   List<Line> _bodyHelp(int w) {
     final t = <String>[
-      'Herrero en la terminal',
+      'Efesto en la terminal',
       '',
-      'Escribe la estructura en lenguaje natural («nave de 20 x 10 m en León»). Herrero',
+      'Escribe la estructura en lenguaje natural («nave de 20 x 10 m en León»). Efesto',
       'la entiende (reglas + IA local), te enseña la ficha con el origen de cada dato y',
       'calcula el predimensionado según CTE DB-SE-A / Eurocódigo 3.',
       '',
@@ -1515,7 +1515,7 @@ class TuiApp {
       '  y DXF), modelo 3D (DXF y SketchUp .dae), render PNG, isométrica SVG, despiece,',
       '  presupuesto, plan de corte y memoria.',
       '',
-      'Sin escritorio (modo texto) la IA usa la gráfica NVIDIA entera: Herrero la',
+      'Sin escritorio (modo texto) la IA usa la gráfica NVIDIA entera: Efesto la',
       'despierta al arrancar. Sin modelos de IA funciona igual, solo con las reglas.',
       '',
       'Desde la línea de órdenes: herrero-tui --ayuda',

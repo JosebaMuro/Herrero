@@ -49,7 +49,7 @@ void _frame(CadSheet s, Design d, int n, int total) {
   }
   final spec = d.spec;
   // fila 1: empresa
-  s.text(x0 + 2, y1 - 5.6, 'HERRERO · OFICINA TÉCNICA', 3, bold: true);
+  s.text(x0 + 2, y1 - 5.6, 'EFESTO · OFICINA TÉCNICA', 3, bold: true);
   s.text(x1 - 2, y1 - 5.6, 'Predimensionado orientativo', 2.2, hAlign: 1);
   // fila 2: título del proyecto y de la lámina
   final dims = '${_m2(spec.length)} x ${_m2(spec.width)} x ${_m2(spec.height)} m';
@@ -73,7 +73,7 @@ void _frame(CadSheet s, Design d, int n, int total) {
   // fila 5: dibujado / revisado / número
   s.line(x0 + 55, y0, x0 + 55, rows[3], CadLayer.cajetin);
   s.line(x1 - 40, y0, x1 - 40, rows[3], CadLayer.cajetin);
-  _cell(s, x0, y0, 'DIBUJADO', 'Herrero (app)');
+  _cell(s, x0, y0, 'DIBUJADO', 'Efesto (app)');
   s.text(x0 + 57, y0 + 8, 'REVISADO Y FIRMADO (técnico competente)', 1.8);
   s.text(x1 - 38, y0 + 9.4, 'Nº PLANO', 1.8);
   s.text(x1 - 20, y0 + 2.2, s.number, 4.8, bold: true, hAlign: 0);

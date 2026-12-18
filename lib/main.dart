@@ -41,7 +41,7 @@ Future<void> main() async {
 }
 
 /// FreeLLMAPI integrado: datos en la carpeta de la app, arranque en segundo
-/// plano si está activado y parada al cerrar Herrero.
+/// plano si está activado y parada al cerrar Efesto.
 void _freeLlmApi() {
   final fl = EmbeddedFreeLlmApi.instance;
   fl.dataDir = () async => '${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}freellmapi';
@@ -105,7 +105,7 @@ class HerreroApp extends StatelessWidget {
     return ListenableBuilder(
       listenable: Listenable.merge([touch, tema]),
       builder: (context, _) => MaterialApp(
-        title: 'Herrero · Oficina técnica',
+        title: 'Efesto · Oficina técnica',
         debugShowCheckedModeBanner: false,
         themeMode: tema.mode,
         theme: _themeFor(Brightness.light, touch.active),

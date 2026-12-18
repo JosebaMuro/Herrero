@@ -35,7 +35,8 @@ Future<Uint8List> renderPng(Design d, Finish finish, OrbitCamera cam,
   return png;
 }
 
-/// Carpeta de trabajo de la app (Documentos/Herrero).
+/// Carpeta de trabajo de la app (Documentos/Efesto). Si ya existe la de antes
+/// del cambio de nombre (Documentos/Herrero) y no la nueva, se sigue usando esa.
 Future<Directory> outputDir() async {
   Directory base;
   try {
@@ -45,7 +46,10 @@ Future<Directory> outputDir() async {
   } catch (_) {
     base = await getApplicationDocumentsDirectory();
   }
-  final dir = Directory('${base.path}${Platform.pathSeparator}Herrero');
+  final sep = Platform.pathSeparator;
+  final old = Directory('${base.path}${sep}Herrero');
+  var dir = Directory('${base.path}${sep}Efesto');
+  if (!dir.existsSync() && old.existsSync()) dir = old;
   if (!dir.existsSync()) dir.createSync(recursive: true);
   return dir;
 }
@@ -54,7 +58,7 @@ String _slug(Design d) {
   final s = d.spec;
   final t = s.type.name;
   final ts = DateTime.now();
-  return 'Herrero_${t}_${s.length.toStringAsFixed(0)}x${s.width.toStringAsFixed(0)}_${ts.year}${ts.month.toString().padLeft(2, '0')}${ts.day.toString().padLeft(2, '0')}_${ts.hour.toString().padLeft(2, '0')}${ts.minute.toString().padLeft(2, '0')}';
+  return 'Efesto_${t}_${s.length.toStringAsFixed(0)}x${s.width.toStringAsFixed(0)}_${ts.year}${ts.month.toString().padLeft(2, '0')}${ts.day.toString().padLeft(2, '0')}_${ts.hour.toString().padLeft(2, '0')}${ts.minute.toString().padLeft(2, '0')}';
 }
 
 /// En iPad, el menú de compartir necesita un punto de anclaje en pantalla.
@@ -108,31 +112,31 @@ Future<Uint8List> buildPdf(Design d,
 Future<String> exportPdf(Design d,
     {Finish finish = Finish.galvanizado, Uint8List? aiPhoto, Budget? budget, ProjectInfo info = const ProjectInfo()}) async {
   final bytes = await buildPdf(d, finish: finish, aiPhoto: aiPhoto, budget: budget, info: info);
-  return saveAndShare(bytes, '${_slug(d)}.pdf', text: 'Proyecto Herrero');
+  return saveAndShare(bytes, '${_slug(d)}.pdf', text: 'Proyecto Efesto');
 }
 
 /// Solo los planos CAD, en PDF vectorial A3 (color o negro para plotter).
 Future<String> exportCadPdf(Design d, {bool monochrome = false}) async {
   final reg = pw.Font.ttf(await rootBundle.load('assets/fonts/Roboto-Regular.ttf'));
   final bold = pw.Font.ttf(await rootBundle.load('assets/fonts/Roboto-Bold.ttf'));
-  final doc = pw.Document(title: 'Herrero – planos ${d.spec.type.label}', author: 'Herrero · Oficina técnica');
+  final doc = pw.Document(title: 'Efesto – planos ${d.spec.type.label}', author: 'Efesto · Oficina técnica');
   addCadPages(doc, buildSheets(d), reg, bold, monochrome: monochrome);
-  return saveAndShare(await doc.save(), '${_slug(d)}_planos.pdf', text: 'Planos Herrero');
+  return saveAndShare(await doc.save(), '${_slug(d)}_planos.pdf', text: 'Planos Efesto');
 }
 
 /// Planos 2D en DXF (R12): todas las láminas a tamaño real, en mm.
 Future<String> exportSheetsDxf(Design d) =>
-    saveAndShare(sheetsDxf(buildSheets(d)), '${_slug(d)}_planos.dxf', text: 'Planos Herrero (DXF)');
+    saveAndShare(sheetsDxf(buildSheets(d)), '${_slug(d)}_planos.dxf', text: 'Planos Efesto (DXF)');
 
 /// Modelo 3D en DXF (3DFACE por capas, en mm).
 Future<String> exportModelDxf(Design d, Finish finish) =>
-    saveAndShare(modelDxf(SceneMesh.groups(d, finish)), '${_slug(d)}_modelo3d.dxf', text: 'Modelo 3D Herrero (DXF)');
+    saveAndShare(modelDxf(SceneMesh.groups(d, finish)), '${_slug(d)}_modelo3d.dxf', text: 'Modelo 3D Efesto (DXF)');
 
 /// Modelo 3D para SketchUp 2017 (Archivo > Importar > COLLADA .dae).
 Future<String> exportSketchUp(Design d, Finish finish) => saveAndShare(
     colladaModel(SceneMesh.groups(d, finish), title: '${d.spec.type.label} ${dimsText(d.spec)}'),
     '${_slug(d)}_sketchup.dae',
-    text: 'Modelo 3D Herrero para SketchUp');
+    text: 'Modelo 3D Efesto para SketchUp');
 
 Future<String> exportPng(Uint8List png, Design d, String suffix) =>
     saveAndShare(png, '${_slug(d)}_$suffix.png');
@@ -176,7 +180,7 @@ Future<List<String>> exportSections(Design d, List<ProjectSection> sections,
   }
   if (Platform.isAndroid || Platform.isIOS) {
     await SharePlus.instance.share(
-        ShareParams(files: [for (final f in files) XFile(f)], text: 'Proyecto Herrero', sharePositionOrigin: _shareOrigin()));
+        ShareParams(files: [for (final f in files) XFile(f)], text: 'Proyecto Efesto', sharePositionOrigin: _shareOrigin()));
   } else if (Platform.isWindows) {
     await Process.run('explorer', ['/select,', files.first]);
   } else if (Platform.isLinux) {

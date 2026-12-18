@@ -34,7 +34,7 @@ print(m.group(1) if m else 'any')
 EOF
 }
 
-# onnxruntime ya parcheado (cargador de Herrero), sin la dependencia de Flutter
+# onnxruntime ya parcheado (cargador de Efesto), sin la dependencia de Flutter
 ORT_SRC="$("$PY" - "$ROOT/.dart_tool/package_config.json" <<'EOF'
 import json, os, sys, urllib.parse, urllib.request
 for p in json.load(open(sys.argv[1], encoding='utf-8'))['packages']:
@@ -49,7 +49,7 @@ EOF
 )"
 [[ -d "$ORT_SRC/lib" ]] || { echo "No se encuentra onnxruntime (¿falta flutter pub get?)"; exit 1; }
 [[ -f "$ORT_SRC/lib/src/bindings/herrero_loader.dart" ]] \
-  || echo "Aviso: onnxruntime sin el cargador de Herrero (falta python3 scripts/ort_runtime.py linux)"
+  || echo "Aviso: onnxruntime sin el cargador de Efesto (falta python3 scripts/ort_runtime.py linux)"
 mkdir -p "$W/onnxruntime"
 cp -r "$ORT_SRC/lib" "$W/onnxruntime/"
 sed -i "s#^import 'package:flutter/services.dart';#import 'dart:typed_data';#" "$W/onnxruntime/lib/src/ort_session.dart"

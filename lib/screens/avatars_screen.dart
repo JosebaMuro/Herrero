@@ -154,7 +154,7 @@ class _AvatarsScreenState extends State<AvatarsScreen> {
         await _run('Copiando…', () async {
           final c = await _app.store.copyFromInfinito(a);
           if (_app.key == a.key) await _app.use(c.key);
-          _say('Copiado a Herrero como «${c.name}».');
+          _say('Copiado a Efesto como «${c.name}».');
         });
       case 'delete':
         final ok = await showDialog<bool>(
@@ -178,7 +178,7 @@ class _AvatarsScreenState extends State<AvatarsScreen> {
   Future<void> _tryVoice() async {
     final sp = AvatarSpeech.instance;
     if (sp.speaking.value) return sp.stop();
-    final name = _app.chosen.value?.name ?? 'Herrero';
+    final name = _app.chosen.value?.name ?? 'Efesto';
     try {
       await sp.say('Hola, soy $name. Así sueno cuando te digo lo que he entendido.', force: true);
     } catch (e) {
@@ -248,7 +248,7 @@ class _AvatarsScreenState extends State<AvatarsScreen> {
       subtitle: Text(
         [
           if (a.fromInfinito) 'de Infinito',
-          clips == 0 ? 'imagen animada por Herrero' : '$clips ${clips == 1 ? 'clip' : 'clips'}',
+          clips == 0 ? 'imagen animada por Efesto' : '$clips ${clips == 1 ? 'clip' : 'clips'}',
           if (a.custom.isNotEmpty) '${a.custom.length} ${a.custom.length == 1 ? 'estado propio' : 'estados propios'}',
           if (a.face != null) 'parpadea y habla',
           if (a.source.isNotEmpty && !a.fromInfinito) a.source,
@@ -264,7 +264,7 @@ class _AvatarsScreenState extends State<AvatarsScreen> {
           const PopupMenuItem(value: 'states', child: Text('Estados y clips')),
           const PopupMenuItem(value: 'export', child: Text('Exportar (.zip para Infinito)')),
           if (a.fromInfinito)
-            const PopupMenuItem(value: 'copy', child: Text('Copiar a Herrero'))
+            const PopupMenuItem(value: 'copy', child: Text('Copiar a Efesto'))
           else ...[
             const PopupMenuItem(value: 'rename', child: Text('Renombrar')),
             const PopupMenuItem(value: 'delete', child: Text('Borrar')),
@@ -307,11 +307,11 @@ class _AvatarsScreenState extends State<AvatarsScreen> {
                                 children: [
                                   ValueListenableBuilder<AvatarPack?>(
                                     valueListenable: _app.chosen,
-                                    builder: (_, p, _) => Text(p?.name ?? 'Herrero (de serie)', style: t.titleMedium),
+                                    builder: (_, p, _) => Text(p?.name ?? 'Efesto (de serie)', style: t.titleMedium),
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
-                                    'El avatar de la IA cambia con lo que hace Herrero: pensando mientras lee tu petición, '
+                                    'El avatar de la IA cambia con lo que hace Efesto: pensando mientras lee tu petición, '
                                     'creando algo con la foto IA o al leer un plano, conectando al arrancar FreeLLMAPI y '
                                     '¡hecho! al terminar. Si tu petición nombra una escena o un estado de ánimo propio del avatar, sale ese. '
                                     'Con los ojos y la boca marcados, parpadea y mueve los labios. Usa los paquetes de '
@@ -384,7 +384,7 @@ class _AvatarsScreenState extends State<AvatarsScreen> {
                       ListTile(
                         key: const ValueKey('avatar-serie'),
                         leading: AnimatedAvatar(pack: null, state: _app.key.isEmpty ? _preview : 'idle', size: 48),
-                        title: const Text('Herrero (de serie)'),
+                        title: const Text('Efesto (de serie)'),
                         subtitle: const Text('Un herrero con casco, animado en cada estado'),
                         selected: _app.key.isEmpty,
                         onTap: () async {
@@ -480,7 +480,7 @@ class _AvatarStatesScreenState extends State<AvatarStatesScreen> {
     if (mounted) setState(() {});
   }
 
-  /// Crear o cambiar un estado propio (sin IA: lo anima Herrero).
+  /// Crear o cambiar un estado propio (sin IA: lo anima Efesto).
   Future<void> _editCustom([CustomState? c]) async {
     final r = await showDialog<_CustomSpec>(context: context, builder: (_) => _CustomStateDialog(initial: c));
     if (r == null) return;
@@ -608,7 +608,7 @@ class _AvatarStatesScreenState extends State<AvatarStatesScreen> {
         children: [
           Text(
             a.fromInfinito
-                ? 'Avatar de Infinito: aquí solo se ve. Para cambiarlo, cópialo a Herrero o ábrelo en Infinito Avatares.'
+                ? 'Avatar de Infinito: aquí solo se ve. Para cambiarlo, cópialo a Efesto o ábrelo en Infinito Avatares.'
                 : 'Los GIF y WebP animados se ven tal cual. Los vídeos (MP4, WebM) se guardan para exportarlos a '
                       'Infinito y la app enseña la imagen fija con el movimiento del estado. Sin clip, usa el de respaldo '
                       '(como Muse) o anima la imagen.',
@@ -664,7 +664,7 @@ class _AvatarStatesScreenState extends State<AvatarStatesScreen> {
           ),
           Text(
             'Salen cuando tu petición nombra alguna de sus palabras clave (fiesta, cansado, gracias…), en lugar de '
-            '«¡hecho!». Herrero los anima con su movimiento; la pose dibujada por IA se hace en Infinito Avatares. '
+            '«¡hecho!». Efesto los anima con su movimiento; la pose dibujada por IA se hace en Infinito Avatares. '
             'Toca uno para verlo.',
             style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant),
           ),

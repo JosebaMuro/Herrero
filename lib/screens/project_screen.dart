@@ -206,7 +206,7 @@ class _ProjectScreenState extends State<ProjectScreen> with SingleTickerProvider
   Future<void> _printPdf() async {
     await Printing.layoutPdf(
         onLayout: (_) => buildPdf(d, finish: _finish, aiPhoto: _aiPhoto, budget: _budget, info: _info),
-        name: 'Herrero',
+        name: 'Efesto',
         format: dossierFormat(ProjectSection.values)); // A3 apaisado, como los planos
   }
 

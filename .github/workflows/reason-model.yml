@@ -32,7 +32,7 @@ jobs:
           prerelease: true
           make_latest: false
           body: |
-            Comprensión y razonamiento locales para Herrero (sin internet una vez descargados).
+            Comprensión y razonamiento locales para Efesto (sin internet una vez descargados).
             - multilingual-e5-small (licencia MIT): embeddings para reconocer la estructura pedida.
             - Qwen3-0.6B (móvil) y Qwen3-1.7B (PC) (licencia Apache-2.0): convierten la petición en una ficha estructurada.
             ONNX cuantizado a 8 bits (uint8) tal como lo publica transformers.js; necesita ONNX Runtime 1.20 (incluido en la app).

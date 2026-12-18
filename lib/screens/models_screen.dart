@@ -157,7 +157,7 @@ class _ModelsScreenState extends State<ModelsScreen> {
             info.format != ModelFormat.onnx && why.isNotEmpty && !f.name.toLowerCase().endsWith('.json') &&
                     !f.name.toLowerCase().endsWith('.txt')
                 ? why.first
-                : 'No corresponde a ningún fichero de ${only == null ? 'los modelos de Herrero' : '«${only.name}»'}.',
+                : 'No corresponde a ningún fichero de ${only == null ? 'los modelos de Efesto' : '«${only.name}»'}.',
             false
           ));
           continue;
@@ -292,7 +292,7 @@ class _ModelsScreenState extends State<ModelsScreen> {
         builder: (ctx) => AlertDialog(
           title: const Text('No es el fichero oficial'),
           content: Text('«$name» es un modelo ONNX válido y la app puede abrirlo como «${t.label}», pero no es '
-              'idéntico al que publica Herrero (${fmtBytes(c.size)}). Puede ser otra versión o una conversión '
+              'idéntico al que publica Efesto (${fmtBytes(c.size)}). Puede ser otra versión o una conversión '
               'distinta: funcionará, aunque los resultados pueden cambiar.\n\n¿Importarlo igualmente?'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
@@ -724,7 +724,7 @@ class _AccelCardState extends State<_AccelCard> {
     if (st?.state == DlState.installed) {
       if (mgr.engine != AiEngine.auto) mgr.engine = p.engine;
       await mgr.savePrefs();
-      _snack('«${p.name}» instalado. Reinicia Herrero para usarlo.');
+      _snack('«${p.name}» instalado. Reinicia Efesto para usarlo.');
     } else if (st?.state == DlState.error) {
       _snack(st!.error ?? 'Error en la descarga');
     }
@@ -791,7 +791,7 @@ class _AccelCardState extends State<_AccelCard> {
                   margin: const EdgeInsets.only(top: 10),
                   child: const ListTile(
                     leading: Icon(Icons.restart_alt),
-                    title: Text('Reinicia Herrero para cambiar de motor'),
+                    title: Text('Reinicia Efesto para cambiar de motor'),
                     subtitle: Text('La IA ya se ha usado en esta sesión con otro motor.'),
                   ),
                 ),
@@ -807,7 +807,7 @@ class _AccelCardState extends State<_AccelCard> {
               if (Platform.isLinux)
                 Text(
                   'En Linux la IA usa CUDA con gráficas NVIDIA (también sin escritorio, en modo texto) y la CPU '
-                  'con el resto. Herrero despierta la gráfica al arrancar.',
+                  'con el resto. Efesto despierta la gráfica al arrancar.',
                   style: t.bodySmall,
                 ),
               if (Platform.isWindows) ...[
@@ -1006,7 +1006,7 @@ class _TaskEngineCard extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Motor de cada tarea', style: t.titleMedium),
           const SizedBox(height: 4),
-          Text('Herrero elige el motor según tu hardware. Puedes fijarlo a mano para una tarea si en tu '
+          Text('Efesto elige el motor según tu hardware. Puedes fijarlo a mano para una tarea si en tu '
               '${mgr.device?.isMobile == true ? 'móvil' : 'equipo'} va mejor otro.', style: t.bodySmall),
           for (final task in ModelTask.values) _row(context, mgr, task),
           for (final tip in tips)

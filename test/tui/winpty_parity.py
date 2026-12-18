@@ -56,7 +56,7 @@ alive = proc.isalive()
 if alive:
     proc.terminate(force=True)
 text = ''.join(buf)
-checks = ['HERRERO', 'Lo que he entendido', 'cambiado por ti', '3,10 m', 'Despiece', 'Cordón total', 'Sierra', 'TOTAL',
+checks = ['EFESTO', 'Lo que he entendido', 'cambiado por ti', '3,10 m', 'Despiece', 'Cordón total', 'Sierra', 'TOTAL',
           'Guardado en Proyectos', 'Proyectos guardados', 'abierto', 'HEA 200', 'ONNX Runtime']
 missing = [c for c in checks if c not in text]
 saved = os.path.isdir(os.path.join(datos, 'proyectos')) and len(os.listdir(os.path.join(datos, 'proyectos'))) > 0

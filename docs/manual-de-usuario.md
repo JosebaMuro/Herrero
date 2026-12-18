@@ -1,6 +1,6 @@
-# Herrero · Manual de usuario (v4.3)
+# Efesto · Manual de usuario (v4.3)
 
-Herrero es una oficina técnica de bolsillo para talleres de estructura metálica, herrería y
+Efesto es una oficina técnica de bolsillo para talleres de estructura metálica, herrería y
 calderería. Funciona en Android, iPhone, Windows y Linux, sin conexión salvo para descargar modelos,
 buscar distribuidores o situar direcciones en el mapa.
 
@@ -185,7 +185,7 @@ Icono **€** de la pantalla principal (o desde la pestaña Presupuesto).
 
 ### 3.1 Importar una factura o tarifa
 1. Pestaña **Precios** → **Importar factura o tarifa** (PDF o imagen) o **Foto de factura**.
-2. Herrero lee el texto en el propio equipo (los PDF escaneados y las fotos usan el OCR local; la
+2. Efesto lee el texto en el propio equipo (los PDF escaneados y las fotos usan el OCR local; la
    primera vez se descarga, unos 16 MB). La factura no sale de tu dispositivo.
 3. Revisa: proveedor, CIF, dirección, fecha y nº de factura. Pulsa el globo junto a la dirección
    para situar al proveedor en el mapa (necesario para filtrar por radio).
@@ -299,15 +299,15 @@ se genera un archivo para cada uno, listo para enviar solo su parte a cada perso
   facturas). Al pasar de un paso a otro se cancela lo que el nuevo paso no usa (por ejemplo, el
   razonamiento en segundo plano al ir a la foto IA) y se liberan las cachés. *Siempre* lo fuerza;
   *Nunca* permite varios modelos a la vez.
-- **FreeLLMAPI integrado** (opcional): Herrero trae dentro
+- **FreeLLMAPI integrado** (opcional): Efesto trae dentro
   [FreeLLMAPI](https://github.com/tashfeenahmed/freellmapi), que junta los planes gratis de muchos
   proveedores de IA tras un único endpoint, con su propio Node.js (Windows, Linux x64/ARM64 y
   Android). En **Ajustes** (rueda dentada de la pantalla principal) activa **Usar el endpoint de IA**
-  con **Integrado**: Herrero lo arranca en este equipo (solo escucha en
+  con **Integrado**: Efesto lo arranca en este equipo (solo escucha en
   `127.0.0.1`), saca la clave sola y lo para al cerrar. Sin claves ya usa los proveedores gratis que
   no las piden; para más modelos, pulsa **Abrir panel** y añade tus claves en *Keys* (el panel se
   abre sin contraseña desde el propio equipo). Las claves se guardan cifradas en la carpeta de datos
-  de Herrero. En iPhone no se puede arrancar un servidor dentro de una app: usa **Externo**.
+  de Efesto. En iPhone no se puede arrancar un servidor dentro de una app: usa **Externo**.
 - **Endpoint externo**: en Ajustes → **Externo (URL)** puedes usar otro FreeLLMAPI (app de escritorio
   en `:31415`, Docker en `:3001`), la pasarela de **Infinito / 9000 tokens** (`:8686`) o cualquier
   servidor compatible con OpenAI: URL base, clave y modelo (`auto`). En PC, si Infinito está
@@ -332,14 +332,14 @@ se genera un archivo para cada uno, listo para enviar solo su parte a cada perso
 
 ## 8. Linux
 
-Descomprime `Herrero-linux-x64.tar.gz` y ejecuta `herrero/herrero` (app de escritorio, necesita
+Descomprime `Efesto-linux-x64.tar.gz` y ejecuta `herrero/herrero` (app de escritorio, necesita
 GTK 3) o `herrero/herrero-tui` (**TUI de terminal**, también sin escritorio). La ubicación por GPS
 usa GeoClue y la elección de archivos, zenity o kdialog. Ver `LEEME.txt` dentro del paquete.
 
 **Raspberry Pi 4/5 (y otros ARM64)**, con Raspberry Pi OS de **64 bits**:
-- `.deb`: `sudo apt install ./Herrero-linux-arm64.deb`. Queda en el menú (Oficina) y en la terminal
+- `.deb`: `sudo apt install ./Efesto-linux-arm64.deb`. Queda en el menú (Oficina) y en la terminal
   como `herrero` y `herrero-tui`. Se quita con `sudo apt remove herrero`.
-- `.AppImage`: `chmod +x Herrero-linux-arm64.AppImage` y ábrelo; `--tui` abre la TUI de terminal.
+- `.AppImage`: `chmod +x Efesto-linux-arm64.AppImage` y ábrelo; `--tui` abre la TUI de terminal.
   Si no arranca por FUSE, añade `--appimage-extract-and-run` o instala el `.deb`.
 - La IA va en CPU (no hay CUDA). Con 4 GB de RAM usa los modelos ligeros; la foto IA es lenta.
 
@@ -361,14 +361,14 @@ usa GeoClue y la elección de archivos, zenity o kdialog. Ver `LEEME.txt` dentro
 
 ### Aspecto y ahorro de batería (v4.4.0-d)
 
-Herrero arranca en **modo de ahorro**: fondo negro puro y el bronce de Hefesto solo como acento. En
+Efesto arranca en **modo de ahorro**: fondo negro puro y el bronce de Efesto solo como acento. En
 pantallas OLED y AMOLED (casi todos los móviles actuales) los píxeles negros van apagados, así que la
 pantalla gasta menos batería mientras la IA trabaja. **Ajustes → Aspecto**: *Ahorro* (de serie),
 *Claro* o *Sistema* (sigue el modo claro u oscuro del equipo).
 
 ### Interfaz táctil
 
-Herrero tiene una **interfaz táctil**: botones y zonas de toque más grandes (al menos 52 dp),
+Efesto tiene una **interfaz táctil**: botones y zonas de toque más grandes (al menos 52 dp),
 deslizadores y barras de desplazamiento gruesos, menús en hojas inferiores al alcance del pulgar y
 gestos. **Ajustes → Interfaz táctil**: *Automática* (de serie), *Táctil* o *Ratón*. En automático
 se activa en el móvil y la tableta, en portátiles y pantallas táctiles de Windows, en Linux con
@@ -400,7 +400,7 @@ proveedores que tenga configurados). Desmarca los pasos que quieras mantener en 
 
 ## 11. Terminal y servidor (Linux y Windows)
 
-`herrero-tui` es Herrero en la terminal, en Linux y en Windows (10/11 y Windows Server 2019, 2022 y
+`herrero-tui` es Efesto en la terminal, en Linux y en Windows (10/11 y Windows Server 2019, 2022 y
 2025). Hace casi todo lo de la app: la tabla está en `docs/paridad-gui-tui.md`.
 
 - **Interactiva**: `herrero-tui`. Teclas en la ayuda (F1).
@@ -409,18 +409,18 @@ proveedores que tenga configurados). Desmarca los pasos que quieras mantener en 
 - **Servidor** para usarlo desde otros equipos (navegador o API):
   `herrero-tui --servidor --escuchar 0.0.0.0 --puerto 8080 --clave CLAVE` y abrir
   `http://NOMBRE-DEL-EQUIPO:8080/`.
-- **Windows Server**: descomprime `Herrero-windows-servidor.zip` y, en PowerShell como administrador,
+- **Windows Server**: descomprime `Efesto-windows-servidor.zip` y, en PowerShell como administrador,
   `powershell -ExecutionPolicy Bypass -File .\instalar-herrero-windows.ps1 -Servicio -Escuchar 0.0.0.0 -Clave CLAVE -Cortafuegos -Modelos`.
-  Queda el servicio «Herrero» (arranca solo y se reinicia si falla), `herrero-tui` en el PATH y los
+  Queda el servicio «Efesto» (arranca solo y se reinicia si falla), `herrero-tui` en el PATH y los
   datos en `C:\ProgramData\Herrero`. `-Desinstalar` lo quita y conserva los datos.
 - **Linux sin escritorio**: `herrero-servidor.service` (systemd), con las instrucciones dentro.
 
 ## 12. Avatares animados (Infinito Avatares, v4.4.0-b)
 
-La IA de Herrero tiene un **avatar animado** que enseña lo que está haciendo, con los mismos estados que
+La IA de Efesto tiene un **avatar animado** que enseña lo que está haciendo, con los mismos estados que
 **Infinito Avatares** (el editor de avatares de Infinito):
 
-| Estado | Cuándo se ve en Herrero |
+| Estado | Cuándo se ve en Efesto |
 | --- | --- |
 | Despertando | Al abrir la app, una vez |
 | En reposo | Sin hacer nada |
@@ -446,7 +446,7 @@ he entendido» mientras la IA lee tu petición.
   `.gif`, `.webp`, `.mp4` o `.webm`, o quitarlo), **Exportar** (`.zip` que Infinito importa),
   **Renombrar** y **Borrar**.
 - En el PC, si tienes Infinito instalado, salen también **sus avatares** (sin copiarlos) y la opción
-  **«El mismo que Infinito»**, que sigue al avatar de la IA que elijas allí. «Copiar a Herrero» hace una
+  **«El mismo que Infinito»**, que sigue al avatar de la IA que elijas allí. «Copiar a Efesto» hace una
   copia para cambiarla aquí.
 - **Mostrar el avatar de la IA**: apágalo si no lo quieres ver.
 
@@ -464,7 +464,7 @@ lista los avatares (con sus estados propios) y `herrero-tui --importar-avatar av
   ánimo y sentimientos propios (por ejemplo «De fiesta» o «Cansado»), cada uno con sus **palabras
   clave**. Si tu petición nombra alguna («barandilla para la **fiesta** del pueblo»), al terminar el
   avatar enseña ese estado en lugar de «¡hecho!». En **Estados y clips → Escenas y estados de ánimo
-  propios** se ven (tócalos para verlos), y en los avatares de Herrero puedes **crear** uno (tipo,
+  propios** se ven (tócalos para verlos), y en los avatares de Efesto puedes **crear** uno (tipo,
   nombre, descripción, acción, movimiento o «Automático», palabras clave), cambiarlo, ponerle un clip o
   borrarlo. La pose dibujada por IA se hace en Infinito Avatares.
 - **Ojos y boca**: si el paquete los trae (Infinito los detecta solo), el avatar **parpadea y mueve los

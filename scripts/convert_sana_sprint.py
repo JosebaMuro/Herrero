@@ -1,4 +1,4 @@
-"""Convierte SANA-Sprint 0.6B 1024 px (DiT de NVIDIA, Apache-2.0) a ONNX para la Foto IA de Herrero.
+"""Convierte SANA-Sprint 0.6B 1024 px (DiT de NVIDIA, Apache-2.0) a ONNX para la Foto IA de Efesto.
 
 SANA-Sprint es un transformador de difusión (DiT) con atención lineal que genera a
 1024 x 1024 px en 1-2 pasos (destilación sCM / TrigFlow). Piezas:

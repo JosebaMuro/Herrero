@@ -100,7 +100,7 @@ class RemoteLlmSettings {
   /// El endpoint se usa en [step].
   bool usableFor(AiStep step) => usable && !off.contains(step);
 
-  /// Usar el FreeLLMAPI que trae Herrero (lo arranca él, URL y clave solas).
+  /// Usar el FreeLLMAPI que trae Efesto (lo arranca él, URL y clave solas).
   final bool embedded;
 
   /// Usar el endpoint (en los pasos que no estén en [off]).

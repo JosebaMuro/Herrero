@@ -36,7 +36,7 @@ jobs:
           prerelease: true
           make_latest: false
           body: |
-            Modelo de visión y lenguaje local para "Importar plano" de Herrero (croquis a mano y planos complejos).
+            Modelo de visión y lenguaje local para "Importar plano" de Efesto (croquis a mano y planos complejos).
             SmolVLM-256M-Instruct (móvil) y SmolVLM-500M-Instruct (PC) de Hugging Face (licencia Apache-2.0),
             ONNX cuantizado a 8 bits (uint8) tal como lo publica transformers.js. Necesita ONNX Runtime 1.17 o
             posterior (la app lleva el 1.20).

@@ -1,4 +1,4 @@
-"""Convierte stabilityai/sd-turbo a ONNX cuantizado (int8) para la app Herrero.
+"""Convierte stabilityai/sd-turbo a ONNX cuantizado (int8) para la app Efesto.
 
 Genera en ./out:
   - sdturbo_text_encoder_int8.onnx

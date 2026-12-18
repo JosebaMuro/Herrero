@@ -1,4 +1,4 @@
-# Herrero · Documentación técnica (v4.3)
+# Efesto · Documentación técnica (v4.3)
 
 ## 1. Visión general
 
@@ -371,7 +371,7 @@ no tener varios documentos en memoria. `buildPdf` (proyecto completo) usa todos 
   `FREEAPI_DESKTOP=1` en 127.0.0.1:31480 (o el siguiente libre hasta :31489), `ENCRYPTION_KEY` propia
   en `<soporte>/freellmapi/encryption.key`, base de datos y registro en esa carpeta. La clave unificada
   sale de `POST /api/auth/desktop-session` + `GET /api/settings/api-key` (solo desde loopback). Si ya
-  hay uno de Herrero en el puerto (cierre brusco), lo reutiliza. Se para con `AppLifecycleListener`
+  hay uno de Efesto en el puerto (cierre brusco), lo reutiliza. Se para con `AppLifecycleListener`
   y SIGTERM.
 - **Android** (`ai/freellmapi_android.dart`): Android 10+ solo ejecuta lo que el instalador extrae de
   `lib/<abi>/` con nombre `lib*.so`. El CI baja Node de Termux (`scripts/termux_fetch.py nodejs-lts
@@ -515,7 +515,7 @@ Compatibles con **Infinito Avatares** (JosebaMuro/9000-tokens, `avatar.go`, `ava
   `squareAvatarPng` recorta con `dart:ui`, en retratos algo arriba como Infinito, a 480 px).
 - TUI: `avatarFace` (ASCII) en la cabecera; `--avatares`, `--importar-avatar`.
 - Compatibilidad comprobada: un avatar creado y exportado por Infinito Avatares 1.10.0 (GIF) se
-  importa con `herrero-tui --importar-avatar`, y el ZIP que exporta Herrero lo importa Infinito
+  importa con `herrero-tui --importar-avatar`, y el ZIP que exporta Efesto lo importa Infinito
   (`POST /app/upload/avatar`, `mode=import`).
 - **Estados propios** (Infinito 1.10.0.a, `avatar_custom.go`): `CustomState` (`custom_states` del
   manifiesto: `id`, `name`, `kind` animo/sentimiento/situacion/escena, `description`, `action`, `motion`,
@@ -525,7 +525,7 @@ Compatibles con **Infinito Avatares** (JosebaMuro/9000-tokens, `avatar.go`, `ava
   `guessCustomMotion`, palabras con `cleanTriggers`), `setCustomClip`, `removeCustom`. Movimientos:
   `customMotions` y `customMotionPose` en `avatar_motion.dart`, adornos en `AvatarOverlayPainter`
   (`motion`). Se juegan una vez (`motionOnce`). `moodState(pack, texto)` = `avMood` de Infinito
-  (palabras enteras o comienzos, sin tildes; Herrero anima también los que no tienen clip);
+  (palabras enteras o comienzos, sin tildes; Efesto anima también los que no tienen clip);
   `AvatarActivity.hear(texto)` (home_screen al pedir) y `moodFor`/`moodDuration` (los pone
   `AppAvatars.load`): al acabar bien se ve `x-<id>` en lugar de `milestone_level_up`.
 - **Cara** (Infinito 1.12.0.a, `avatar_face.go` y `lf*` de su GUI): `FaceMarks` (`face`: `lx ly rx ry mx my`
@@ -534,7 +534,7 @@ Compatibles con **Infinito Avatares** (JosebaMuro/9000-tokens, `avatar.go`, `ava
   puro). `expressionAt`/`customExpression`/`blinkAt`/`talkAt` en `avatar_motion.dart`. `FaceStill`
   (avatar_view) recorta la fija como `squareBase` (retratos: `(h-side)/5`), cachea fotogramas por
   apertura (11 × 21 pasos) con `decodeImageFromPixels`. Solo sobre la imagen fija (no sobre poses).
-  No hay detección de caras en Herrero (se conserva la del paquete); `setFace` para marcarla a mano
+  No hay detección de caras en Efesto (se conserva la del paquete); `setFace` para marcarla a mano
   (`FaceMarkDialog`).
 - Campos desconocidos del manifiesto: `AvatarPack.extra`, se reescriben al guardar y exportar; `rev`.
 - **Voz** (Infinito 1.12.0.a, `avatar_voice.go` y `avSpeak`/`lfLevel`): `avatar/avatar_voice.dart` (Dart
@@ -554,7 +554,7 @@ Compatibles con **Infinito Avatares** (JosebaMuro/9000-tokens, `avatar.go`, `ava
   con `ldd`. La TUI no habla.
 - Compatibilidad 1.13.0.b comprobada: avatar con estado propio y cara creado y exportado por Infinito
   (`CreateAvatarFromImage` + `GenerateCustomState` + `ExportAvatar`) → `herrero-tui
-  --importar-avatar`; ZIP de Herrero con estado propio y cara manual → `ImportAvatarPath` de Infinito
+  --importar-avatar`; ZIP de Efesto con estado propio y cara manual → `ImportAvatarPath` de Infinito
   (conserva los dos estados y la cara `manual`).
 - Pruebas: `test/avatar_test.dart`, `test/avatar_infinito_113_test.dart`, `test/avatar_voice_test.dart` y
   `test/avatars_screen_test.dart` (`HERRERO_OUT=<carpeta>` guarda una captura de la pantalla; con
@@ -572,7 +572,7 @@ Compatibles con **Infinito Avatares** (JosebaMuro/9000-tokens, `avatar.go`, `ava
   `NSCameraUsageDescription`, `NSLocationWhenInUseUsageDescription`.
 - CI (`.github/workflows/build.yml`): pruebas → Android (APK universal y arm64), Windows (instalador
   y portable), **Linux (tar.gz con app, TUI e instalador; la TUI se prueba en un pty)**, instalador en Ubuntu 24.04, iOS (IPA sin firmar). Un commit en `main` con `[release]` publica
-  la release con binarios, manual de usuario, documentación técnica y `Herrero-codigo-fuente.zip`
+  la release con binarios, manual de usuario, documentación técnica y `Efesto-codigo-fuente.zip`
   (`git archive`).
 
 ## 11. Pruebas

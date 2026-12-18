@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Mete FreeLLMAPI (github.com/tashfeenahmed/freellmapi, MIT) y su Node.js
-# dentro del paquete de Herrero, como hace 9000 tokens (Infinito).
+# dentro del paquete de Efesto, como hace 9000 tokens (Infinito).
 #
 # Uso: scripts/bundle_freellmapi.sh <linux-x64|linux-arm64|win-x64|android-arm64> <carpeta>
 #
@@ -66,7 +66,7 @@ if [ "$TARGET" = android-arm64 ]; then
   FLAGS+=(--os=android --cpu=arm64 --ignore-scripts --omit=optional)
 fi
 npm install "${FLAGS[@]}"
-# sharp (imágenes) se carga solo si hace falta y Herrero solo usa el chat
+# sharp (imágenes) se carga solo si hace falta y Efesto solo usa el chat
 rm -rf node_modules/@img node_modules/sharp
 if [ "$TARGET" = android-arm64 ]; then rm -rf node_modules/better-sqlite3; fi
 # enlaces de los workspaces -> carpetas reales (Windows y los assets de Android no siguen enlaces)

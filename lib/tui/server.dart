@@ -1,4 +1,4 @@
-// Modo servidor de herrero-tui: una página web y una API JSON para usar Herrero desde
+// Modo servidor de herrero-tui: una página web y una API JSON para usar Efesto desde
 // otros equipos de la red (p. ej. instalado como servicio en un Windows Server o en un
 // Linux sin escritorio). Usa el mismo motor y la misma carpeta de datos que la app.
 import 'dart:async';

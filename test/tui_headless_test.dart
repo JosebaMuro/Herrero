@@ -111,7 +111,7 @@ void main() {
       return (rs.statusCode, await utf8.decodeStream(rs));
     }
 
-    expect((await call('GET', '/', null, false)).$2, contains('HERRERO'));
+    expect((await call('GET', '/', null, false)).$2, contains('EFESTO'));
     expect((await call('GET', '/api/estado', null, false)).$1, 401);
     final (code, body) = await call('POST', '/api/calcular', {'texto': 'escalera recta para salvar 3 m', 'cambios': {'height': '3,2'}});
     expect(code, 200, reason: body);

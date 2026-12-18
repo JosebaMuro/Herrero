@@ -1,5 +1,5 @@
 ﻿<#
-  Prueba del modo servidor de Herrero (web + API) contra una URL: lo usan el CI de Windows
+  Prueba del modo servidor de Efesto (web + API) contra una URL: lo usan el CI de Windows
   (herrero-tui --servidor a mano y como servicio instalado en Windows Server) y se puede usar
   a mano tras instalar:  powershell -File servidor_prueba.ps1 -Url http://127.0.0.1:8080 -Clave CLAVE
   Funciona en Windows PowerShell 5.1 (el de Windows Server) y en PowerShell 7.
@@ -15,14 +15,14 @@ function Post([string]$path, $obj) {
 function Fail([string]$m) { Write-Host "FALLO: $m"; exit 1 }
 
 $page = Invoke-WebRequest -UseBasicParsing -Uri "$Url/"
-if ($page.Content -notmatch 'HERRERO') { Fail 'la página web no responde' }
+if ($page.Content -notmatch 'EFESTO') { Fail 'la página web no responde' }
 if ($Clave) {
   try { Invoke-RestMethod -Uri "$Url/api/estado" | Out-Null; Fail 'la API responde sin clave' } catch {
     if ($_.Exception.Response.StatusCode.value__ -ne 401) { Fail "sin clave debería dar 401: $_" }
   }
 }
 $estado = Invoke-RestMethod -Uri "$Url/api/estado" -Headers $h
-Write-Host "Servidor: Herrero $($estado.version) en $($estado.sistema)"
+Write-Host "Servidor: Efesto $($estado.version) en $($estado.sistema)"
 $f = Post 'entender' @{ texto = 'marquesina para 2 coches de 5,5 x 5 m y 2,4 m de alto, panel sándwich, galvanizada'; ia = $false }
 if ($f.tipologia -ne 'marquesina') { Fail "tipología $($f.tipologia)" }
 $r = Post 'calcular' @{ id = $f.id; cambios = @{ height = '3,1'; finish = 'lacado' } }
