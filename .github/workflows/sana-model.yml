@@ -57,7 +57,7 @@ jobs:
           prerelease: true
           make_latest: false
           body: |
-            Generador de alta resolución (hasta 1024 x 1024 px) para la "Foto IA" local de Efesto (Ajustes → Modelos IA).
+            Generador de alta resolución (hasta 1024 x 1024 px) para la "Foto IA" local de Herrero (Ajustes → Modelos IA).
             SANA-Sprint 0.6B de NVIDIA (transformador de difusión DiT con atención lineal, 1-2 pasos, licencia Apache-2.0),
             con el codificador de texto Gemma-2-2B-IT (condiciones de uso de Gemma) y el autoencoder DC-AE f32c32 (MIT).
             Convertidos a ONNX por `scripts/convert_sana_sprint.py`: texto en int4 por bloques, generador con pesos int8

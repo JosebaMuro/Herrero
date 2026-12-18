@@ -67,7 +67,7 @@ jobs:
           prerelease: true
           make_latest: false
           body: |
-            Modelos para la "Foto IA" local de Efesto (descarga desde la app → Ajustes → Modelos IA).
+            Modelos para la "Foto IA" local de Herrero (descarga desde la app → Ajustes → Modelos IA).
             Basados en stabilityai/sd-turbo (licencia de Stability AI; revisa sus condiciones antes de un uso comercial)
             y en el autoencoder diminuto madebyollin/taesd (licencia MIT).
             Convertidos a ONNX y cuantizados a int8 por `scripts/convert_sd_turbo.py`.

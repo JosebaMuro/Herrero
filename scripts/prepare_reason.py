@@ -1,4 +1,4 @@
-"""Prepara los modelos de comprensión y razonamiento locales de Efesto.
+"""Prepara los modelos de comprensión y razonamiento locales de Herrero.
 
 - e5s: multilingual-e5-small (MIT), embeddings de frases (384) para reconocer
   la estructura pedida aunque se describa con otras palabras.
@@ -148,7 +148,7 @@ def main():
         info[prefix]['tokenizer_tests'] = [{'text': t, 'ids': tok.encode(t).ids} for t in TOKENIZER_TESTS]
     files = {n: {'size': os.path.getsize(f'{OUT}/{n}'), 'sha256': sha(f'{OUT}/{n}')}
              for n in sorted(os.listdir(OUT)) if n != 'manifest.json'}
-    json.dump({'model': 'Comprensión y razonamiento locales de Efesto: multilingual-e5-small (MIT) y '
+    json.dump({'model': 'Comprensión y razonamiento locales de Herrero: multilingual-e5-small (MIT) y '
                         'Qwen3 0.6B / 1.7B (Apache-2.0), ONNX uint8 de transformers.js (ONNX Runtime 1.20)',
                'files': files, 'models': info},
               open(f'{OUT}/manifest.json', 'w'), indent=1, ensure_ascii=False)

@@ -1,4 +1,4 @@
-"""Prepara los modelos OCR (PP-OCRv4 de PaddleOCR, Apache-2.0) para Efesto.
+"""Prepara los modelos OCR (PP-OCRv4 de PaddleOCR, Apache-2.0) para Herrero.
 
 Toma los ONNX publicados en el paquete rapidocr_onnxruntime (PyPI), extrae el
 diccionario de caracteres, prueba la lectura sobre una imagen sintética y

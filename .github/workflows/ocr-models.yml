@@ -52,6 +52,6 @@ jobs:
           prerelease: true
           make_latest: false
           body: |
-            Lector de texto local para "Importar plano" de Efesto (descarga desde la app → Modelos IA).
+            Lector de texto local para "Importar plano" de Herrero (descarga desde la app → Modelos IA).
             PP-OCRv4 de PaddleOCR (licencia Apache-2.0), en formato ONNX tal como lo distribuye RapidOCR.
           files: out_ocr/*

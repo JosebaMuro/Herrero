@@ -40,7 +40,7 @@ jobs:
           prerelease: true
           make_latest: false
           body: |
-            Alternativa en castellano a la comprensión y el razonamiento locales de Efesto (sin internet una vez descargados).
+            Alternativa en castellano a la comprensión y el razonamiento locales de Herrero (sin internet una vez descargados).
             - jina-embeddings-v2-base-es (Jina AI, Apache-2.0): embeddings castellano-inglés en lugar de los multilingües de e5-small.
             - Qwen3-4B-Thinking-2507 (Alibaba Qwen, Apache-2.0): LLM que razona en castellano antes de rellenar la ficha. Pesos de 4 bits, para PC.
             Necesita ONNX Runtime 1.20 (incluido en la app). Descarga desde la app → Modelos IA.

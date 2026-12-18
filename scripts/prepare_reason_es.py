@@ -406,7 +406,7 @@ def main():
     info['jinaes']['e5_accuracy'] = list(e5)
     files = {n: {'size': os.path.getsize(f'{OUT}/{n}'), 'sha256': sha(f'{OUT}/{n}')}
              for n in sorted(os.listdir(OUT)) if n != 'manifest.json'}
-    json.dump({'model': 'Comprensión y razonamiento en castellano de Efesto: jina-embeddings-v2-base-es '
+    json.dump({'model': 'Comprensión y razonamiento en castellano de Herrero: jina-embeddings-v2-base-es '
                         '(Apache-2.0) y Qwen3-4B-Thinking-2507 (Apache-2.0), ONNX de transformers.js '
                         '(ONNX Runtime 1.20)',
                'files': files, 'models': info},
