@@ -234,14 +234,21 @@ Future<void> showTouchActions(BuildContext context, {required String title, requ
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            for (final a in actions)
-              ListTile(
-                minTileHeight: 56,
-                leading: Icon(a.icon, color: a.destructive ? cs.error : null),
-                title: Text(a.label, style: TextStyle(fontSize: 16, color: a.destructive ? cs.error : null)),
-                onTap: () => Navigator.pop(c, a),
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.only(bottom: 8),
+                children: [
+                  for (final a in actions)
+                    ListTile(
+                      minTileHeight: 56,
+                      leading: Icon(a.icon, color: a.destructive ? cs.error : null),
+                      title: Text(a.label, style: TextStyle(fontSize: 16, color: a.destructive ? cs.error : null)),
+                      onTap: () => Navigator.pop(c, a),
+                    ),
+                ],
               ),
-            const SizedBox(height: 8),
+            ),
           ],
         ),
       );

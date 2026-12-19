@@ -482,6 +482,83 @@ class StructureDrawing {
   /// Barras unidas a un nudo.
   List<DrawBar> barsAt(int n) => [for (final b in bars) if (b.a == n || b.b == n) b];
 
+  /// Parte una barra en [parts] tramos iguales (2 = por la mitad). Devuelve
+  /// los tramos (el primero es la barra original acortada) y los nudos nuevos.
+  ({List<DrawBar> bars, List<int> nodes}) splitBar(DrawBar bar, [int parts = 2]) {
+    if (parts < 2 || !bars.any((b) => identical(b, bar))) return (bars: [bar], nodes: <int>[]);
+    final a = nodes[bar.a], b = nodes[bar.b];
+    final out = <DrawBar>[bar];
+    final added = <int>[];
+    final end = bar.b;
+    var prev = bar;
+    for (var k = 1; k < parts; k++) {
+      final t = k / parts;
+      nodes.add(DrawNode(a.u + (b.u - a.u) * t, a.v + (b.v - a.v) * t, w: a.w + (b.w - a.w) * t));
+      final n = nodes.length - 1;
+      added.add(n);
+      prev.b = n;
+      final next = DrawBar(n, end, role: bar.role, profile: bar.profile, hinged: bar.hinged);
+      bars.add(next);
+      out.add(next);
+      prev = next;
+    }
+    return (bars: out, nodes: added);
+  }
+
+  /// Mueve los nudos [ns] el desplazamiento (du, dv, dw) y funde con los nudos
+  /// que no se movían los que caigan encima (quedan unidos). Devuelve el nuevo
+  /// índice de cada nudo movido (los índices cambian al fundir).
+  Map<int, int> moveNodes(Iterable<int> ns, double du, double dv, {double dw = 0, double tol = 0.005}) {
+    final moved = {for (final n in ns) if (n >= 0 && n < nodes.length) n};
+    for (final n in moved) {
+      nodes[n]
+        ..u += du
+        ..v += dv
+        ..w += dw;
+    }
+    // nudo movido -> nudo fijo sobre el que cae
+    final into = <int, int>{};
+    for (final n in moved) {
+      final p = nodes[n];
+      for (var i = 0; i < nodes.length; i++) {
+        if (moved.contains(i)) continue;
+        if (nodes[i].dist(p.u, p.v, p.w) < tol) {
+          into[n] = i;
+          break;
+        }
+      }
+    }
+    final ids = {for (final n in moved) n: n};
+    for (final e in into.entries) {
+      for (final b in bars) {
+        if (b.a == e.key) b.a = e.value;
+        if (b.b == e.key) b.b = e.value;
+      }
+      if (nodes[e.key].support != DrawSupport.none && nodes[e.value].support == DrawSupport.none) {
+        nodes[e.value].support = nodes[e.key].support;
+      }
+      ids[e.key] = e.value;
+    }
+    bars.removeWhere((b) => b.a == b.b);
+    final seen = <String>{};
+    bars.removeWhere((b) => !seen.add(b.a < b.b ? '${b.a}-${b.b}' : '${b.b}-${b.a}'));
+    // quita los nudos fundidos (de mayor a menor) y renumera
+    final gone = into.keys.toList()..sort((x, y) => y.compareTo(x));
+    for (final g in gone) {
+      nodes.removeAt(g);
+      for (final b in bars) {
+        if (b.a > g) b.a--;
+        if (b.b > g) b.b--;
+      }
+      ids.updateAll((k, v) => v > g ? v - 1 : v);
+    }
+    // los extremos que caen a media barra la parten (quedan unidos)
+    for (final n in {...ids.values}) {
+      _splitAt(n, tol);
+    }
+    return ids;
+  }
+
   /// Problemas que impiden calcular (texto para el usuario).
   List<String> problems() {
     final out = <String>[];

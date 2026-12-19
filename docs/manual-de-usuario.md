@@ -151,14 +151,38 @@ En el inicio, **Dibujar la estructura (editor gráfico)**. Se dibuja en alzado y
   (pórticos, correas, vigas de atado y cruces) para editar cada barra; también hay plantilla *Nave
   completa en 3D*. El cálculo en 3D es de barras espaciales con viento en las dos direcciones.
 - **Copiar, pegar y duplicar (v4.3.0-p)**: elige una barra, un nudo o varios (Mayús/Ctrl + clic,
-  arrastrar un rectángulo con el ratón o el botón **Elegir varios** en táctil). Arriba a la
-  derecha: **Copiar** (Ctrl+C), **Cortar** (Ctrl+X), **Pegar** (Ctrl+V) y **Duplicar** (Ctrl+D).
+  arrastrar un rectángulo con el ratón o el botón **Elegir varios** en táctil). En la barra de
+  acciones de lo elegido: **Copiar** (Ctrl+C), **Cortar** (Ctrl+X) y **Duplicar** (Ctrl+D); **Pegar** (Ctrl+V) sigue arriba a la derecha.
   Al pegar, la copia sigue al ratón o al dedo sobre el plano de trabajo (su punto de referencia es
   el pie más bajo) y se coloca al tocar; si toca nudos o barras existentes, queda unida a ellos.
   *Duplicar* repite lo elegido con el desplazamiento del panel (ancho, altura y fondo) y el número
   de copias, p. ej. un pilar cada 5 m o un pórtico cada 5 m de fondo, y con *Unir con la anterior*
   pone correas (en faldones) y vigas de atado entre copias. Ctrl+A elige todo; con varias barras
   elegidas se cambia su función a la vez o se borran juntas (Supr), y todo se deshace con Ctrl+Z.
+- **Edición cómoda en PC y en táctil (v4.4.0-f)**:
+  - **Barras encadenadas**: con *Barra*, al tocar el final empieza la siguiente desde ahí (como una
+    polilínea). Se termina tocando otra vez el último punto, con **Intro**, **Esc** o **Terminar**;
+    el botón bajo las herramientas cambia a barras sueltas.
+  - **Medida escrita**: tras el primer punto aparece el campo *Medida* (en PC basta con empezar a
+    teclear): `3,5` = longitud hacia el puntero o siguiendo la última barra; `3,5<90` = longitud y
+    ángulo desde la horizontal del plano; `2;1,5` = desplazamiento horizontal;vertical.
+  - **Imán**: además de nudos (□) y rejilla, se ajusta al **punto medio** de una barra (△) y a un
+    **punto de la barra** a pasos de la rejilla (✕); la barra se parte y quedan unidas.
+  - **Mover**: arrastra un nudo, una barra o todo lo elegido; al soltar se une a los nudos o barras
+    donde cae. Las **flechas** mueven lo elegido un paso de rejilla (Mayús, diez pasos).
+  - **Menú contextual**: **clic derecho** (sin arrastrar) o **mantener pulsado** con el dedo sobre
+    una barra, un nudo o el vacío: propiedades, partir en 2 o en 3, articular o hacer rígida, elegir
+    todas las barras de esa función, cambiar el apoyo, dibujar una barra desde ese nudo, pegar aquí…
+  - **Barra de acciones** de lo elegido (abajo): copiar, cortar, duplicar, partir, propiedades y
+    borrar.
+  - **Lupa táctil**: al dibujar, mover o pegar con el dedo, un círculo ampliado encima del dedo
+    enseña a qué nudo o barra se ajusta el punto.
+  - **Móvil**: las propiedades van plegadas en una franja abajo (se abren al tocarla, con el botón
+    *Propiedades* de la barra de acciones o con doble toque en una barra); doble toque en vacío
+    encaja el dibujo. En el ordenador, el puntero resalta lo que hay debajo y abajo se ven la ayuda
+    de la herramienta y las coordenadas.
+  - **Teclado**: M elegir, B barra, A apoyo, E borrar, O girar, F encajar, R cambia la rejilla,
+    P parte la barra, RePág/AvPág cambian de plano, + y − amplían.
 - **Desde una ficha** (también de una estructura descrita con texto o voz): el botón del **compás**
   abre su primer pórtico (o su alzado) en el editor con los perfiles calculados fijados; cambia lo
   que quieras y pulsa **Aplicar**. El dibujo se guarda con el proyecto; las cargas, el acero y la
