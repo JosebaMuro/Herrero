@@ -254,7 +254,7 @@ void main() {
     final col = st.selectedBars.single;
     expect(st.drawing.nodes[col.a].w, 0);
     // siguiente plano: fondo 5
-    await tester.tap(find.byTooltip('Plano siguiente'));
+    await tester.tap(find.byKey(const ValueKey('plano-siguiente')));
     await tester.pump();
     expect(st.planeValue, 5);
     await tester.tapAt(at(0, 2));
@@ -269,5 +269,144 @@ void main() {
     await tester.pump();
     final p = st.selectedBars.single;
     expect([st.drawing.nodes[p.a].w, st.drawing.nodes[p.b].w], everyElement(5));
+  });
+
+  testWidgets('barras encadenadas tocando y con la medida escrita', (tester) async {
+    final st = await open(tester);
+    final canvas = find.byKey(const ValueKey('lienzo-estructura'));
+    Offset at(double u, double v) => tester.getTopLeft(canvas) + st.toScreen(u, v);
+    await tester.tapAt(at(0, 0));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tapAt(at(0, 3));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tapAt(at(5, 3));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(st.drawing.bars.length, 2);
+    expect(st.barStart, isNotNull); // sigue desde (5; 3)
+    // medida escrita: 3 m hacia abajo con ángulo
+    await tester.enterText(find.byKey(const ValueKey('medida')), '3<-90');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(st.drawing.bars.length, 3);
+    final last = st.drawing.bars.last;
+    final ends = [st.drawing.nodes[last.a], st.drawing.nodes[last.b]];
+    expect(ends.any((n) => (n.u - 5).abs() < 1e-9 && n.v.abs() < 1e-9), isTrue);
+    expect(st.drawing.nodes.where((n) => n.support == DrawSupport.fixed).length, 2);
+    // desplazamiento horizontal;vertical
+    await tester.enterText(find.byKey(const ValueKey('medida')), '2;1,5');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(st.drawing.nodes.any((n) => (n.u - 7).abs() < 1e-9 && (n.v - 1.5).abs() < 1e-9), isTrue);
+    // tocar otra vez el último punto termina la cadena
+    await tester.tapAt(at(7, 1.5));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(st.barStart, isNull);
+    expect(st.drawing.bars.length, 4);
+    // con una barra empezada, las cifras del teclado escriben la medida (no cambian de vista)
+    await tester.tapAt(at(10, 0));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
+    await tester.pump();
+    expect(st.view, EditView.front);
+    final field = tester.widget<TextField>(find.byKey(const ValueKey('medida')));
+    expect(field.controller!.text, '2');
+    expect(st.measuredEnd(const P3(0, 0, 0), '4<90')!.v, closeTo(4, 1e-9));
+    expect(st.measuredEnd(const P3(1, 1, 0), '2;0')!.u, closeTo(3, 1e-9));
+    expect(st.measuredEnd(const P3(0, 0, 0), 'hola'), isNull);
+  });
+
+  testWidgets('imán al punto medio y sobre la barra', (tester) async {
+    final st = await open(tester, dr: StructureDrawing.platform(span: 6, height: 3));
+    expect(st.snap(st.toWorld(st.toScreen(3.05, 3.02))), const P3(3, 3, 0));
+    expect(st.lastSnap, SnapKind.mid);
+    final p = st.snap(st.toWorld(st.toScreen(1.02, 2.98)));
+    expect(st.lastSnap, SnapKind.onBar);
+    expect(p.v, closeTo(3, 1e-9));
+    expect(p.u, closeTo(1, 1e-9));
+    // una barra que arranca sobre la viga la parte y queda unida
+    final canvas = find.byKey(const ValueKey('lienzo-estructura'));
+    Offset at(double u, double v) => tester.getTopLeft(canvas) + st.toScreen(u, v);
+    final g = await tester.startGesture(at(1.02, 2.98), kind: PointerDeviceKind.mouse);
+    await g.moveTo(at(1, 2));
+    await g.moveTo(at(1, 0.6));
+    await g.up();
+    await tester.pump();
+    expect(st.drawing.bars.where((b) => b.role == MemberRole.beam).length, 2);
+  });
+
+  testWidgets('arrastrar una barra la mueve y las flechas la empujan', (tester) async {
+    final st = await open(tester, dr: StructureDrawing.platform(span: 6, height: 3));
+    final canvas = find.byKey(const ValueKey('lienzo-estructura'));
+    Offset at(double u, double v) => tester.getTopLeft(canvas) + st.toScreen(u, v);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyM); // herramienta Mover / elegir
+    await tester.pump();
+    expect(st.tool, EditTool.select);
+    final g = await tester.startGesture(at(1.5, 3), kind: PointerDeviceKind.mouse);
+    await g.moveTo(at(1.5, 3.4));
+    await g.moveTo(at(1.5, 4));
+    await g.up();
+    await tester.pump();
+    final beam = st.drawing.bars.firstWhere((b) => b.role == MemberRole.beam);
+    expect(st.drawing.nodes[beam.a].v, closeTo(4, 1e-9));
+    expect(st.drawing.nodes[beam.b].v, closeTo(4, 1e-9));
+    expect(st.selectedBars.single, same(beam));
+    // los pilares siguen unidos y se alargan
+    expect(st.drawing.bars.where((b) => b.role == MemberRole.column).map(st.drawing.barLength), everyElement(closeTo(4, 1e-9)));
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    expect(st.drawing.nodes[beam.a].v, closeTo(3.75, 1e-9));
+    st.undo();
+    st.undo();
+    await tester.pump();
+    expect(st.drawing.vMax, closeTo(3, 1e-9));
+  });
+
+  testWidgets('pulsación larga: menú con partir; clic derecho: borrar', (tester) async {
+    final st = await open(tester, dr: StructureDrawing.platform(span: 6, height: 3));
+    final canvas = find.byKey(const ValueKey('lienzo-estructura'));
+    Offset at(double u, double v) => tester.getTopLeft(canvas) + st.toScreen(u, v);
+    await tester.longPressAt(at(1.5, 3));
+    await tester.pumpAndSettle();
+    expect(find.text('Partir por la mitad'), findsOneWidget);
+    await tester.tap(find.text('Partir por la mitad'));
+    await tester.pumpAndSettle();
+    expect(st.drawing.bars.where((b) => b.role == MemberRole.beam).length, 2);
+    // clic derecho sin arrastrar sobre el pilar izquierdo
+    final g = await tester.startGesture(at(0, 1.5), kind: PointerDeviceKind.mouse, buttons: kSecondaryMouseButton);
+    await g.up();
+    await tester.pumpAndSettle();
+    expect(find.text('Borrar barra'), findsOneWidget);
+    await tester.tap(find.text('Borrar barra'));
+    await tester.pumpAndSettle();
+    expect(st.drawing.bars.where((b) => b.role == MemberRole.column).length, 1);
+  });
+
+  testWidgets('móvil: lupa al dibujar con el dedo y panel plegable', (tester) async {
+    final st = await open(tester, size: const Size(400, 800));
+    final canvas = find.byKey(const ValueKey('lienzo-estructura'));
+    Offset at(double u, double v) => tester.getTopLeft(canvas) + st.toScreen(u, v);
+    expect(st.panelOpen, isFalse);
+    final g = await tester.startGesture(at(1, 0));
+    await g.moveTo(at(1, 1));
+    await g.moveTo(at(1, 2));
+    await tester.pump();
+    expect(st.showingLoupe, isTrue);
+    await g.up();
+    await tester.pump();
+    expect(st.showingLoupe, isFalse);
+    expect(st.drawing.bars.length, 1);
+    // elegir la barra y abrir sus propiedades desde la barra de acciones
+    await tester.tap(find.byKey(const ValueKey('herramienta-select')));
+    await tester.pump();
+    await tester.tapAt(at(1, 1));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const ValueKey('editar-propiedades')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('editar-propiedades')));
+    await tester.pump();
+    expect(st.panelOpen, isTrue);
+    expect(find.text('Barra 1'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('panel-plegar')));
+    await tester.pump();
+    expect(st.panelOpen, isFalse);
   });
 }

@@ -134,4 +134,25 @@ void main() {
     expect(dr2.uMax - dr2.uMin, greaterThan(3));
     expect(math.max(0, dr2.vMax), greaterThan(0.9));
   });
+
+  test('partir una barra en tramos y mover nudos fundiéndolos', () {
+    final dr = StructureDrawing()..addBar(0, 3, 6, 3);
+    final beam = dr.bars.single;
+    final r = dr.splitBar(beam, 3);
+    expect(dr.bars.length, 3);
+    expect(r.nodes.length, 2);
+    expect(dr.barLength(beam), closeTo(2, 1e-9));
+    expect(dr.nodes[r.nodes.first].u, closeTo(2, 1e-9));
+    expect(dr.bars.every((b) => b.role == beam.role), isTrue);
+    // un pilar suelto que se lleva bajo el primer nudo intermedio queda unido
+    dr.addBar(5, 0, 5, 2.5);
+    final top = dr.nodes.indexWhere((n) => n.u == 5 && n.v == 2.5);
+    final foot = dr.nodes.indexWhere((n) => n.u == 5 && n.v == 0);
+    final ids = dr.moveNodes([top, foot], -3, 0.5);
+    expect(dr.nodes.length, 5); // 4 de la viga partida + el pie (la cabeza se fundió)
+    expect(dr.nodes[ids[top]!].u, closeTo(2, 1e-9));
+    expect(dr.nodes[ids[top]!].v, closeTo(3, 1e-9));
+    expect(dr.barsAt(ids[top]!).length, 3);
+    expect(dr.problems(), isEmpty);
+  });
 }

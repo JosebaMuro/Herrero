@@ -46,6 +46,9 @@ extension on EditTool {
       };
 }
 
+/// A qué se ajustó el último punto (se marca en el dibujo con un símbolo).
+enum SnapKind { grid, node, mid, onBar }
+
 /// Vistas del editor: alzado (ancho-altura), planta (ancho-fondo), lateral
 /// (fondo-altura) y 3D (axonométrica que se gira con el ratón o el dedo).
 enum EditView { front, plan, side, iso }
@@ -90,8 +93,10 @@ Color roleColor(MemberRole r) => switch (r) {
 /// soldaduras, planos, presupuesto, render y foto IA).
 ///
 /// Ratón: arrastrar para dibujar o mover, rueda para ampliar, botón derecho
-/// para desplazar y botón central para girar la vista 3D. Táctil: un dedo
-/// dibuja o mueve (o gira la vista 3D en vacío), dos dedos desplazan y amplían.
+/// para desplazar (sin arrastrar abre el menú contextual) y botón central para
+/// girar la vista 3D; atajos de una tecla para herramientas y medidas escritas.
+/// Táctil: un dedo dibuja o mueve con lupa (o gira la vista 3D en vacío),
+/// mantener pulsado abre el menú contextual, dos dedos desplazan y amplían.
 class StructureEditorScreen extends StatefulWidget {
   /// Ficha de partida (tipología, cargas, cubierta, acabado…). Null = nueva.
   final StructureSpec? spec;
@@ -176,6 +181,47 @@ class StructureEditorScreenState extends State<StructureEditorScreen> {
   Offset? _mousePan;
   Offset? _mouseOrbit;
   Offset? _hover;
+
+  /// Barras encadenadas: al tocar el final de una barra empieza la siguiente
+  /// desde ahí (como una polilínea). Se termina tocando otra vez el último
+  /// punto, con Intro, Esc o «Terminar».
+  bool chain = true;
+
+  /// Último ajuste del imán (nudo, punto medio, sobre barra o rejilla).
+  SnapKind lastSnap = SnapKind.grid;
+
+  // lupa táctil: dónde está el dedo mientras dibuja, mueve o pega
+  Offset? _loupe;
+
+  // mover varios: posiciones de partida, punto agarrado y nudo agarrado
+  Map<int, P3>? _moveOrig;
+  P3? _moveGrab;
+  int? _moveGrabNode;
+
+  // clic derecho sin arrastrar = menú contextual
+  Offset? _rightDown;
+  bool _rightMoved = false;
+
+  // doble toque (encajar la vista o abrir las propiedades)
+  DateTime? _lastTapAt;
+  Offset? _lastTapPos;
+
+  // medida escrita de la barra en curso (longitud, longitud<ángulo o Δ;Δ)
+  final _measure = TextEditingController();
+  final _measureFocus = FocusNode();
+  final _canvasFocus = FocusNode();
+  P3? _lastDir; // dirección de la última barra (para una medida sin ángulo)
+
+  /// Panel de propiedades plegado en pantallas estrechas (móvil en vertical).
+  bool panelOpen = false;
+
+  @override
+  void dispose() {
+    _measure.dispose();
+    _measureFocus.dispose();
+    _canvasFocus.dispose();
+    super.dispose();
+  }
 
   StructureDrawing get drawing => dr;
 
@@ -359,22 +405,68 @@ class StructureEditorScreenState extends State<StructureEditorScreen> {
     if (v != null) setState(() => _plane[ax] = v);
   }
 
-  /// Ajusta un punto: a un nudo cercano (en pantalla), a la rejilla del plano
-  /// y (opcional) en ortogonal desde [from].
-  P3 snap(P3 world, {P3? from, int? except}) {
+  /// Ajusta un punto: a un nudo cercano (en pantalla), al punto medio de una
+  /// barra, a un punto de una barra (a distancias de la rejilla desde su
+  /// extremo), a la rejilla del plano y (opcional) en ortogonal desde [from].
+  /// Deja en [lastSnap] a qué se ajustó.
+  P3 snap(P3 world, {P3? from, int? except, Set<int>? exceptNodes}) {
     final k = camera;
     final s = project(world, k);
+    bool skip(int i) => i == except || (exceptNodes?.contains(i) ?? false);
     var best = -1;
     var bd = _hitPx;
     for (var i = 0; i < dr.nodes.length; i++) {
-      if (i == except || !inPlane(dr.nodes[i])) continue;
+      if (skip(i) || !inPlane(dr.nodes[i])) continue;
       final d = (project(P3.of(dr.nodes[i]), k) - s).distance;
       if (d <= bd) {
         bd = d;
         best = i;
       }
     }
-    if (best >= 0) return P3.of(dr.nodes[best]);
+    if (best >= 0) {
+      lastSnap = SnapKind.node;
+      return P3.of(dr.nodes[best]);
+    }
+    // punto medio o un punto sobre una barra
+    P3? mid;
+    var bdMid = _hitPx;
+    DrawBar? on;
+    var bt = 0.0;
+    var bdOn = _hitPx * 0.8;
+    for (final b in dr.bars) {
+      if (skip(b.a) || skip(b.b) || !barInPlane(b)) continue;
+      final a = project(P3.of(dr.nodes[b.a]), k), c = project(P3.of(dr.nodes[b.b]), k);
+      final ab = c - a;
+      final l2 = ab.distanceSquared;
+      if (l2 < 900) continue; // barras muy cortas en pantalla: solo sus nudos
+      final dm = ((a + c) / 2 - s).distance;
+      if (dm <= bdMid) {
+        bdMid = dm;
+        mid = (P3.of(dr.nodes[b.a]) + P3.of(dr.nodes[b.b])) * 0.5;
+      }
+      final t = (((s - a).dx * ab.dx + (s - a).dy * ab.dy) / l2).clamp(0.0, 1.0);
+      final d = (a + ab * t - s).distance;
+      if (d <= bdOn) {
+        bdOn = d;
+        on = b;
+        bt = t;
+      }
+    }
+    if (mid != null) {
+      lastSnap = SnapKind.mid;
+      return mid;
+    }
+    if (on != null) {
+      final pa = P3.of(dr.nodes[on.a]), pb = P3.of(dr.nodes[on.b]);
+      final l = (pb - pa).length;
+      var dist = bt * l;
+      if (l > 2 * grid) dist = ((dist / grid).roundToDouble() * grid).clamp(grid, l - grid);
+      if (dist > 0.005 && dist < l - 0.005) {
+        lastSnap = SnapKind.onBar;
+        return pa + (pb - pa) * (dist / l);
+      }
+    }
+    lastSnap = SnapKind.grid;
     final ax = workAxis;
     double g(double x) => (x / grid).roundToDouble() * grid;
     var p = P3(ax == 0 ? world.u : g(world.u), ax == 1 ? world.v : g(world.v), ax == 2 ? world.w : g(world.w));
@@ -387,6 +479,89 @@ class StructureEditorScreenState extends State<StructureEditorScreen> {
     }
     return p;
   }
+
+  /// Ejes del plano de trabajo: (horizontal, vertical) tal como se ven en
+  /// alzado (ancho, altura), planta (ancho, fondo) y lateral (fondo, altura).
+  (int, int) get planeAxes => switch (workAxis) {
+        2 => (0, 1),
+        1 => (0, 2),
+        _ => (2, 1),
+      };
+
+  /// Final de una barra que empieza en [start] según la medida escrita:
+  /// «3,5» (longitud hacia el puntero o en la dirección de la última barra),
+  /// «3,5<90» (longitud y ángulo en grados desde la horizontal del plano) o
+  /// «2;1,5» (desplazamiento horizontal y vertical en el plano). Null si no
+  /// se entiende.
+  P3? measuredEnd(P3 start, String text, {P3? toward}) {
+    final t = text.trim().replaceAll(' ', '').replaceAll('@', '').replaceAll('º', '').replaceAll('°', '');
+    if (t.isEmpty) return null;
+    final (h, vv) = planeAxes;
+    P3 along(int axis, double x) => const P3(0, 0, 0).withAxis(axis, x);
+    if (t.contains(';')) {
+      final parts = t.split(';');
+      if (parts.length != 2) return null;
+      final dx = _p(parts[0]), dy = _p(parts[1]);
+      if (dx == null || dy == null) return null;
+      return start + along(h, dx) + along(vv, dy);
+    }
+    if (t.contains('<')) {
+      final parts = t.split('<');
+      if (parts.length != 2) return null;
+      final l = _p(parts[0]), a = _p(parts[1]);
+      if (l == null || a == null || l <= 0) return null;
+      final r = a * math.pi / 180;
+      double c(double x) => x.abs() < 1e-12 ? 0 : x;
+      return start + along(h, c(l * math.cos(r))) + along(vv, c(l * math.sin(r)));
+    }
+    final l = _p(t);
+    if (l == null || l <= 0) return null;
+    var dir = toward != null && (toward - start).length > 1e-6 ? (toward - start) : (_lastDir ?? along(h, 1));
+    dir = dir * (1 / dir.length);
+    return start + dir * l;
+  }
+
+  /// Aplica la medida escrita a la barra en curso.
+  bool applyMeasure([String? text]) {
+    final a = _tapStart;
+    if (a == null) return false;
+    final toward = _hover != null ? snap(toWorld(_hover!), from: a) : null;
+    final b = measuredEnd(a, text ?? _measure.text, toward: toward);
+    if (b == null || (b - a).length < 0.01) {
+      _say('Escribe la longitud (3,5), longitud<ángulo (3,5<90) o horizontal;vertical (2;1,5).');
+      return false;
+    }
+    _measure.clear();
+    _finishBar(a, b);
+    if (_tapStart != null) _measureFocus.requestFocus();
+    return true;
+  }
+
+  /// Termina la barra de [a] a [b] y, si se encadenan, empieza la siguiente.
+  void _finishBar(P3 a, P3 b) {
+    addBar(a, b);
+    _lastDir = b - a;
+    setState(() => _tapStart = chain ? b : null);
+  }
+
+  /// Termina de encadenar barras.
+  void endChain() {
+    if (_tapStart == null) return;
+    setState(() {
+      _tapStart = null;
+      _measure.clear();
+    });
+    _canvasFocus.requestFocus();
+  }
+
+  /// true mientras se ve la lupa táctil (dibujando, moviendo o pegando con el dedo).
+  bool get showingLoupe => _loupe != null;
+
+  /// Primer punto de la barra en curso (null si no hay ninguna empezada).
+  P3? get barStart => _tapStart;
+
+  /// Nudos que se mueven con la selección (los sueltos y los extremos de las barras).
+  Set<int> get _selNodeSet => {...selectedNodes, for (final b in selectedBars) ...[b.a, b.b]};
 
   List<Offset> _screenNodes() {
     final k = camera;
@@ -622,6 +797,130 @@ class StructureEditorScreenState extends State<StructureEditorScreen> {
     clipboard = f;
   }
 
+  /// Parte la barra elegida (o la indicada) en [parts] tramos iguales.
+  void splitBar(DrawBar b, [int parts = 2]) {
+    edit(() {
+      final r = dr.splitBar(b, parts);
+      _setSel(r.bars, const []);
+    });
+    _say('Barra partida en $parts tramos de ${_n(dr.barLength(b), 3)} m.');
+  }
+
+  /// Mueve lo elegido un paso de la rejilla (o 10 con Mayús) en la dirección
+  /// de la pantalla [dx], [dy] (-1, 0 o 1), sobre el plano de trabajo.
+  void nudge(int dx, int dy, {bool big = false}) {
+    final ns = _selNodeSet;
+    if (ns.isEmpty) return;
+    final k = camera;
+    final step = grid * (big ? 10 : 1);
+    // eje del dibujo que más se parece a la derecha / arriba de la pantalla
+    P3 axisLike(P3 dir) {
+      var best = 0;
+      for (var i = 1; i < 3; i++) {
+        if (i == workAxis && view != EditView.iso) continue;
+        if (dir.at(i).abs() > dir.at(best).abs() || (best == workAxis && view != EditView.iso)) best = i;
+      }
+      return const P3(0, 0, 0).withAxis(best, dir.at(best).sign);
+    }
+
+    final d = axisLike(k.right) * (dx * step) + axisLike(k.up) * (dy * step);
+    final keepBars = selectedBars, loose = selectedNodes;
+    edit(() {
+      final ids = dr.moveNodes(ns, d.u, d.v, dw: d.w);
+      _setSel([for (final b in keepBars) if (dr.bars.any((x) => identical(x, b))) b], [for (final n in loose) ids[n] ?? n]);
+    });
+  }
+
+  /// Menú contextual del punto [local] del lienzo: con el ratón (clic
+  /// derecho) sale junto al puntero en [global]; con el dedo (pulsación
+  /// larga) es una hoja inferior con botones grandes.
+  Future<void> contextMenu(Offset local, {Offset? global, bool mouse = false}) async {
+    _tapStart = null;
+    _dragStart = null;
+    _dragNow = null;
+    final n = _nodeAtScreen(local);
+    final b = n == null ? _barAtScreen(local) : null;
+    final inSel = (b != null && selectedBars.contains(b)) || (n != null && _selNodeSet.contains(n));
+    final many = inSel && (selectedBars.length + selectedNodes.length) > 1;
+    if (!inSel) setState(() => _setSel([?b], [?n]));
+    final at = snap(toWorld(local));
+    final acts = <TouchAction>[];
+    String title;
+    if (many) {
+      title = 'Selección: ${_count(dr.extract(selBars: selectedBars, selNodes: selectedNodes))}';
+      acts.addAll([
+        TouchAction(Icons.copy, 'Copiar', copySelection),
+        TouchAction(Icons.content_cut, 'Cortar', cutSelection),
+        TouchAction(Icons.control_point_duplicate, 'Duplicar', duplicateSelection),
+        TouchAction(Icons.tune, 'Propiedades', () => setState(() => panelOpen = true)),
+        TouchAction(Icons.delete_outline, 'Borrar lo elegido', _deleteSelected, destructive: true),
+      ]);
+    } else if (b != null) {
+      title = '${b.role.label} · ${_n(dr.barLength(b))} m${b.profile.isEmpty ? '' : ' · ${b.profile}'}';
+      acts.addAll([
+        TouchAction(Icons.tune, 'Propiedades (función, perfil, longitud)', () => setState(() => panelOpen = true)),
+        TouchAction(Icons.content_cut_outlined, 'Partir por la mitad', () => splitBar(b, 2)),
+        TouchAction(Icons.more_horiz, 'Partir en 3 tramos', () => splitBar(b, 3)),
+        TouchAction(b.hinged ? Icons.link : Icons.link_off, b.hinged ? 'Unión rígida en los extremos' : 'Articular los extremos (solo axil)',
+            () => edit(() => b.hinged = !b.hinged)),
+        TouchAction(Icons.select_all, 'Elegir todas las de función «${b.role.label}»',
+            () => setState(() => _setSel([for (final x in dr.bars) if (x.role == b.role && barInPlane(x)) x], const []))),
+        TouchAction(Icons.copy, 'Copiar', copySelection),
+        TouchAction(Icons.control_point_duplicate, 'Duplicar', duplicateSelection),
+        TouchAction(Icons.delete_outline, 'Borrar barra', _deleteSelected, destructive: true),
+      ]);
+    } else if (n != null) {
+      final nd = dr.nodes[n];
+      title = 'Nudo ${n + 1} · ${_pt(P3.of(nd))} m · ${nd.support.label.toLowerCase()}';
+      acts.addAll([
+        TouchAction(Icons.timeline, 'Dibujar una barra desde aquí', () => setState(() {
+              tool = EditTool.bar;
+              _tapStart = P3.of(nd);
+            })),
+        for (final (sp, ic) in const [(DrawSupport.fixed, Icons.vertical_align_bottom), (DrawSupport.pinned, Icons.change_history), (DrawSupport.none, Icons.radio_button_unchecked)])
+          if (sp != nd.support) TouchAction(ic, sp.label, () => edit(() => nd.support = sp)),
+        TouchAction(Icons.edit_location_alt_outlined, 'Coordenadas…', () => setState(() => panelOpen = true)),
+        TouchAction(Icons.copy, 'Copiar', copySelection),
+        TouchAction(Icons.delete_outline, 'Borrar nudo (y sus barras)', _deleteSelected, destructive: true),
+      ]);
+    } else {
+      title = 'Punto ${_pt(at)} m';
+      acts.addAll([
+        if (clipboard != null && clipboard!.nodes.isNotEmpty) TouchAction(Icons.content_paste, 'Pegar aquí', () => pasteAt(at)),
+        TouchAction(Icons.timeline, 'Empezar una barra aquí', () => setState(() {
+              tool = EditTool.bar;
+              _tapStart = at;
+            })),
+        TouchAction(Icons.select_all, 'Elegir todo', selectAll),
+        TouchAction(Icons.fit_screen, 'Encajar el dibujo', () => setState(_fit)),
+        if (_undo.isNotEmpty) TouchAction(Icons.undo, 'Deshacer', undo),
+      ]);
+    }
+    if (mouse && global != null) {
+      final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+      final picked = await showMenu<TouchAction>(
+        context: context,
+        position: RelativeRect.fromRect(global & const Size(1, 1), Offset.zero & overlay.size),
+        items: [
+          PopupMenuItem<TouchAction>(enabled: false, height: 32, child: Text(title, style: const TextStyle(fontWeight: FontWeight.w600))),
+          for (final a in acts)
+            PopupMenuItem<TouchAction>(
+              value: a,
+              height: 40,
+              child: Row(children: [
+                Icon(a.icon, size: 20, color: a.destructive ? Theme.of(context).colorScheme.error : null),
+                const SizedBox(width: 12),
+                Flexible(child: Text(a.label, style: TextStyle(color: a.destructive ? Theme.of(context).colorScheme.error : null))),
+              ]),
+            ),
+        ],
+      );
+      picked?.onTap();
+    } else {
+      await showTouchActions(context, title: title, actions: acts);
+    }
+  }
+
   /// Fija el desplazamiento de duplicar (para pruebas y para el panel).
   void setDuplicateShift({double? du, double dv = 0, double dw = 0, int copies = 1, bool join = false}) => setState(() {
         _dupU = du;
@@ -643,6 +942,11 @@ class StructureEditorScreenState extends State<StructureEditorScreen> {
       pasteAt(snap(w));
       return;
     }
+    // doble toque
+    final now = DateTime.now();
+    final dbl = _lastTapAt != null && now.difference(_lastTapAt!).inMilliseconds < 350 && (_lastTapPos! - s).distance < 24;
+    _lastTapAt = dbl ? null : now;
+    _lastTapPos = s;
     switch (tool) {
       case EditTool.select:
       case EditTool.orbit:
@@ -656,15 +960,17 @@ class StructureEditorScreenState extends State<StructureEditorScreen> {
             _node = n;
             _bar = b;
           }
+          if (dbl && (n != null || b != null)) panelOpen = true;
+          if (dbl && n == null && b == null) _fit();
         });
       case EditTool.bar:
         final p = snap(w, from: _tapStart);
         if (_tapStart == null) {
           setState(() => _tapStart = p);
+        } else if ((p - _tapStart!).length < 0.01) {
+          endChain(); // tocar otra vez el último punto termina
         } else {
-          final a = _tapStart!;
-          setState(() => _tapStart = null);
-          addBar(a, p);
+          _finishBar(_tapStart!, p);
         }
       case EditTool.support:
         final n = _nodeAtScreen(s);
@@ -698,6 +1004,68 @@ class StructureEditorScreenState extends State<StructureEditorScreen> {
     }
   }
 
+  bool get _touchDrag => _downKind != null && _downKind != PointerDeviceKind.mouse && _downKind != PointerDeviceKind.trackpad;
+
+  /// Empieza a mover a la vez los nudos [ns] agarrando en [at] (pantalla).
+  void _startGroupMove(Set<int> ns, Offset at, {int? grabNode}) {
+    _undo.add(dr.copy());
+    if (_undo.length > 100) _undo.removeAt(0);
+    _redo.clear();
+    _moveOrig = {for (final n in ns) n: P3.of(dr.nodes[n])};
+    _moveGrabNode = grabNode;
+    _moveGrab = grabNode != null ? P3.of(dr.nodes[grabNode]) : snap(toWorld(at), exceptNodes: ns);
+  }
+
+  void _updateGroupMove(Offset at) {
+    final orig = _moveOrig!, grab = _moveGrab!;
+    final ax = workAxis;
+    final cur = toWorld(at, axis: ax, value: grab.at(ax));
+    P3 d;
+    if (_moveGrabNode != null) {
+      final target = snap(orig[_moveGrabNode]! + (cur - grab), exceptNodes: orig.keys.toSet());
+      d = target - orig[_moveGrabNode]!;
+    } else {
+      final raw = cur - grab;
+      double g(double x) => (x / grid).roundToDouble() * grid;
+      d = P3(ax == 0 ? 0 : g(raw.u), ax == 1 ? 0 : g(raw.v), ax == 2 ? 0 : g(raw.w));
+      lastSnap = SnapKind.grid;
+    }
+    setState(() {
+      for (final e in orig.entries) {
+        final p = e.value + d;
+        dr.nodes[e.key]
+          ..u = p.u
+          ..v = p.v
+          ..w = p.w;
+      }
+    });
+  }
+
+  void _endGroupMove() {
+    final orig = _moveOrig!;
+    _moveOrig = null;
+    _moveGrab = null;
+    final first = orig.keys.first;
+    final d = P3.of(dr.nodes[first]) - orig[first]!;
+    for (final e in orig.entries) {
+      dr.nodes[e.key]
+        ..u = e.value.u
+        ..v = e.value.v
+        ..w = e.value.w;
+    }
+    if (d.length < 1e-6) {
+      if (_undo.isNotEmpty) _undo.removeLast(); // no se movió: no ensucia el deshacer
+      setState(() {});
+      return;
+    }
+    final keepBars = selectedBars;
+    final loose = selectedNodes;
+    setState(() {
+      final ids = dr.moveNodes(orig.keys, d.u, d.v, dw: d.w);
+      _setSel([for (final b in keepBars) if (dr.bars.any((x) => identical(x, b))) b], [for (final n in loose) ids[n] ?? n]);
+    });
+  }
+
   void _onScaleStart(ScaleStartDetails e) {
     _startScale = _scale;
     _startFocal = e.localFocalPoint;
@@ -707,6 +1075,7 @@ class StructureEditorScreenState extends State<StructureEditorScreen> {
     if (_panning) return;
     final at = _down ?? e.localFocalPoint;
     final w = toWorld(at);
+    if (_touchDrag) _loupe = at;
     if (_pasting) {
       _pasteDrag = true;
       setState(() => _pasteAt = snap(w));
@@ -714,14 +1083,23 @@ class StructureEditorScreenState extends State<StructureEditorScreen> {
     }
     if (tool == EditTool.orbit) {
       _orbiting = true;
+      _loupe = null;
       return;
     }
     if (tool == EditTool.bar) {
-      _dragStart = snap(w);
+      _dragStart = snap(w, from: _tapStart);
       _dragNow = _dragStart;
     } else if (tool == EditTool.select) {
       final n = _nodeAtScreen(at);
-      if (n != null) {
+      final b = n == null ? _barAtScreen(at) : null;
+      final group = _selNodeSet;
+      if (n != null && group.length > 1 && group.contains(n)) {
+        _startGroupMove(group, at, grabNode: n); // mueve todo lo elegido
+      } else if (b != null) {
+        // arrastrar una barra la mueve (con lo demás elegido si ya lo estaba)
+        if (!selectedBars.contains(b)) setState(() => _setSel([b], const []));
+        _startGroupMove(_selNodeSet, at);
+      } else if (n != null) {
         _undo.add(dr.copy());
         _redo.clear();
         _movingNode = n;
@@ -733,19 +1111,24 @@ class StructureEditorScreenState extends State<StructureEditorScreen> {
         });
       } else if (_downKind == PointerDeviceKind.mouse || multi) {
         // rectángulo de selección
+        _loupe = null;
         setState(() {
           _rectA = at;
           _rectB = at;
         });
       } else if (view == EditView.iso) {
         _orbiting = true; // en 3D, un dedo en vacío gira la vista
+        _loupe = null;
       } else {
         _panning = true;
+        _loupe = null;
       }
     } else if (view == EditView.iso && _downKind != PointerDeviceKind.mouse) {
       _orbiting = true;
+      _loupe = null;
     } else {
       _panning = true;
+      _loupe = null;
     }
   }
 
@@ -754,6 +1137,7 @@ class StructureEditorScreenState extends State<StructureEditorScreen> {
       // pasa a desplazar/ampliar si entra un segundo dedo
       _panning = true;
       _orbiting = false;
+      _loupe = null;
       _dragStart = null;
       _dragNow = null;
       _rectA = null;
@@ -762,6 +1146,16 @@ class StructureEditorScreenState extends State<StructureEditorScreen> {
       if (_movingNode != null) {
         _movingNode = null;
         undo();
+      }
+      if (_moveOrig != null) {
+        for (final en in _moveOrig!.entries) {
+          dr.nodes[en.key]
+            ..u = en.value.u
+            ..v = en.value.v
+            ..w = en.value.w;
+        }
+        _moveOrig = null;
+        if (_undo.isNotEmpty) _undo.removeLast();
       }
       _startScale = _scale;
       _startFocal = e.localFocalPoint;
@@ -781,12 +1175,17 @@ class StructureEditorScreenState extends State<StructureEditorScreen> {
       });
       return;
     }
+    if (_loupe != null) _loupe = e.localFocalPoint;
     if (_pasteDrag) {
       setState(() => _pasteAt = snap(toWorld(e.localFocalPoint)));
       return;
     }
     if (_rectA != null) {
       setState(() => _rectB = e.localFocalPoint);
+      return;
+    }
+    if (_moveOrig != null) {
+      _updateGroupMove(e.localFocalPoint);
       return;
     }
     if (_dragStart != null) {
@@ -806,11 +1205,13 @@ class StructureEditorScreenState extends State<StructureEditorScreen> {
 
   void _onScaleEnd(ScaleEndDetails e) {
     _orbiting = false;
+    _loupe = null;
     if (_pasteDrag && _pasteAt != null) {
       pasteAt(_pasteAt!);
       _panning = false;
       return;
     }
+    if (_moveOrig != null) _endGroupMove();
     if (_rectA != null && _rectB != null) {
       final r = Rect.fromPoints(_rectA!, _rectB!);
       final big = (_rectA! - _rectB!).distance > 6;
@@ -833,8 +1234,12 @@ class StructureEditorScreenState extends State<StructureEditorScreen> {
       _dragStart = null;
       _dragNow = null;
       if ((project(a) - project(b)).distance > 8) {
-        _tapStart = null;
+        // arrastrando se dibuja una barra suelta; si había una cadena en
+        // curso que empieza donde se arrastró, sigue desde el final
+        final cont = _tapStart != null && (a - _tapStart!).length < 0.01;
         addBar(a, b);
+        _lastDir = b - a;
+        setState(() => _tapStart = cont && chain ? b : null);
       } else {
         setState(() {});
       }
@@ -853,6 +1258,7 @@ class StructureEditorScreenState extends State<StructureEditorScreen> {
       });
     }
     _panning = false;
+    setState(() {});
   }
 
   /// Funde el nudo [from] en [into].
@@ -972,18 +1378,30 @@ class StructureEditorScreenState extends State<StructureEditorScreen> {
             Text('• Vista 3D: gira con la herramienta de girar, con el botón central del ratón o con un dedo en vacío. '
                 'Se dibuja sobre el plano de trabajo elegido y se puede unir cualquier nudo con otro (correas, atados, cruces).'),
             Text('• Con un pórtico repetido, «Pasar a 3D» crea la estructura completa con correas, vigas de atado y cruces.'),
-            Text('• Barra: arrastra de un punto a otro, o toca el inicio y luego el final. Se ajusta a la rejilla, '
-                'a los nudos y en horizontal/vertical.'),
+            Text('• Barra: arrastra de un punto a otro, o toca el inicio y luego el final. Las barras se encadenan: cada una '
+                'sigue desde el final de la anterior; toca otra vez el último punto, pulsa Intro o «Terminar» para acabar '
+                '(el botón bajo las herramientas cambia a barras sueltas).'),
+            Text('• Medida exacta: tras el primer punto escribe la medida y pulsa Intro: «3,5» (longitud hacia el puntero o '
+                'siguiendo la última barra), «3,5<90» (longitud y ángulo desde la horizontal) o «2;1,5» (horizontal;vertical).'),
+            Text('• Imán: se ajusta a los nudos (□), al punto medio de las barras (△), a un punto de una barra a pasos de la '
+                'rejilla (✕, queda unida y la barra se parte) y a la rejilla, en horizontal/vertical con «Orto».'),
             Text('• Apoyo: toca un nudo para cambiar entre empotrado, articulado y libre.'),
-            Text('• Mover / elegir: arrastra un nudo para moverlo; toca una barra para cambiar su función, perfil o longitud.'),
+            Text('• Mover / elegir: toca para elegir; arrastra un nudo, una barra o lo elegido para moverlo (se une a los nudos '
+                'donde cae). Doble toque en una barra abre sus propiedades; en vacío encaja el dibujo.'),
+            Text('• Menú contextual: clic derecho (ratón) o mantener pulsado (dedo) sobre una barra, un nudo o el vacío: '
+                'propiedades, partir la barra en 2 o 3, articular, elegir todas las de esa función, apoyos, pegar aquí…'),
+            Text('• Lo elegido tiene su barra de acciones abajo: copiar, cortar, duplicar, partir, propiedades y borrar.'),
             Text('• Copiar y pegar: elige una barra, un nudo o varios (Mayús/Ctrl + clic, arrastrar un rectángulo con el ratón '
-                'o el botón «Elegir varios») y usa Copiar, Pegar o Duplicar arriba a la derecha. Al pegar, la copia sigue al '
-                'ratón o al dedo sobre el plano de trabajo y se coloca al tocar; si cae sobre nudos existentes, queda unida a ellos.'),
+                'o el botón «Elegir varios»). Al pegar, la copia sigue al ratón o al dedo sobre el plano de trabajo y se '
+                'coloca al tocar; si cae sobre nudos existentes, queda unida a ellos.'),
             Text('• Duplicar repite lo elegido con el desplazamiento (ancho, altura y fondo) y el número de copias del panel, '
                 'p. ej. un pilar cada 5 m o un pórtico cada 5 m de fondo; puede unir cada copia con la anterior.'),
-            Text('• Ratón: rueda para ampliar, botón derecho para desplazar, central para girar. Táctil: dos dedos para desplazar y ampliar.'),
-            Text('• Teclado: Ctrl+C / Ctrl+X / Ctrl+V / Ctrl+D, Ctrl+A elige todo, Ctrl+Z / Ctrl+Y, Supr borra lo elegido, '
-                'Esc cancela, 1-4 cambian de vista (alzado, planta, lateral, 3D).'),
+            Text('• Táctil: un dedo dibuja o mueve, con una lupa encima del dedo para ver dónde se ajusta; dos dedos desplazan '
+                'y amplían. En el móvil, las propiedades van plegadas abajo para dejar sitio al dibujo.'),
+            Text('• Ratón: rueda para ampliar, botón derecho arrastrando para desplazar (sin arrastrar abre el menú), central para girar.'),
+            Text('• Teclado: M elegir, B barra, A apoyo, E borrar, O girar; F encajar, R cambia la rejilla, P parte la barra, '
+                'flechas mueven lo elegido (Mayús ×10), RePág/AvPág cambian de plano, + y − amplían; Ctrl+C / X / V / D, '
+                'Ctrl+A, Ctrl+Z / Y, Supr borra, Esc cancela, Intro termina la barra, 1-4 cambian de vista.'),
             SizedBox(height: 8),
             Text('Al pulsar Calcular, la app elige los perfiles (o respeta los que fijes), y prepara despiece, '
                 'soldaduras, planos, presupuesto, render y foto IA. En 3D calcula la estructura completa en el espacio.'),
@@ -998,23 +1416,36 @@ class StructureEditorScreenState extends State<StructureEditorScreen> {
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.of(context).size.width >= 900;
+    final phone = MediaQuery.of(context).size.width < 600;
     final canvas = _canvas(context);
     final panel = _panel(context);
     return Focus(
       autofocus: true,
+      focusNode: _canvasFocus,
       onKeyEvent: _onKey,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Dibujar la estructura'),
+          title: Text(phone ? 'Dibujar' : 'Dibujar la estructura'),
           actions: [
             IconButton(tooltip: 'Deshacer (Ctrl+Z)', icon: const Icon(Icons.undo), onPressed: _undo.isEmpty ? null : undo),
             IconButton(tooltip: 'Rehacer (Ctrl+Y)', icon: const Icon(Icons.redo), onPressed: _redo.isEmpty ? null : redo),
-            IconButton(tooltip: 'Encajar el dibujo', icon: const Icon(Icons.fit_screen), onPressed: () => setState(_fit)),
+            if (!phone) IconButton(tooltip: 'Encajar el dibujo', icon: const Icon(Icons.fit_screen), onPressed: () => setState(_fit)),
             PopupMenuButton<String>(
-              tooltip: 'Empezar desde…',
-              icon: const Icon(Icons.auto_awesome_mosaic_outlined),
-              onSelected: _template,
-              itemBuilder: (_) => const [
+              tooltip: phone ? 'Más' : 'Empezar desde…',
+              icon: Icon(phone ? Icons.more_vert : Icons.auto_awesome_mosaic_outlined),
+              onSelected: (v) => switch (v) {
+                'encajar' => setState(_fit),
+                'ayuda' => _help(),
+                _ => _template(v),
+              },
+              itemBuilder: (_) => [
+                if (phone) ...const [
+                  PopupMenuItem(value: 'encajar', child: Text('Encajar el dibujo')),
+                  PopupMenuItem(value: 'ayuda', child: Text('Ayuda')),
+                  PopupMenuDivider(),
+                  PopupMenuItem(enabled: false, child: Text('Empezar desde…')),
+                ],
+                ...const [
                 PopupMenuItem(value: 'nave', child: Text('Pórtico a dos aguas (nave)')),
                 PopupMenuItem(value: 'nave3d', child: Text('Nave completa en 3D')),
                 PopupMenuItem(value: 'marquesina', child: Text('Marquesina a un agua')),
@@ -1023,9 +1454,10 @@ class StructureEditorScreenState extends State<StructureEditorScreen> {
                 PopupMenuItem(value: 'barandilla', child: Text('Barandilla (alzado)')),
                 PopupMenuDivider(),
                 PopupMenuItem(value: 'vacio', child: Text('Hoja en blanco')),
+                ],
               ],
             ),
-            IconButton(tooltip: 'Ayuda', icon: const Icon(Icons.help_outline), onPressed: _help),
+            if (!phone) IconButton(tooltip: 'Ayuda', icon: const Icon(Icons.help_outline), onPressed: _help),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: FilledButton.icon(
@@ -1047,7 +1479,8 @@ class StructureEditorScreenState extends State<StructureEditorScreen> {
               : Column(children: [
                   Expanded(child: canvas),
                   const Divider(height: 1),
-                  SizedBox(height: math.min(300, MediaQuery.of(context).size.height * 0.38), child: panel),
+                  _foldHeader(context),
+                  if (panelOpen) SizedBox(height: math.min(320, MediaQuery.of(context).size.height * 0.4), child: panel),
                 ]),
         ),
       ),
@@ -1064,7 +1497,30 @@ class StructureEditorScreenState extends State<StructureEditorScreen> {
     final kb = HardwareKeyboard.instance;
     final ctrl = kb.isControlPressed || kb.isMetaPressed;
     final k = e.logicalKey;
+    // con una barra empezada, las cifras escriben su medida
+    final ch = e.character;
+    if (!ctrl && _tapStart != null && ch != null && RegExp(r'^[0-9,.\-<;]$').hasMatch(ch)) {
+      _measure.text = ch == '.' ? ',' : ch;
+      _measure.selection = TextSelection.collapsed(offset: _measure.text.length);
+      _measureFocus.requestFocus();
+      setState(() {});
+      return KeyEventResult.handled;
+    }
     void Function()? act;
+    final repeatable = {
+      LogicalKeyboardKey.keyD,
+      LogicalKeyboardKey.keyZ,
+      LogicalKeyboardKey.keyY,
+      LogicalKeyboardKey.arrowLeft,
+      LogicalKeyboardKey.arrowRight,
+      LogicalKeyboardKey.arrowUp,
+      LogicalKeyboardKey.arrowDown,
+    };
+    void pick(EditTool t) => setState(() {
+          tool = t;
+          _tapStart = null;
+          _pasting = false;
+        });
     if (ctrl) {
       act = switch (k) {
         LogicalKeyboardKey.keyZ => kb.isShiftPressed ? redo : undo,
@@ -1078,14 +1534,26 @@ class StructureEditorScreenState extends State<StructureEditorScreen> {
       };
     } else if (k == LogicalKeyboardKey.delete || k == LogicalKeyboardKey.backspace) {
       act = _deleteSelected;
+    } else if (k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter) {
+      act = endChain;
     } else if (k == LogicalKeyboardKey.escape) {
       act = () => setState(() {
+            if (_tapStart == null && !_pasting) _clearSel();
             _tapStart = null;
             _pasting = false;
             _pasteAt = null;
             _rectA = null;
-            _clearSel();
+            _measure.clear();
           });
+    } else if (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.arrowRight || k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.arrowDown) {
+      final big = kb.isShiftPressed;
+      act = switch (k) {
+        LogicalKeyboardKey.arrowLeft => () => nudge(-1, 0, big: big),
+        LogicalKeyboardKey.arrowRight => () => nudge(1, 0, big: big),
+        LogicalKeyboardKey.arrowUp => () => nudge(0, 1, big: big),
+        _ => () => nudge(0, -1, big: big),
+      };
+      if (!hasSelection) act = null;
     } else {
       final v = switch (k) {
         LogicalKeyboardKey.digit1 || LogicalKeyboardKey.numpad1 => EditView.front,
@@ -1094,14 +1562,46 @@ class StructureEditorScreenState extends State<StructureEditorScreen> {
         LogicalKeyboardKey.digit4 || LogicalKeyboardKey.numpad4 => EditView.iso,
         _ => null,
       };
-      if (v != null) act = () => setView(v);
+      if (v != null) {
+        act = () => setView(v);
+      } else {
+        act = switch (k) {
+          LogicalKeyboardKey.keyM || LogicalKeyboardKey.keyV => () => pick(EditTool.select),
+          LogicalKeyboardKey.keyB || LogicalKeyboardKey.keyL => () => pick(EditTool.bar),
+          LogicalKeyboardKey.keyA => () => pick(EditTool.support),
+          LogicalKeyboardKey.keyE => () => pick(EditTool.erase),
+          LogicalKeyboardKey.keyO => () => pick(EditTool.orbit),
+          LogicalKeyboardKey.keyF => () => setState(_fit),
+          LogicalKeyboardKey.keyR => () => setState(() {
+                const gs = [0.01, 0.05, 0.1, 0.25, 0.5, 1.0];
+                grid = gs[(gs.indexOf(grid) + 1) % gs.length];
+                _say('Rejilla ${_n(grid, grid < 1 ? 2 : 0)} m');
+              }),
+          LogicalKeyboardKey.keyP => () {
+              if (_bar != null) splitBar(_bar!);
+            },
+          LogicalKeyboardKey.pageUp => () => _stepPlane(1),
+          LogicalKeyboardKey.pageDown => () => _stepPlane(-1),
+          LogicalKeyboardKey.add || LogicalKeyboardKey.numpadAdd || LogicalKeyboardKey.equal => () => _zoomBy(1.2),
+          LogicalKeyboardKey.minus || LogicalKeyboardKey.numpadSubtract => () => _zoomBy(1 / 1.2),
+          _ => null,
+        };
+      }
     }
     if (act == null) return KeyEventResult.ignored;
-    if (e is KeyRepeatEvent && k != LogicalKeyboardKey.keyD && k != LogicalKeyboardKey.keyZ && k != LogicalKeyboardKey.keyY) {
-      return KeyEventResult.handled;
-    }
+    if (e is KeyRepeatEvent && !repeatable.contains(k)) return KeyEventResult.handled;
     act();
     return KeyEventResult.handled;
+  }
+
+  /// Amplía o reduce la vista alrededor del centro del lienzo.
+  void _zoomBy(double f) {
+    final c = Offset(_size.width / 2, _size.height / 2);
+    final w = Offset((c.dx - _origin.dx) / _scale, (_origin.dy - c.dy) / _scale);
+    setState(() {
+      _scale = (_scale * f).clamp(2.0, 2000.0);
+      _origin = Offset(c.dx - w.dx * _scale, c.dy + w.dy * _scale);
+    });
   }
 
   void _deleteSelected() {
@@ -1126,9 +1626,63 @@ class StructureEditorScreenState extends State<StructureEditorScreen> {
     }
   }
 
+  /// Cabecera del panel plegable en pantallas estrechas: dice qué hay
+  /// elegido y abre o cierra las propiedades sin quitar sitio al dibujo.
+  Widget _foldHeader(BuildContext context) {
+    final bs = selectedBars, ns = selectedNodes;
+    final probs = dr.problems().length;
+    final what = _isMulti
+        ? 'Selección: ${_count(dr.extract(selBars: bs, selNodes: ns))}'
+        : _bar != null
+            ? '${_bar!.role.label} · ${_n(dr.barLength(_bar!))} m${_bar!.profile.isEmpty ? '' : ' · ${_bar!.profile}'}'
+            : _node != null && _node! < dr.nodes.length
+                ? 'Nudo ${_node! + 1} · ${_pt(P3.of(dr.nodes[_node!]))} m'
+                : '${dr.is3d ? 'Estructura 3D' : 'Estructura'} · ${dr.bars.length} barras${probs > 0 ? ' · $probs aviso${probs == 1 ? '' : 's'}' : ''}';
+    return InkWell(
+      key: const ValueKey('panel-plegar'),
+      onTap: () => setState(() => panelOpen = !panelOpen),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
+        child: Row(children: [
+          if (probs > 0 && !hasSelection) ...[
+            Icon(Icons.warning_amber, size: 18, color: Theme.of(context).colorScheme.error),
+            const SizedBox(width: 6),
+          ],
+          Expanded(child: Text(what, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleSmall)),
+          Text(panelOpen ? 'Ocultar' : 'Propiedades'),
+          Icon(panelOpen ? Icons.expand_more : Icons.expand_less),
+        ]),
+      ),
+    );
+  }
+
+  /// Texto de ayuda de la herramienta (abajo a la izquierda).
+  String get _hint {
+    if (_pasting) return 'Toca o arrastra dónde va la copia · Esc cancela';
+    if (_tapStart != null) {
+      return chain
+          ? 'Toca el final (o escribe la medida). Sigue desde ahí; toca otra vez el último punto para terminar'
+          : 'Toca el final de la barra o escribe la medida';
+    }
+    final touch = touchActive(context);
+    return switch (tool) {
+      EditTool.select => touch
+          ? 'Toca para elegir · arrastra un nudo o una barra para moverlo · mantén pulsado para más opciones'
+          : 'Clic elige (Mayús/Ctrl suma) · arrastra para mover o hacer un rectángulo · clic derecho: opciones',
+      EditTool.bar => touch
+          ? 'Arrastra de un punto a otro, o toca inicio y final; mantén pulsado para opciones'
+          : 'Arrastra o haz clic en inicio y final · tras el primer punto escribe la medida (3,5 · 3,5<90 · 2;1,5)',
+      EditTool.support => 'Toca un nudo: empotrado → articulado → libre',
+      EditTool.erase => 'Toca una barra o un nudo para borrarlo',
+      EditTool.orbit => 'Arrastra para girar la vista 3D',
+    };
+  }
+
   Widget _canvas(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final ax = workAxis;
+    final touch = touchActive(context);
+    final narrow = MediaQuery.of(context).size.width < 600;
     return Stack(children: [
       LayoutBuilder(builder: (context, c) {
         _size = Size(c.maxWidth, c.maxHeight);
@@ -1137,6 +1691,16 @@ class StructureEditorScreenState extends State<StructureEditorScreen> {
           _fit();
         }
         final cam = camera;
+        // qué hay bajo el ratón (resaltado) y a qué se ajusta
+        final hv = _hover;
+        final hoverNode = hv != null && tool != EditTool.bar && !_pasting ? _nodeAtScreen(hv) : null;
+        final hoverBar = hv != null && hoverNode == null && tool != EditTool.bar && tool != EditTool.support && !_pasting ? _barAtScreen(hv) : null;
+        final hoverPt = tool == EditTool.bar && !_pasting && hv != null && _dragStart == null ? snap(toWorld(hv), from: _tapStart) : null;
+        final snapAt = _dragNow ?? hoverPt ?? (_movingNode != null ? P3.of(dr.nodes[_movingNode!]) : null) ?? (_pasting ? _pasteAt : null);
+        final loupeAt = _loupe == null
+            ? null
+            : (_dragNow ?? (_movingNode != null ? P3.of(dr.nodes[_movingNode!]) : null) ?? (_pasteDrag ? _pasteAt : null) ??
+                (_moveOrig != null && _moveGrabNode != null ? P3.of(dr.nodes[_moveGrabNode!]) : null));
         return Listener(
           onPointerDown: (e) {
             _pointers++;
@@ -1144,6 +1708,8 @@ class StructureEditorScreenState extends State<StructureEditorScreen> {
             _downKind = e.kind;
             if (e.kind == PointerDeviceKind.mouse && (e.buttons & kSecondaryMouseButton) != 0) {
               _mousePan = e.localPosition;
+              _rightDown = e.localPosition;
+              _rightMoved = false;
             }
             if (e.kind == PointerDeviceKind.mouse && (e.buttons & kMiddleMouseButton) != 0) {
               _mouseOrbit = e.localPosition;
@@ -1151,6 +1717,7 @@ class StructureEditorScreenState extends State<StructureEditorScreen> {
           },
           onPointerMove: (e) {
             if (_mousePan != null) {
+              if (_rightDown != null && (e.localPosition - _rightDown!).distance > 4) _rightMoved = true;
               setState(() => _origin += e.localPosition - _mousePan!);
               _mousePan = e.localPosition;
             }
@@ -1159,52 +1726,88 @@ class StructureEditorScreenState extends State<StructureEditorScreen> {
               _mouseOrbit = e.localPosition;
             }
           },
-          onPointerUp: (_) {
+          onPointerUp: (e) {
             _pointers = math.max(0, _pointers - 1);
+            final right = _rightDown;
+            final clicked = right != null && !_rightMoved;
             _mousePan = null;
             _mouseOrbit = null;
+            _rightDown = null;
+            if (clicked) contextMenu(right, global: e.position, mouse: true);
           },
           onPointerCancel: (_) {
             _pointers = math.max(0, _pointers - 1);
             _mousePan = null;
             _mouseOrbit = null;
+            _rightDown = null;
           },
           onPointerHover: (e) => setState(() {
             _hover = e.localPosition;
             if (_pasting) _pasteAt = snap(toWorld(e.localPosition));
           }),
           onPointerSignal: _onWheel,
-          child: GestureDetector(
-            key: const ValueKey('lienzo-estructura'),
-            behavior: HitTestBehavior.opaque,
-            onTapUp: (e) => _onTap(e.localPosition),
-            onScaleStart: _onScaleStart,
-            onScaleUpdate: _onScaleUpdate,
-            onScaleEnd: _onScaleEnd,
-            child: CustomPaint(
-              size: Size.infinite,
-              painter: _DrawingPainter(
-                dr: dr,
-                project: (p) => project(p, cam),
-                cam: cam,
-                view: view,
-                axis: ax,
-                planeValue: planeValue,
-                inPlane: inPlane,
-                scale: _scale,
-                origin: _origin,
-                grid: grid,
-                selBar: _bar,
-                selNode: _node,
-                selBars: _mBars,
-                selNodes: _mNodes,
-                ghost: _pasting && _pasteAt != null && clipboard != null ? (clipboard!, _pasteAt!) : null,
-                rect: _rectA != null && _rectB != null ? Rect.fromPoints(_rectA!, _rectB!) : null,
-                preview: _dragStart != null && _dragNow != null ? (_dragStart!, _dragNow!) : null,
-                tapStart: _tapStart,
-                hover: tool == EditTool.bar && !_pasting && _hover != null ? snap(toWorld(_hover!), from: _tapStart) : null,
-                colors: cs,
-                font: Theme.of(context).textTheme.bodySmall?.fontFamily,
+          child: MouseRegion(
+            onExit: (_) => setState(() => _hover = null),
+            cursor: tool == EditTool.bar || _pasting
+                ? SystemMouseCursors.precise
+                : (hoverNode != null || hoverBar != null) && tool == EditTool.select
+                    ? SystemMouseCursors.move
+                    : tool == EditTool.orbit
+                        ? SystemMouseCursors.grab
+                        : SystemMouseCursors.basic,
+            child: RawGestureDetector(
+              key: const ValueKey('lienzo-estructura'),
+              behavior: HitTestBehavior.opaque,
+              gestures: {
+                TapGestureRecognizer: GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
+                  () => TapGestureRecognizer(),
+                  (r) => r.onTapUp = (e) => _onTap(e.localPosition),
+                ),
+                ScaleGestureRecognizer: GestureRecognizerFactoryWithHandlers<ScaleGestureRecognizer>(
+                  () => ScaleGestureRecognizer(),
+                  (r) => r
+                    ..onStart = _onScaleStart
+                    ..onUpdate = _onScaleUpdate
+                    ..onEnd = _onScaleEnd,
+                ),
+                // pulsación larga con el dedo o el lápiz: menú contextual
+                LongPressGestureRecognizer: GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
+                  () => LongPressGestureRecognizer(supportedDevices: {PointerDeviceKind.touch, PointerDeviceKind.stylus, PointerDeviceKind.invertedStylus}),
+                  (r) => r.onLongPressStart = (e) => contextMenu(e.localPosition),
+                ),
+              },
+              child: CustomPaint(
+                size: Size.infinite,
+                painter: _DrawingPainter(
+                  dr: dr,
+                  project: (p) => project(p, cam),
+                  cam: cam,
+                  view: view,
+                  axis: ax,
+                  planeValue: planeValue,
+                  inPlane: inPlane,
+                  scale: _scale,
+                  origin: _origin,
+                  grid: grid,
+                  selBar: _bar,
+                  selNode: _node,
+                  selBars: _mBars,
+                  selNodes: _mNodes,
+                  ghost: _pasting && _pasteAt != null && clipboard != null ? (clipboard!, _pasteAt!) : null,
+                  rect: _rectA != null && _rectB != null ? Rect.fromPoints(_rectA!, _rectB!) : null,
+                  preview: _dragStart != null && _dragNow != null ? (_dragStart!, _dragNow!) : null,
+                  tapStart: _tapStart,
+                  hover: hoverPt,
+                  hoverNode: hoverNode,
+                  hoverBar: hoverBar,
+                  erasing: tool == EditTool.erase,
+                  snapAt: snapAt,
+                  snapKind: lastSnap,
+                  loupe: _loupe,
+                  loupeAt: loupeAt,
+                  colors: cs,
+                  font: Theme.of(context).textTheme.bodySmall?.fontFamily,
+                ),
               ),
             ),
           ),
@@ -1220,7 +1823,13 @@ class StructureEditorScreenState extends State<StructureEditorScreen> {
               for (final t in EditTool.values)
                 IconButton(
                   key: ValueKey('herramienta-${t.name}'),
-                  tooltip: t.look.$2,
+                  tooltip: '${t.look.$2} (${switch (t) {
+                    EditTool.select => 'M',
+                    EditTool.bar => 'B',
+                    EditTool.support => 'A',
+                    EditTool.erase => 'E',
+                    EditTool.orbit => 'O',
+                  }})',
                   isSelected: tool == t,
                   icon: Icon(t.look.$1),
                   style: tool == t ? IconButton.styleFrom(backgroundColor: cs.primaryContainer) : null,
@@ -1228,6 +1837,17 @@ class StructureEditorScreenState extends State<StructureEditorScreen> {
                     tool = t;
                     _tapStart = null;
                     _pasting = false;
+                  }),
+                ),
+              if (tool == EditTool.bar)
+                IconButton(
+                  key: const ValueKey('encadenar'),
+                  tooltip: chain ? 'Barras encadenadas (cada una sigue desde el final de la anterior)' : 'Barras sueltas',
+                  isSelected: chain,
+                  icon: Icon(chain ? Icons.polyline : Icons.horizontal_rule),
+                  onPressed: () => setState(() {
+                    chain = !chain;
+                    if (!chain) _tapStart = null;
                   }),
                 ),
             ]),
@@ -1255,25 +1875,11 @@ class StructureEditorScreenState extends State<StructureEditorScreen> {
                   }),
                 ),
                 IconButton(
-                    key: const ValueKey('editar-copiar'),
-                    tooltip: 'Copiar (Ctrl+C)',
-                    icon: const Icon(Icons.copy),
-                    onPressed: hasSelection ? copySelection : null),
-                IconButton(
-                    key: const ValueKey('editar-cortar'),
-                    tooltip: 'Cortar (Ctrl+X)',
-                    icon: const Icon(Icons.content_cut),
-                    onPressed: hasSelection ? cutSelection : null),
-                IconButton(
                     key: const ValueKey('editar-pegar'),
                     tooltip: 'Pegar (Ctrl+V)',
                     icon: const Icon(Icons.content_paste),
                     onPressed: clipboard != null && clipboard!.nodes.isNotEmpty ? startPaste : null),
-                IconButton(
-                    key: const ValueKey('editar-duplicar'),
-                    tooltip: 'Duplicar (Ctrl+D)',
-                    icon: const Icon(Icons.control_point_duplicate),
-                    onPressed: hasSelection ? duplicateSelection : null),
+                if (touch) IconButton(tooltip: 'Encajar', icon: const Icon(Icons.fit_screen), onPressed: () => setState(_fit)),
               ]),
             ),
           ),
@@ -1286,7 +1892,7 @@ class StructureEditorScreenState extends State<StructureEditorScreen> {
                   tooltip: 'Vista (1-4)',
                   initialValue: view,
                   onSelected: setView,
-                  itemBuilder: (_) => [for (final v in EditView.values) PopupMenuItem(value: v, child: Text(v.label))],
+                  itemBuilder: (_) => [for (final v in EditView.values) PopupMenuItem(value: v, child: Text('${v.label}  (${v.index + 1})'))],
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -1310,8 +1916,9 @@ class StructureEditorScreenState extends State<StructureEditorScreen> {
                     icon: const Icon(Icons.layers_outlined, size: 20),
                   ),
                 IconButton(
-                  tooltip: 'Plano anterior',
-                  visualDensity: VisualDensity.compact,
+                  key: const ValueKey('plano-anterior'),
+                  tooltip: 'Plano anterior (AvPág)',
+                  visualDensity: touch ? VisualDensity.standard : VisualDensity.compact,
                   icon: const Icon(Icons.chevron_left),
                   onPressed: () => _stepPlane(-1),
                 ),
@@ -1324,8 +1931,9 @@ class StructureEditorScreenState extends State<StructureEditorScreen> {
                   ),
                 ),
                 IconButton(
-                  tooltip: 'Plano siguiente',
-                  visualDensity: VisualDensity.compact,
+                  key: const ValueKey('plano-siguiente'),
+                  tooltip: 'Plano siguiente (RePág)',
+                  visualDensity: touch ? VisualDensity.standard : VisualDensity.compact,
                   icon: const Icon(Icons.chevron_right),
                   onPressed: () => _stepPlane(1),
                 ),
@@ -1334,49 +1942,136 @@ class StructureEditorScreenState extends State<StructureEditorScreen> {
           ),
         ]),
       ),
+      // abajo: acciones de lo elegido / barra en curso / pegar, ayuda y rejilla
       Positioned(
+        left: 8,
         right: 8,
         bottom: 8,
-        child: Card(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              const Text('Rejilla '),
-              DropdownButton<double>(
-                value: grid,
-                underline: const SizedBox(),
-                items: [for (final g in const [0.01, 0.05, 0.1, 0.25, 0.5, 1.0]) DropdownMenuItem(value: g, child: Text('${_n(g, g < 1 ? 2 : 0)} m'))],
-                onChanged: (v) => setState(() => grid = v ?? grid),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (hasSelection && !_pasting && _tapStart == null) Center(child: _selectionBar(cs, narrow)),
+          if (_pasting)
+            InputChip(
+              key: const ValueKey('pegando'),
+              label: Text('Toca o arrastra dónde va la copia (${_count(clipboard!)})'),
+              onDeleted: cancelPaste,
+              deleteButtonTooltipMessage: 'Cancelar (Esc)',
+            ),
+          if (_tapStart != null) _measureBar(cs),
+          const SizedBox(height: 4),
+          Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            const SizedBox(width: 76), // ejes
+            Expanded(
+              child: Text(
+                _hover != null && !touch ? '$_hint   ·   ${_pt(snap(toWorld(_hover!), from: _tapStart))} m' : _hint,
+                key: const ValueKey('ayuda-herramienta'),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant, shadows: [Shadow(color: cs.surface, blurRadius: 4)]),
               ),
-              const SizedBox(width: 8),
-              FilterChip(
-                label: const Text('Orto'),
-                selected: snapOrtho,
-                onSelected: (v) => setState(() => snapOrtho = v),
+            ),
+            Card(
+              margin: EdgeInsets.zero,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (!narrow) const Text('Rejilla '),
+                  DropdownButton<double>(
+                    value: grid,
+                    underline: const SizedBox(),
+                    items: [for (final g in const [0.01, 0.05, 0.1, 0.25, 0.5, 1.0]) DropdownMenuItem(value: g, child: Text('${_n(g, g < 1 ? 2 : 0)} m'))],
+                    onChanged: (v) => setState(() => grid = v ?? grid),
+                  ),
+                  const SizedBox(width: 6),
+                  TextButton.icon(
+                    key: const ValueKey('orto'),
+                    onPressed: () => setState(() => snapOrtho = !snapOrtho),
+                    icon: Icon(snapOrtho ? Icons.check_box : Icons.check_box_outline_blank, size: 20),
+                    label: const Text('Orto'),
+                  ),
+                ]),
               ),
-            ]),
-          ),
-        ),
+            ),
+          ]),
+        ]),
       ),
-      if (_pasting)
-        Positioned(
-          left: 72,
-          bottom: 60,
-          child: InputChip(
-            key: const ValueKey('pegando'),
-            label: Text('Toca o arrastra dónde va la copia (${_count(clipboard!)})'),
-            onDeleted: cancelPaste,
-            deleteButtonTooltipMessage: 'Cancelar (Esc)',
-          ),
-        ),
-      if (_tapStart != null)
-        Positioned(
-          left: 72,
-          bottom: 60,
-          child: Chip(label: Text('Toca el final de la barra (inicio ${_pt(_tapStart!)} m)')),
-        ),
     ]);
   }
+
+  /// Barra flotante con lo que se puede hacer con lo elegido.
+  Widget _selectionBar(ColorScheme cs, bool narrow) {
+    final one = !_isMulti && _bar != null ? _bar : null;
+    return Card(
+      elevation: 3,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            IconButton(key: const ValueKey('editar-copiar'), tooltip: 'Copiar (Ctrl+C)', icon: const Icon(Icons.copy), onPressed: copySelection),
+            IconButton(key: const ValueKey('editar-cortar'), tooltip: 'Cortar (Ctrl+X)', icon: const Icon(Icons.content_cut), onPressed: cutSelection),
+            IconButton(
+                key: const ValueKey('editar-duplicar'),
+                tooltip: 'Duplicar (Ctrl+D)',
+                icon: const Icon(Icons.control_point_duplicate),
+                onPressed: duplicateSelection),
+            if (one != null)
+              IconButton(
+                  key: const ValueKey('editar-partir'),
+                  tooltip: 'Partir por la mitad (P)',
+                  icon: const Icon(Icons.call_split),
+                  onPressed: () => splitBar(one)),
+            if (narrow || touchActive(context))
+              IconButton(
+                  key: const ValueKey('editar-propiedades'),
+                  tooltip: 'Propiedades',
+                  icon: const Icon(Icons.tune),
+                  onPressed: () => setState(() => panelOpen = true)),
+            IconButton(
+                key: const ValueKey('editar-borrar'),
+                tooltip: 'Borrar (Supr)',
+                icon: Icon(Icons.delete_outline, color: cs.error),
+                onPressed: _deleteSelected),
+            IconButton(tooltip: 'Quitar la selección (Esc)', icon: const Icon(Icons.close), onPressed: () => setState(_clearSel)),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  /// Barra en curso: inicio, medida escrita y terminar.
+  Widget _measureBar(ColorScheme cs) => Card(
+        key: const ValueKey('barra-en-curso'),
+        elevation: 3,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+          child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, runSpacing: 4, children: [
+            Text('Desde ${_pt(_tapStart!)} m'),
+            SizedBox(
+              width: 170,
+              child: Focus(
+                onKeyEvent: (_, e) {
+                  if (e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.escape) {
+                    endChain();
+                    return KeyEventResult.handled;
+                  }
+                  return KeyEventResult.ignored;
+                },
+                child: TextField(
+                  key: const ValueKey('medida'),
+                  controller: _measure,
+                  focusNode: _measureFocus,
+                  keyboardType: TextInputType.text,
+                  textInputAction: TextInputAction.done,
+                  decoration: const InputDecoration(isDense: true, hintText: 'Medida: 3,5 · 3,5<90 · 2;1,5', suffixText: 'm'),
+                  onSubmitted: (t) => t.trim().isEmpty ? endChain() : applyMeasure(t),
+                ),
+              ),
+            ),
+            IconButton(tooltip: 'Aplicar la medida (Intro)', icon: const Icon(Icons.check), onPressed: () => applyMeasure()),
+            TextButton(key: const ValueKey('terminar-barra'), onPressed: endChain, child: const Text('Terminar')),
+          ]),
+        ),
+      );
 
   String _pt(P3 p) => dr.is3d || p.w != 0 ? '${_n(p.u)}; ${_n(p.v)}; ${_n(p.w)}' : '${_n(p.u)}; ${_n(p.v)}';
 
@@ -1816,9 +2511,23 @@ class _DrawingPainter extends CustomPainter {
   final (P3, P3)? preview;
   final P3? tapStart;
   final P3? hover;
+  final int? hoverNode;
+  final DrawBar? hoverBar;
+  final bool erasing;
+  final P3? snapAt;
+  final SnapKind snapKind;
+  final Offset? loupe;
+  final P3? loupeAt;
   final ColorScheme colors;
   final String? font;
   _DrawingPainter({
+    this.hoverNode,
+    this.hoverBar,
+    this.erasing = false,
+    this.snapAt,
+    this.snapKind = SnapKind.grid,
+    this.loupe,
+    this.loupeAt,
     this.font,
     required this.dr,
     required this.project,
@@ -1946,6 +2655,67 @@ class _DrawingPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.clipRect(Offset.zero & size);
+    _scene(canvas, size);
+    _gizmo(canvas, size);
+    if (loupe != null) _loupe(canvas, size);
+  }
+
+  /// Marca del imán: cuadrado = nudo, triángulo = punto medio, aspa = sobre
+  /// una barra (queda unida a ella).
+  void _snapMark(Canvas canvas, Offset p) {
+    final pen = Paint()
+      ..color = colors.tertiary
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+    switch (snapKind) {
+      case SnapKind.node:
+        canvas.drawRect(Rect.fromCenter(center: p, width: 16, height: 16), pen);
+      case SnapKind.mid:
+        canvas.drawPath(
+            Path()
+              ..moveTo(p.dx, p.dy - 10)
+              ..lineTo(p.dx - 9, p.dy + 6)
+              ..lineTo(p.dx + 9, p.dy + 6)
+              ..close(),
+            pen);
+      case SnapKind.onBar:
+        canvas.drawLine(p + const Offset(-7, -7), p + const Offset(7, 7), pen);
+        canvas.drawLine(p + const Offset(-7, 7), p + const Offset(7, -7), pen);
+      case SnapKind.grid:
+        break;
+    }
+  }
+
+  /// Lupa táctil: el punto bajo el dedo, ampliado por encima de él, para ver
+  /// a qué nudo o barra se va a ajustar sin que lo tape el dedo.
+  void _loupe(Canvas canvas, Size size) {
+    const r = 62.0, zoom = 2.2;
+    final finger = loupe!;
+    final target = loupeAt != null ? project(loupeAt!) : finger;
+    var c = finger + const Offset(0, -120);
+    if (c.dy < r + 8) c = finger + Offset(finger.dx > size.width / 2 ? -130 : 130, 0);
+    c = Offset(c.dx.clamp(r + 4, math.max(r + 4, size.width - r - 4)), c.dy.clamp(r + 4, math.max(r + 4, size.height - r - 4)));
+    canvas.save();
+    canvas.clipPath(Path()..addOval(Rect.fromCircle(center: c, radius: r)));
+    canvas.drawCircle(c, r, Paint()..color = colors.surface);
+    canvas.translate(c.dx, c.dy);
+    canvas.scale(zoom);
+    canvas.translate(-target.dx, -target.dy);
+    _scene(canvas, size, inLoupe: true);
+    canvas.restore();
+    final ring = Paint()
+      ..color = colors.primary
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+    canvas.drawCircle(c, r, ring);
+    final cross = Paint()
+      ..color = colors.primary.withValues(alpha: 0.6)
+      ..strokeWidth = 1;
+    canvas.drawLine(c + const Offset(-10, 0), c + const Offset(10, 0), cross);
+    canvas.drawLine(c + const Offset(0, -10), c + const Offset(0, 10), cross);
+  }
+
+  void _scene(Canvas canvas, Size size, {bool inLoupe = false}) {
     if (iso) {
       _planeGrid(canvas);
     } else {
@@ -1976,6 +2746,15 @@ class _DrawingPainter extends CustomPainter {
       }
 
       order.sort((x, y) => depth(y).compareTo(depth(x)));
+    }
+    if (hoverBar != null && dr.bars.any((x) => identical(x, hoverBar))) {
+      canvas.drawLine(sn(dr.nodes[hoverBar!.a]), sn(dr.nodes[hoverBar!.b]), Paint()
+        ..color = (erasing ? colors.error : colors.primary).withValues(alpha: 0.22)
+        ..strokeWidth = 14
+        ..strokeCap = StrokeCap.round);
+    }
+    if (hoverNode != null && hoverNode! < dr.nodes.length) {
+      canvas.drawCircle(sn(dr.nodes[hoverNode!]), 13, Paint()..color = (erasing ? colors.error : colors.primary).withValues(alpha: 0.22));
     }
     for (final i in order) {
       final b = dr.bars[i];
@@ -2011,7 +2790,7 @@ class _DrawingPainter extends CustomPainter {
       }
       // cota de la barra (y perfil fijado)
       final len = dr.barLength(b);
-      if ((pc - pa).distance > (iso ? 70 : 46) || sel) {
+      if (!inLoupe && ((pc - pa).distance > (iso ? 70 : 46) || sel)) {
         final mid = (pa + pc) / 2;
         final d = pc - pa;
         final nrm = d.distance < 1 ? const Offset(0, -1) : Offset(-d.dy, d.dx) / d.distance;
@@ -2055,14 +2834,14 @@ class _DrawingPainter extends CustomPainter {
       if (!active && !sel) continue;
       canvas.drawCircle(p, sel ? 7 : 4.5, Paint()..color = sel ? colors.primary : colors.onSurface);
       canvas.drawCircle(p, sel ? 4 : 2.5, Paint()..color = colors.surface);
-      if (sel && (i == selNode || selNodes.length == 1)) {
+      if (!inLoupe && sel && (i == selNode || selNodes.length == 1)) {
         final t = show3 ? '(${_n(n.u)}; ${_n(n.v)}; ${_n(n.w)})' : '(${_n(n.u)}; ${_n(n.v)})';
         _text(canvas, t, p + const Offset(0, -18), bg: colors.surface.withValues(alpha: 0.9));
       }
     }
     // cotas generales en alzado, planta y lateral (de lo que hay en el plano)
     final act = [for (final n in dr.nodes) if (inPlane(n)) n];
-    if (!iso && act.length >= 2) {
+    if (!iso && !inLoupe && act.length >= 2) {
       double rx(DrawNode n) => P3.of(n).dot(cam.right);
       double ry(DrawNode n) => P3.of(n).dot(cam.up);
       final ua = act.map(rx).reduce(math.min), ub = act.map(rx).reduce(math.max);
@@ -2135,14 +2914,16 @@ class _DrawingPainter extends CustomPainter {
       final l = (b - a).length;
       final hz = math.sqrt(math.pow(b.u - a.u, 2) + math.pow(b.w - a.w, 2));
       final ang = show3 ? math.atan2((b.v - a.v).abs(), hz) * 180 / math.pi : math.atan2(b.v - a.v, b.u - a.u) * 180 / math.pi;
-      _text(canvas, '${_n(l)} m · ${_n(ang, 0)}°', pb + const Offset(0, -20), color: colors.primary, size: 12,
-          bg: colors.surface.withValues(alpha: 0.9));
+      if (!inLoupe) {
+        _text(canvas, '${_n(l)} m · ${_n(ang, 0)}°', pb + const Offset(18, -26), color: colors.primary, size: 12,
+            bg: colors.surface.withValues(alpha: 0.9), center: false);
+      }
     }
     if (tapStart != null) canvas.drawCircle(project(tapStart!), 6, Paint()..color = colors.primary);
     if (hover != null && preview == null) {
       canvas.drawCircle(project(hover!), 3, Paint()..color = colors.primary.withValues(alpha: 0.6));
     }
-    _gizmo(canvas, size);
+    if (snapAt != null) _snapMark(canvas, project(snapAt!));
   }
 
   @override
